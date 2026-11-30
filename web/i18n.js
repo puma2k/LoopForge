@@ -172,13 +172,14 @@
       const m = trimmed.match(re);
       if (!m) continue;
       // Reject greedy short suffixes (e.g. %s运行) that swallow compound Chinese.
-      // Slots may be numbers/Latin/exact dict keys only — not multi-Han prose.
+      // Slots may be numbers/Latin/exact dict keys only — never raw Han (even 1 char),
+      // so 正在%s%s%s cannot carve 正在执行子 LOOP into 执/行/….
       const slots = m.slice(1);
       if (slots.some(slot => {
         const t = String(slot || '').trim();
         if (!t || !HAN_CHARS.test(t)) return false;
         if (Object.prototype.hasOwnProperty.call(dict, t) && dict[t] && !HAN_CHARS.test(dict[t])) return false;
-        return (t.match(/[\u3400-\u9fff]/g) || []).length >= 2;
+        return (t.match(/[\u3400-\u9fff]/g) || []).length >= 1;
       })) continue;
       let i = 1;
       const filled = dict[key].replace(/%s/g, () => translateSlot(m[i++]));

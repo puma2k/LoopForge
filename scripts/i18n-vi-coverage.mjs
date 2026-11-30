@@ -848,7 +848,8 @@ export function createTranslator(dict) {
           ) {
             return false;
           }
-          return (t.match(/[\u3400-\u9fff]/g) || []).length >= 2;
+          // Mirror web/i18n.js: reject any non-dict Han slot (incl. 1 char).
+          return (t.match(/[\u3400-\u9fff]/g) || []).length >= 1;
         })
       ) {
         continue;
@@ -1231,7 +1232,8 @@ export const ENGINE_LOG_FIXTURES = [
   "执行器失败：timeout",
   "收到 Agent 节点终态：pass",
   "产物契约校验通过",
-  "子 SOP 已启动",
+  "子 LOOP 已启动",
+  "正在执行子 LOOP child-1",
   "Python 脚本执行成功 · 12 ms · 输出 34 bytes",
   "Python 脚本执行失败 boom",
   "未调用 submit_gate_result",
@@ -1350,7 +1352,8 @@ export function findMissing(options = {}) {
       "执行器失败：",
       "收到 Agent 节点终态：",
       "产物契约校验通过",
-      "子 SOP 已启动",
+      "子 LOOP 已启动",
+      "正在执行子 LOOP ",
       "Python 脚本执行成功",
       "Python 脚本执行失败",
       "未调用 submit_gate_result",
@@ -1382,6 +1385,7 @@ export function findMissing(options = {}) {
         if (/^执行器退出\s+\d+$/.test(t)) probe = "执行器退出 0";
         else if (t.startsWith("执行器失败：")) probe = "执行器失败：%s";
         else if (t.startsWith("收到 Agent 节点终态：")) probe = "收到 Agent 节点终态：%s";
+        else if (t.startsWith("正在执行子 LOOP")) probe = "正在执行子 LOOP %s";
         else if (t.startsWith("Python 脚本执行成功")) {
           probe = "Python 脚本执行成功 · %s ms · 输出 %s bytes";
         } else if (t.startsWith("Python 脚本执行失败")) {

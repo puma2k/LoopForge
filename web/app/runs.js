@@ -238,8 +238,10 @@ function runTimingTitle(r){const t=runTiming(r);return `执行 ${duration(t.exec
 function runWallNote(r){
   const t=runTiming(r);
   if(t.waiting<60000)return '';
-  // Translate short labels before join so 2-char 端到端/等待 are not lost mid-string.
-  return ` · ${uiTr('端到端')} ${duration(t.wall)} (${uiTr('等待')} ${duration(t.waiting)})`;
+  // Translate short labels before join so 2-char 端到端 is not lost mid-string.
+  // Timing uses «chờ» (matches duration patterns), not dict 等待→«Đang chờ».
+  const waitLabel = typeof lfT === 'function' ? lfT('等待', 'waiting', 'chờ') : '等待';
+  return ` · ${uiTr('端到端')} ${duration(t.wall)} (${waitLabel} ${duration(t.waiting)})`;
 }
 function runTimingChipText(r){return `${uiTr('执行')} ${runElapsed(r)}${runWallNote(r)}`}
 function relativeTime(value){const seconds=Math.max(0,Math.floor((Date.now()-new Date(value))/1000));if(seconds<60)return '刚刚';if(seconds<3600)return `${Math.floor(seconds/60)} 分钟前`;if(seconds<86400)return `${Math.floor(seconds/3600)} 小时前`;return `${Math.floor(seconds/86400)} 天前`}
