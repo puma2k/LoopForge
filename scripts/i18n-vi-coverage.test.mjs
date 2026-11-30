@@ -5,6 +5,9 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createTranslator,
   emptyFillIconChrome,
@@ -13,13 +16,18 @@ import {
   extractFragmentHanRuns,
   extractFromHtml,
   extractJoinSimulations,
+  extractJsxText,
   extractQuotedStrings,
+  findMissing,
   isFullyTranslated,
+  isHanRunKind,
   isIconChromeExpr,
   loadDict,
   normalizePlaceholders,
   sampleFillsForPiece,
+  splitJsxTextChunks,
   stripComments,
+  ENGINE_LOG_FIXTURES,
 } from "./i18n-vi-coverage.mjs";
 
 describe("stripComments", () => {
@@ -554,5 +562,214 @@ function runnerLoadHTML(runner){
     assert.equal(/执|行|正在/.test(activity), false, activity);
     assert.equal(translate("子 LOOP 已启动"), "LOOP con đã khởi động");
     assert.equal(/已启动|Sub-LOOP 已/.test(translate("子 LOOP 已启动")), false);
+  });
+});
+
+describe("JSX text / template / concat extraction", () => {
+  const jsxTexts = (src) => extractJsxText(stripComments(src)).map((p) => p.text);
+  const displayTexts = (src, opts = { isJsx: true }) =>
+    extractDisplayStrings(src, opts).map((p) => p.text);
+
+  it("1. single-line JSX text node", () => {
+    const src = "<span>下载诊断</span>";
+    assert.ok(jsxTexts(src).includes("下载诊断"));
+    assert.ok(displayTexts(src).includes("下载诊断"));
+    const jsx = extractJsxText(src);
+    assert.equal(jsx[0].kind, "jsx");
+    assert.equal(typeof jsx[0].index, "number");
+  });
+
+  it("2. multiline JSX text (newlines around the copy)", () => {
+    const src = "<button onClick={go}>\n  批准本次操作\n</button>";
+    assert.deepEqual(jsxTexts(src), ["批准本次操作"]);
+    assert.ok(displayTexts(src).includes("批准本次操作"));
+    const frag = "<>\n  批准本次操作\n</>";
+    assert.deepEqual(jsxTexts(frag), ["批准本次操作"]);
+    assert.ok(displayTexts(frag).includes("批准本次操作"));
+  });
+
+  it("collapses internal whitespace across lines", () => {
+    const src = "<p>\n   停止回复、调用取消\n   或等待超时后。\n</p>";
+    assert.deepEqual(jsxTexts(src), ["停止回复、调用取消 或等待超时后。"]);
+  });
+
+  it("3. template literal with ${x} normalizes to %s", () => {
+    const src = "const s = `模型 ${x}`;";
+    const quoted = extractQuotedStrings(src);
+    assert.ok(quoted.some((q) => q.kind === "template" && q.raw === "模型 ${x}"));
+    const texts = displayTexts(src, {});
+    assert.ok(
+      texts.includes("模型 %s") || texts.some((t) => t.includes("模型")),
+      JSON.stringify(texts),
+    );
+    assert.ok(texts.includes("模型 %s"), JSON.stringify(texts));
+  });
+
+  it("4. string concat piece keeps its trailing separator", () => {
+    const src = "const s = '本轮未完成 · '+x;";
+    assert.ok(extractConcatHanPieces(src).some((p) => p.raw === "本轮未完成 · "));
+    const parts = extractDisplayStrings(src);
+    assert.ok(parts.some((p) => p.kind === "concat" && p.text === "本轮未完成 ·"));
+    assert.ok(displayTexts(src, {}).some((t) => t.includes("本轮未完成")));
+  });
+
+  it("5. JSX text interrupted by an expression ({port})", () => {
+    const src = "<span>原生预览 · {port}</span>";
+    assert.deepEqual(jsxTexts(src), ["原生预览 ·"]);
+    assert.ok(displayTexts(src).includes("原生预览 ·"));
+    const unfinished = "<span>本轮未完成 · {message.unfinished}</span>";
+    assert.deepEqual(jsxTexts(unfinished), ["本轮未完成 ·"]);
+  });
+
+  it("6. interleaved text and expressions emit every Han piece", () => {
+    const src = "<p>改动较大，仅展示前 {MAX_LINES} 行（共 {rows.length} 行）。</p>";
+    assert.deepEqual(jsxTexts(src), ["改动较大，仅展示前", "行（共", "行）。"]);
+    const texts = displayTexts(src);
+    assert.ok(texts.some((t) => t.includes("改动较大")));
+    assert.ok(texts.some((t) => t.includes("行（共")));
+    assert.ok(texts.includes("行）。"));
+  });
+
+  it("does not treat expression islands or JS as text", () => {
+    assert.deepEqual(jsxTexts('<b>{ok ? "是" : "否"}</b>'), []);
+    assert.deepEqual(jsxTexts("<b>{items.map((i) => <i key={i}>x</i>)}</b>"), []);
+    assert.deepEqual(jsxTexts("<b>{a.map((x) => { return {k: 1}; })} 好的呢</b>"), ["好的呢"]);
+    // Arrow function bodies are not JSX text.
+    assert.deepEqual(jsxTexts('const f = (a) => a < 3 ? "中文" : "";'), []);
+    // `n > 4` inside an attr expression must not leak the attr tail.
+    const attr =
+      '<Sel searchable={n > 4} searchPlaceholder="搜索项目" />\n<span>选择项目</span>';
+    assert.deepEqual(jsxTexts(attr), ["选择项目"]);
+  });
+
+  it("text after a conditional JSX child is still seen (stray close brace)", () => {
+    const src = "<div>{open && <b>x</b>} 更多内容 </div>";
+    assert.deepEqual(jsxTexts(src), ["更多内容"]);
+  });
+
+  it("splitJsxTextChunks is brace-depth and quote aware", () => {
+    assert.deepEqual(splitJsxTextChunks("a {b} c {d({e:1})} f"), ["a ", " c ", " f"]);
+    assert.deepEqual(splitJsxTextChunks('x {"}"} y'), ["x ", " y"]);
+    assert.deepEqual(splitJsxTextChunks("x {unclosed y"), ["x "]);
+  });
+});
+
+describe("JSX / concat pieces need full translation (not hanRunOnly)", () => {
+  it("classifies only *-han-run kinds as substring probes", () => {
+    assert.equal(isHanRunKind("jsx"), false);
+    assert.equal(isHanRunKind("concat"), false);
+    assert.equal(isHanRunKind("quote"), false);
+    assert.equal(isHanRunKind("template"), false);
+    assert.equal(isHanRunKind("concat-han-run"), true);
+    assert.equal(isHanRunKind("template-han-run"), true);
+    assert.equal(isHanRunKind("html-in-js-text-han-run"), true);
+    assert.equal(isHanRunKind("quote-sample-han-run"), true);
+  });
+
+  const pieces = [
+    "下载诊断",
+    "批准本次操作",
+    "原生预览 ·",
+    "本轮未完成 ·",
+    "改动较大，仅展示前",
+    "行（共",
+    "行）。",
+  ];
+
+  it("is NOT fully translated without dict entries", () => {
+    const { translate } = createTranslator({});
+    for (const t of pieces) {
+      assert.equal(isFullyTranslated(t, translate), false, t);
+    }
+  });
+
+  it("is fully translated once the dict has the pieces", () => {
+    const dict = {
+      下载诊断: "Tải chẩn đoán",
+      批准本次操作: "Phê duyệt thao tác này",
+      "原生预览 ·": "Xem trước gốc ·",
+      "本轮未完成 ·": "Lượt này chưa xong ·",
+      "改动较大，仅展示前": "Thay đổi lớn, chỉ hiển thị",
+      "行（共": "dòng (tổng",
+      "行）。": "dòng).",
+    };
+    const { translate } = createTranslator(dict);
+    for (const t of pieces) {
+      assert.equal(isFullyTranslated(t, translate), true, t);
+    }
+  });
+
+  it("findMissing reports jsx/concat pieces from a file and clears them with a dict", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vi-cov-"));
+    try {
+      mkdirSync(join(dir, "chatbot/src"), { recursive: true });
+      const file = join(dir, "chatbot/src/Demo.jsx");
+      writeFileSync(
+        file,
+        [
+          "export const A = () => (",
+          "  <div>",
+          "    <button>",
+          "      批准本次操作",
+          "    </button>",
+          "    <span>原生预览 · {port}</span>",
+          "  </div>",
+          ");",
+          "const s = '本轮未完成 · ' + x;",
+          "",
+        ].join("\n"),
+      );
+      const run = (dict) =>
+        findMissing({ repo: dir, dict, files: [file], scanGo: false }).missing.filter(
+          (m) => m.file === "chatbot/src/Demo.jsx",
+        );
+      const missing = run({});
+      const byText = new Map(missing.map((m) => [m.text, m]));
+      assert.equal(byText.get("批准本次操作")?.kind, "jsx");
+      assert.equal(byText.get("批准本次操作")?.line, 3);
+      assert.equal(byText.get("原生预览 ·")?.kind, "jsx");
+      assert.equal(byText.get("本轮未完成 ·")?.kind, "concat");
+      assert.equal(
+        run({
+          批准本次操作: "Phê duyệt",
+          "原生预览 ·": "Xem trước ·",
+          "本轮未完成 ·": "Chưa xong ·",
+          "本轮未完成 · ": "Chưa xong · ",
+        }).length,
+        0,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("tool completion with detail (ENGINE_LOG_FIXTURES)", () => {
+  const detailFixtures = ['UpdateTodos 完成: {"x":1}', "GetMcpTools 完成: []"];
+
+  it("lists detail fixtures", () => {
+    for (const f of detailFixtures) assert.ok(ENGINE_LOG_FIXTURES.includes(f), f);
+  });
+
+  it("findMissing reports them while the dict lacks `%s 完成: %s`", () => {
+    const { missing } = findMissing({ dict: {}, files: [], scanGo: false });
+    for (const f of detailFixtures) {
+      assert.ok(
+        missing.some((m) => m.text === f && m.kind === "fixture"),
+        `expected ${f} in missing`,
+      );
+    }
+  });
+
+  it("clears once the dict has the printf key", () => {
+    const dict = { "%s 完成: %s": "%s xong: %s" };
+    const { missing } = findMissing({ dict, files: [], scanGo: false });
+    for (const f of detailFixtures) {
+      assert.equal(
+        missing.some((m) => m.text === f),
+        false,
+        `${f} should be covered by %s 完成: %s`,
+      );
+    }
   });
 });

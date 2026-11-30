@@ -611,16 +611,97 @@ export function extractFromHtml(html) {
   return parts;
 }
 
-/** JSX text nodes: >中文< and attrs already covered by quotes. */
+/**
+ * Split a JSX text body on `{…}` expression islands (brace-depth aware,
+ * skipping quoted strings inside islands). Returns the literal text chunks
+ * that sit outside expressions, in source order.
+ *
+ * A stray `}` at depth 0 (body began mid-expression because the previous
+ * `<` belonged to JS, e.g. `{cond && <b>x</b>}`) discards the text before it —
+ * that text is code, not a JSX text node. An unclosed `{` discards the tail.
+ */
+export function splitJsxTextChunks(body) {
+  const chunks = [];
+  let cur = "";
+  let i = 0;
+  while (i < body.length) {
+    const c = body[i];
+    if (c === "{") {
+      chunks.push(cur);
+      cur = "";
+      let depth = 1;
+      i++;
+      while (i < body.length && depth > 0) {
+        const ch = body[i];
+        if (ch === "'" || ch === '"' || ch === "`") {
+          i = skipQuoted(body, i, ch);
+          continue;
+        }
+        if (ch === "{") depth++;
+        else if (ch === "}") depth--;
+        i++;
+      }
+      if (depth > 0) return chunks; // unclosed island: rest is expression code
+      continue;
+    }
+    if (c === "}") {
+      cur = ""; // stray close: preceding text was expression code
+      i++;
+      continue;
+    }
+    cur += c;
+    i++;
+  }
+  chunks.push(cur);
+  return chunks;
+}
+
+/**
+ * JSX text nodes (attrs are already covered by quote extraction).
+ * Matches `>body<` across newlines, splits on `{…}` islands, and emits each
+ * Han-bearing text chunk (whitespace collapsed + trimmed) as kind "jsx".
+ * Sentences interrupted by expressions yield one piece per contiguous run,
+ * e.g. `前 {n} 行（共 {m} 行）。` → `前`, `行（共`, `行）。`.
+ */
 export function extractJsxText(src) {
   const parts = [];
-  const re = />([^<>{}\n]*[\u3400-\u9fff][^<>{}\n]*)</g;
+  const re = />([^<]*)</g;
   let m;
   while ((m = re.exec(src)) !== null) {
-    const t = m[1].replace(/\s+/g, " ").trim();
-    if (HAN.test(t)) parts.push({ text: t, index: m.index, kind: "jsx" });
+    // `=>` arrow / `->`: body is JS, not JSX text.
+    if (m.index > 0 && /[=-]/.test(src[m.index - 1])) {
+      re.lastIndex = m.index + 1;
+      continue;
+    }
+    const body = m[1];
+    if (!HAN.test(body)) {
+      re.lastIndex = m.index + 1 + body.length; // keep the closing `<` for the next match
+      continue;
+    }
+    for (const chunk of splitJsxTextChunks(body)) {
+      // A bare `>` is invalid in JSX text, so one inside a chunk is a leaked
+      // tag/attr tail (`searchable={n > 4} … />`): keep only what follows it.
+      const t = chunk
+        .slice(chunk.lastIndexOf(">") + 1)
+        .replace(/\s+/g, " ")
+        .trim();
+      if (t && HAN.test(t) && !looksLikeJsCode(t)) {
+        parts.push({ text: t, index: m.index, kind: "jsx" });
+      }
+    }
+    re.lastIndex = m.index + 1 + body.length;
   }
   return parts;
+}
+
+/** Heuristic: text chunk is leaked JS (comparison/ternary/call tail), not JSX copy. */
+function looksLikeJsCode(t) {
+  return (
+    /[;`]/.test(t) ||
+    /=>|&&|\|\|/.test(t) ||
+    /^[)\]},:?]/.test(t) ||
+    /\s[?:]\s/.test(t)
+  );
 }
 
 /**
@@ -1041,6 +1122,16 @@ export function isFullyTranslated(text, translate, opts = {}) {
   return false;
 }
 
+/**
+ * Only `*-han-run` probes are substrings of a longer parent string (parent
+ * printf key covers untouched Chinese). Everything else — quote/template
+ * literals, JSX text (`jsx`) and concat pieces (`concat`) — is bare UI text at
+ * runtime and gets the full translation check.
+ */
+export function isHanRunKind(kind) {
+  return /(^|-)han-run$/.test(String(kind || ""));
+}
+
 function lineOf(src, index) {
   return src.slice(0, Math.max(0, index)).split("\n").length;
 }
@@ -1231,6 +1322,10 @@ export const ENGINE_LOG_FIXTURES = [
   "Edit 完成",
   "Read 完成",
   "Glob 完成",
+  // Tool completion with detail (internal/runtime protocol_tools.go,
+  // internal/observability hooks.go: label + " 完成: " + detail).
+  'UpdateTodos 完成: {"x":1}',
+  "GetMcpTools 完成: []",
   "执行器退出 0",
   "执行器失败：timeout",
   "收到 Agent 节点终态：pass",
@@ -1297,8 +1392,9 @@ export function findMissing(options = {}) {
   const seen = new Set();
 
   const pushMissing = (rel, src, c) => {
-    const hanRun = /han-run/.test(String(c.kind || ""));
-    if (isFullyTranslated(c.text, translate, { hanRunOnly: hanRun })) return;
+    if (isFullyTranslated(c.text, translate, { hanRunOnly: isHanRunKind(c.kind) })) {
+      return;
+    }
     const key = c.text;
     if (seen.has(key)) return;
     seen.add(key);
@@ -1363,6 +1459,7 @@ export function findMissing(options = {}) {
       "等待人工确认",
       "工作区已回收；有保存的快照时可按需恢复，空闲 1 小时后再次回收",
       "工具完成",
+      "SOP 不存在",
     ];
     for (const file of listGoDisplayFiles(repo)) {
       const rel = relative(repo, file).replace(/\\/g, "/");
