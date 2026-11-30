@@ -112,12 +112,14 @@ async function saveRunnerPrivilegedSandbox(target,allowed){
 function runnerLoadHTML(runner){
   const parts=[];
   const limit=Number(runner.runLimit)||0;
+  const tr=typeof lfTranslate==='function'?lfTranslate:s=>s;
   if(runner.load){
-    parts.push(`运行中 ${Number(runner.load.runningRuns)||0}`);
-    parts.push(limit>0?`已占 ${Number(runner.load.occupiedRuns)||0} / ${limit}`:'不限');
-    if(runner.load.queuedRuns>0)parts.push(`排队 ${Number(runner.load.queuedRuns)}`);
+    // Translate each segment before join so short Han pieces (已占/不限) are not lost mid-string.
+    parts.push(tr(`运行中 ${Number(runner.load.runningRuns)||0}`));
+    parts.push(tr(limit>0?`已占 ${Number(runner.load.occupiedRuns)||0} / ${limit}`:'不限'));
+    if(runner.load.queuedRuns>0)parts.push(tr(`排队 ${Number(runner.load.queuedRuns)}`));
   }
-  if(runner.cloudPool)parts.push(`云端池 ${Number(runner.cloudPoolOnline)||0} 台在线`);
+  if(runner.cloudPool)parts.push(tr(`云端池 ${Number(runner.cloudPoolOnline)||0} 台在线`));
   return parts.length?`<small class="runner-load">${parts.join(' · ')}</small>`:'';
 }
 function runnerStatusLabel(status,lastSeen){

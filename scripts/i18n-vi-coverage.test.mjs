@@ -12,9 +12,11 @@ import {
   extractDisplayStrings,
   extractFragmentHanRuns,
   extractFromHtml,
+  extractJoinSimulations,
   extractQuotedStrings,
   isFullyTranslated,
   isIconChromeExpr,
+  loadDict,
   normalizePlaceholders,
   sampleFillsForPiece,
   stripComments,
@@ -466,5 +468,45 @@ describe("concat / hole-adjacent / partial-translation coverage", () => {
       new Set(["台在线", "云端池"]),
     );
     assert.ok(extractFragmentHanRuns("Runner 有可用更新").includes("有可用更新"));
+  });
+});
+
+describe("join simulation + engine fixtures", () => {
+  it("simulates parts.push + parts.join(' · ') for runner load", () => {
+    const src = `
+function runnerLoadHTML(runner){
+  const parts=[];
+  if(runner.load){
+    parts.push(\`运行中 \${Number(runner.load.runningRuns)||0}\`);
+    parts.push(limit>0?\`已占 \${Number(runner.load.occupiedRuns)||0} / \${limit}\`:'不限');
+    if(runner.load.queuedRuns>0)parts.push(\`排队 \${Number(runner.load.queuedRuns)}\`);
+  }
+  return parts.length?parts.join(' · '):'';
+}
+`;
+    const joins = extractJoinSimulations(src);
+    assert.ok(
+      joins.some((j) => j.kind === "join-sim" && /已占|不限/.test(j.raw)),
+      `expected join-sim with 已占/不限, got ${JSON.stringify(joins)}`,
+    );
+  });
+
+  it("translates runner join, duration, and engine log fixtures", () => {
+    const dict = loadDict();
+    const { translate } = createTranslator(dict);
+    for (const fix of [
+      "运行中 0 · 已占 7 / 10",
+      "运行中 0 · 不限",
+      "18 分",
+      "（等待 15.6m）",
+      "Bash 完成",
+      "执行器退出 0",
+    ]) {
+      assert.equal(
+        isFullyTranslated(fix, translate),
+        true,
+        `fixture still Chinese after translate: ${JSON.stringify(fix)} => ${JSON.stringify(translate(fix))}`,
+      );
+    }
   });
 });

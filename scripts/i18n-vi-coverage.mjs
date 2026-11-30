@@ -776,9 +776,12 @@ export function sampleFillsForPiece(piece, opts = {}) {
 
 export function createTranslator(dict) {
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Mirror web/i18n.js: ≥3 Han, or any Han mixed with Latin (省 Token).
   const fragments = Object.keys(dict)
     .filter((k) => {
-      if ((k.match(/[\u3400-\u9fff]/g) || []).length < 3) return false;
+      const han = (k.match(/[\u3400-\u9fff]/g) || []).length;
+      if (han < 1) return false;
+      if (han < 3 && !/[A-Za-z]/.test(k)) return false;
       const val = dict[k];
       return typeof val === "string" && val.length && !HAN_CHARS.test(val);
     })
@@ -833,6 +836,23 @@ export function createTranslator(dict) {
     for (const { re, key } of printfPatterns) {
       const m = trimmed.match(re);
       if (!m) continue;
+      const slots = m.slice(1);
+      if (
+        slots.some((slot) => {
+          const t = String(slot || "").trim();
+          if (!t || !HAN_CHARS.test(t)) return false;
+          if (
+            Object.prototype.hasOwnProperty.call(dict, t) &&
+            dict[t] &&
+            !HAN_CHARS.test(dict[t])
+          ) {
+            return false;
+          }
+          return (t.match(/[\u3400-\u9fff]/g) || []).length >= 2;
+        })
+      ) {
+        continue;
+      }
       let i = 1;
       const filled = dict[key].replace(/%s/g, () => translateSlot(m[i++]));
       return text.replace(trimmed, filled);
@@ -844,6 +864,10 @@ export function createTranslator(dict) {
     [/第\s*(\d+)\s*步[，,]\s*共\s*(\d+)\s*步/g, "Bước $1/$2"],
     [/第\s*(\d+)\s*步(?![\u3400-\u9fff])/g, "Bước $1"],
     [/第\s*(\d+)\s*(?:阶段|Stage)/g, "Giai đoạn $1"],
+    [
+      /阶段\s*(\d+)(?:\s*\/\s*(\d+))?/g,
+      (_, a, b) => (b ? `Giai đoạn ${a}/${b}` : `Giai đoạn ${a}`),
+    ],
     [/第\s*(\d+)\s*(?:轮|Round)/g, "Vòng $1"],
     [/ · (高|中|低) · /g, (_, p) => ` · ${level[p]} · `],
     [/入\s*(\d+)\s*\/\s*出\s*(\d+)/g, "Vào $1 / Ra $2"],
@@ -868,6 +892,27 @@ export function createTranslator(dict) {
     [/^停下$/g, "Dừng"],
     [/并归档/g, " và lưu trữ"],
     [/按\s*(?=SOP|PR|MR)/g, "Theo "],
+    [/(\d+(?:\.\d+)?)\s*分钟前/g, "$1 phút trước"],
+    [/(\d+(?:\.\d+)?)\s*小时前/g, "$1 giờ trước"],
+    [/(\d+(?:\.\d+)?)\s*天前/g, "$1 ngày trước"],
+    [/(\d+(?:\.\d+)?)\s*秒前/g, "$1 giây trước"],
+    [/(\d+(?:\.\d+)?)\s*分钟(?![\u3400-\u9fff])/g, "$1 phút"],
+    [/(\d+(?:\.\d+)?)\s*小时(?![\u3400-\u9fff])/g, "$1 giờ"],
+    [/(\d+(?:\.\d+)?)\s*秒(?![\u3400-\u9fff])/g, "$1 giây"],
+    [
+      /(\d+(?:\.\d+)?)\s*分\s+(\d+(?:\.\d+)?)\s*秒(?![\u3400-\u9fff])/g,
+      "$1 phút $2 giây",
+    ],
+    [/(\d+(?:\.\d+)?)\s*分(?![\u3400-\u9fff钟])/g, "$1 điểm"],
+    [/(^|[\s·（(])刚刚(?![\u3400-\u9fff])/g, "$1Vừa xong"],
+    [/(^|[\s·])尚未(?![\u3400-\u9fff])/g, "$1Chưa"],
+    [/（等待\s*([^）]+)）/g, "(chờ $1)"],
+    [/\(等待\s*([^)]+)\)/g, "(chờ $1)"],
+    [/等待(?=\s*[\d])/g, "chờ"],
+    [/已占\s*(\d+)\s*\/\s*(\d+)/g, "Đã dùng $1 / $2"],
+    [/(^|[\s·])不限(?![\u3400-\u9fff])/g, "$1Không giới hạn"],
+    [/并行\s*(\d+)/g, "song song $1"],
+    [/^[？?]+/, ""],
     [
       /(\d+(?:\.\d+)?)\s*(次|步|个|台|条)(?![\u3400-\u9fff])/g,
       (_, n) => n,
@@ -876,16 +921,17 @@ export function createTranslator(dict) {
 
   function translate(text) {
     if (!text || !HAN.test(text)) return text;
-    const trimmed = text.trim();
+    const cleaned = text.replace(/^[？?]+/, "");
+    const trimmed = cleaned.trim();
     let out;
     if (
       Object.prototype.hasOwnProperty.call(dict, trimmed) &&
       dict[trimmed] &&
       !HAN_CHARS.test(dict[trimmed])
     ) {
-      out = text.replace(trimmed, dict[trimmed]);
+      out = cleaned.replace(trimmed, dict[trimmed]);
     } else {
-      out = applyPrintf(text);
+      out = applyPrintf(cleaned);
     }
     if (HAN.test(out)) {
       for (const re of fragmentREs) {
@@ -1120,6 +1166,119 @@ export function extractDisplayStrings(src, { isHtml = false, isJsx = false } = {
 }
 
 /**
+ * Simulate parts.push(`…`) … parts.join(' · ') so coverage sees the joined
+ * runtime string as well as each Han piece (runner load line, SOP meta, …).
+ */
+export function extractJoinSimulations(src) {
+  const found = [];
+  // Do not \s* after the quote — that would eat the leading space of ' · '.
+  const joinRe = /\.join\(\s*(['"`])( · | ·|· |\s*·\s*)\1\s*\)/g;
+  let m;
+  while ((m = joinRe.exec(src)) !== null) {
+    const sep = m[2].includes("·") ? " · " : m[2];
+    const windowStart = Math.max(0, m.index - 500);
+    const window = src.slice(windowStart, m.index);
+    // Only runner-load style: parts.push(…) with 运行中 / 已占 / 不限.
+    if (!/\.push\s*\(/.test(window)) continue;
+    if (!/运行中|已占|不限/.test(window)) continue;
+    const nearby = [];
+    const litRe =
+      /`((?:\\`|[^`])*)`|'((?:\\'|[^'])*)'|"((?:\\"|[^"])*)"/g;
+    let lit;
+    while ((lit = litRe.exec(window)) !== null) {
+      const raw = unescapeJs(lit[1] || lit[2] || lit[3] || "");
+      if (!HAN.test(raw)) continue;
+      const norm = normalizePlaceholders(raw);
+      // After ${…}→%s, runner pieces are short; skip HTML/prose.
+      if (norm.length > 40 || /<[a-zA-Z]/.test(raw)) continue;
+      if (!/运行中|已占|不限|排队|云端池/.test(norm)) continue;
+      nearby.push({ raw, index: windowStart + lit.index });
+    }
+    if (nearby.length < 2) continue;
+    const byNorm = nearby.map((p) => ({
+      ...p,
+      norm: normalizePlaceholders(p.raw),
+    }));
+    const occupied = byNorm.find((p) => /已占/.test(p.norm));
+    const unlimited = byNorm.find((p) => p.norm === "不限");
+    const running = byNorm.find((p) => /运行中/.test(p.norm));
+    const variants = [];
+    if (running && occupied) variants.push([running.norm, occupied.norm]);
+    if (running && unlimited) variants.push([running.norm, unlimited.norm]);
+    if (!variants.length) continue;
+    for (const pieces of variants) {
+      const joined = pieces.join(sep);
+      if (HAN.test(joined)) {
+        found.push({ raw: joined, index: m.index, kind: "join-sim", pieces });
+      }
+    }
+    for (const p of byNorm) {
+      found.push({ raw: p.norm, index: p.index, kind: "join-piece" });
+    }
+  }
+  return found;
+}
+
+/** Fixed engine/activity phrases that must translate at render time. */
+export const ENGINE_LOG_FIXTURES = [
+  "Bash 完成",
+  "Edit 完成",
+  "Read 完成",
+  "Glob 完成",
+  "执行器退出 0",
+  "执行器失败：timeout",
+  "收到 Agent 节点终态：pass",
+  "产物契约校验通过",
+  "子 SOP 已启动",
+  "Python 脚本执行成功 · 12 ms · 输出 34 bytes",
+  "Python 脚本执行失败 boom",
+  "未调用 submit_gate_result",
+  "等待人工确认",
+  "创建需求",
+  "触发 SOP",
+  "工作区已回收；有保存的快照时可按需恢复，空闲 1 小时后再次回收",
+  "运行中 0 · 已占 7 / 10",
+  "运行中 0 · 不限",
+  "18 分",
+  "（等待 15.6m）",
+  "· 刚刚",
+];
+
+/**
+ * Scan Go sources for fixed user-visible engine/activity/operation strings.
+ */
+export function listGoDisplayFiles(repo = REPO) {
+  const roots = ["internal/engine", "internal/httpapi", "internal/notification"];
+  const out = [];
+  for (const root of roots) {
+    walk(join(repo, root), (p) => p.endsWith(".go") && !p.endsWith("_test.go"), out);
+  }
+  return out.sort();
+}
+
+export function extractGoDisplayStrings(src) {
+  const found = [];
+  // Double-quoted Go strings with Han (skip raw `…` templates that are SQL/prompts).
+  const re = /"((?:\\.|[^"\\])*)"/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const before = src.slice(Math.max(0, m.index - 40), m.index);
+    if (/^\s*\/\//m.test(before.split("\n").pop() || "")) continue;
+    const text = m[1]
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\");
+    if (!HAN.test(text)) continue;
+    // Skip long prompts / system instructions.
+    if (text.length > 180) continue;
+    if (/你是 |请根据|不要 |必须 |当前是|用户要/.test(text)) continue;
+    found.push({ raw: text, index: m.index, kind: "go-string" });
+  }
+  return found;
+}
+
+/**
  * Scan repo and return uncovered Chinese display strings.
  */
 export function findMissing(options = {}) {
@@ -1129,6 +1288,20 @@ export function findMissing(options = {}) {
   const files = options.files || listSourceFiles(repo);
   const missing = [];
   const seen = new Set();
+
+  const pushMissing = (rel, src, c) => {
+    const hanRun = /han-run/.test(String(c.kind || ""));
+    if (isFullyTranslated(c.text, translate, { hanRunOnly: hanRun })) return;
+    const key = c.text;
+    if (seen.has(key)) return;
+    seen.add(key);
+    missing.push({
+      file: rel,
+      line: lineOf(src, c.index || 0),
+      text: c.text,
+      kind: c.kind,
+    });
+  };
 
   for (const file of files) {
     const rel = relative(repo, file).replace(/\\/g, "/");
@@ -1142,22 +1315,94 @@ export function findMissing(options = {}) {
     const isHtml = file.endsWith(".html");
     const isJsx = /\.jsx$/.test(file);
     const candidates = extractDisplayStrings(src, { isHtml, isJsx });
-    for (const c of candidates) {
-      const hanRun = /han-run/.test(String(c.kind || ""));
-      if (isFullyTranslated(c.text, translate, { hanRunOnly: hanRun })) continue;
-      const key = c.text;
-      if (seen.has(key)) {
-        // Still record first file:line only; count duplicates via seen.
+    for (const c of candidates) pushMissing(rel, src, c);
+    if (!isHtml) {
+      for (const j of extractJoinSimulations(stripComments(src))) {
+        // Piece alone + joined Chinese must both translate cleanly.
+        pushMissing(rel, src, { text: j.raw, index: j.index, kind: j.kind });
+        if (j.pieces) {
+          const pieceOut = j.pieces.map((p) => translate(normalizePlaceholders(p)));
+          const joinedOut = pieceOut.join(" · ");
+          if (HAN.test(joinedOut)) {
+            // Report the Chinese join (not the mangled mix) so the fix is clear.
+            pushMissing(rel, src, {
+              text: j.pieces.join(" · "),
+              index: j.index,
+              kind: "join-sim-runtime",
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Go fixed engine/activity phrases: only the known set (not every Chinese error).
+  if (options.scanGo !== false) {
+    const goNeedles = [
+      "Bash 完成",
+      "Edit 完成",
+      "Read 完成",
+      "Glob 完成",
+      "执行器退出 0",
+      "执行器退出 ",
+      "执行器失败：",
+      "收到 Agent 节点终态：",
+      "产物契约校验通过",
+      "子 SOP 已启动",
+      "Python 脚本执行成功",
+      "Python 脚本执行失败",
+      "未调用 submit_gate_result",
+      "等待人工确认",
+      "工作区已回收；有保存的快照时可按需恢复，空闲 1 小时后再次回收",
+      "工具完成",
+    ];
+    for (const file of listGoDisplayFiles(repo)) {
+      const rel = relative(repo, file).replace(/\\/g, "/");
+      let src;
+      try {
+        src = readFileSync(file, "utf8");
+      } catch {
         continue;
       }
-      seen.add(key);
-      missing.push({
-        file: rel,
-        line: lineOf(src, c.index),
-        text: c.text,
-        kind: c.kind,
-      });
+      for (const g of extractGoDisplayStrings(src)) {
+        const t = g.raw.trim();
+        const hit = goNeedles.some(
+          (n) =>
+            t === n ||
+            (n.endsWith("：") && t.startsWith(n)) ||
+            (n.endsWith(" ") && t.startsWith(n.trimEnd())) ||
+            (n.endsWith("失败") && t.startsWith(n)) ||
+            (n.endsWith("成功") && t.startsWith(n)),
+        );
+        if (!hit) continue;
+        // Normalize dynamic suffixes to printf / known exact keys for dict check.
+        let probe = t;
+        if (/^执行器退出\s+\d+$/.test(t)) probe = "执行器退出 0";
+        else if (t.startsWith("执行器失败：")) probe = "执行器失败：%s";
+        else if (t.startsWith("收到 Agent 节点终态：")) probe = "收到 Agent 节点终态：%s";
+        else if (t.startsWith("Python 脚本执行成功")) {
+          probe = "Python 脚本执行成功 · %s ms · 输出 %s bytes";
+        } else if (t.startsWith("Python 脚本执行失败")) {
+          probe = "Python 脚本执行失败 %s";
+        } else if (t.startsWith("未调用 submit_gate_result")) {
+          probe = "未调用 submit_gate_result";
+        }
+        pushMissing(rel, src, { text: probe, index: g.index, kind: g.kind });
+      }
     }
+  }
+
+  // Explicit fixtures the task requires.
+  for (const fix of ENGINE_LOG_FIXTURES) {
+    if (isFullyTranslated(fix, translate)) continue;
+    if (seen.has(fix)) continue;
+    seen.add(fix);
+    missing.push({
+      file: "scripts/i18n-vi-coverage.mjs",
+      line: 0,
+      text: fix,
+      kind: "fixture",
+    });
   }
 
   return { missing, translate, dict };

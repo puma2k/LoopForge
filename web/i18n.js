@@ -102,8 +102,11 @@
   const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // Short labels (外观, 保存) are applied only as whole-string matches.
   // Fragment replace of 1–2 character keys produced mixed Chinese/Vietnamese.
+  // ≥3 Han, or any Han mixed with Latin (省 Token / 减少 Token / Worker日志).
   const fragments = Object.keys(dict).filter(k => {
-    if (((k.match(/[\u3400-\u9fff]/g) || []).length < 3)) return false;
+    const han = (k.match(/[\u3400-\u9fff]/g) || []).length;
+    if (han < 1) return false;
+    if (han < 3 && !/[A-Za-z]/.test(k)) return false;
     const val = dict[k];
     return typeof val === 'string' && val.length && !HAN_CHARS.test(val);
   }).sort((a, b) => b.length - a.length);
@@ -168,6 +171,15 @@
     for (const { re, key } of printfPatterns) {
       const m = trimmed.match(re);
       if (!m) continue;
+      // Reject greedy short suffixes (e.g. %s运行) that swallow compound Chinese.
+      // Slots may be numbers/Latin/exact dict keys only — not multi-Han prose.
+      const slots = m.slice(1);
+      if (slots.some(slot => {
+        const t = String(slot || '').trim();
+        if (!t || !HAN_CHARS.test(t)) return false;
+        if (Object.prototype.hasOwnProperty.call(dict, t) && dict[t] && !HAN_CHARS.test(dict[t])) return false;
+        return (t.match(/[\u3400-\u9fff]/g) || []).length >= 2;
+      })) continue;
       let i = 1;
       const filled = dict[key].replace(/%s/g, () => translateSlot(m[i++]));
       return text.replace(trimmed, filled);
@@ -191,6 +203,7 @@
     [/第\s*(\d+)\s*步[，,]\s*共\s*(\d+)\s*步/g, stepOf],
     [/第\s*(\d+)\s*步(?![\u3400-\u9fff])/g, stepOnly],
     [/第\s*(\d+)\s*(?:阶段|Stage)/g, stage],
+    [/阶段\s*(\d+)(?:\s*\/\s*(\d+))?/g, (_, a, b) => (b ? (lang === 'vi' ? `Giai đoạn ${a}/${b}` : `Stage ${a}/${b}`) : (lang === 'vi' ? `Giai đoạn ${a}` : `Stage ${a}`))],
     [/第\s*(\d+)\s*(?:轮|Round)/g, round],
     [/ · (高|中|低) · /g, (_, p) => ` · ${level[p]} · `],
     [/入\s*(\d+)\s*\/\s*出\s*(\d+)/g, inout],
@@ -216,6 +229,26 @@
     [/并归档/g, lang === 'vi' ? ' và lưu trữ' : ' and archive'],
     [/按\s*(?=SOP|PR|MR)/g, lang === 'vi' ? 'Theo ' : 'By '],
     [/(\d{4}-\d{2}-\d{2})\s*至\s*(\d{4}-\d{2}-\d{2})/g, '$1 – $2'],
+    // Time units: keep 分钟/小时 ahead of bare 分; 刚刚 after · or alone.
+    [/(\d+(?:\.\d+)?)\s*分钟前/g, lang === 'vi' ? '$1 phút trước' : '$1m ago'],
+    [/(\d+(?:\.\d+)?)\s*小时前/g, lang === 'vi' ? '$1 giờ trước' : '$1h ago'],
+    [/(\d+(?:\.\d+)?)\s*天前/g, lang === 'vi' ? '$1 ngày trước' : '$1d ago'],
+    [/(\d+(?:\.\d+)?)\s*秒前/g, lang === 'vi' ? '$1 giây trước' : '$1s ago'],
+    [/(\d+(?:\.\d+)?)\s*分钟(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1 phút' : '$1 min'],
+    [/(\d+(?:\.\d+)?)\s*小时(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1 giờ' : '$1h'],
+    [/(\d+(?:\.\d+)?)\s*秒(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1 giây' : '$1s'],
+    // N 分 M 秒 = duration; bare N 分 = score points in this UI.
+    [/(\d+(?:\.\d+)?)\s*分\s+(\d+(?:\.\d+)?)\s*秒(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1 phút $2 giây' : '$1m $2s'],
+    [/(\d+(?:\.\d+)?)\s*分(?![\u3400-\u9fff钟])/g, lang === 'vi' ? '$1 điểm' : '$1 pts'],
+    [/(^|[\s·（(])刚刚(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1Vừa xong' : '$1just now'],
+    [/(^|[\s·])尚未(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1Chưa' : '$1Not yet'],
+    [/（等待\s*([^）]+)）/g, lang === 'vi' ? '(chờ $1)' : '(waiting $1)'],
+    [/\(等待\s*([^)]+)\)/g, lang === 'vi' ? '(chờ $1)' : '(waiting $1)'],
+    [/等待(?=\s*[\d])/g, lang === 'vi' ? 'chờ' : 'waiting'],
+    [/已占\s*(\d+)\s*\/\s*(\d+)/g, lang === 'vi' ? 'Đã dùng $1 / $2' : 'Used $1 / $2'],
+    [/(^|[\s·])不限(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1Không giới hạn' : '$1Unlimited'],
+    [/并行\s*(\d+)/g, lang === 'vi' ? 'song song $1' : 'parallel $1'],
+    [/^[？?]+/, ''],
     [/(\d+(?:\.\d+)?)\s*(次|步|个|台|条)(?![\u3400-\u9fff])/g, (_, n, u) => {
       const word = UNITS[u][Number(n) === 1 ? 0 : 1];
       return word ? `${n} ${word}` : n;
@@ -233,12 +266,14 @@
     if (!text || !HAN.test(text)) return text;
     const hit = cache.get(text);
     if (hit !== undefined) return hit;
-    const trimmed = text.trim();
+    // Drop leading fullwidth/ASCII ? so confirm/impact fragments still hit printf keys.
+    const cleaned = text.replace(/^[？?]+/, '');
+    const trimmed = cleaned.trim();
     let out;
     if (Object.prototype.hasOwnProperty.call(dict, trimmed) && dict[trimmed] && !HAN_CHARS.test(dict[trimmed])) {
-      out = text.replace(trimmed, dict[trimmed]);
+      out = cleaned.replace(trimmed, dict[trimmed]);
     } else {
-      out = applyPrintf(text);
+      out = applyPrintf(cleaned);
     }
     if (HAN.test(out)) {
       out = applyFragments(out);
