@@ -9,9 +9,10 @@
  * Test helpers: import { … } from "./i18n-vi-coverage.mjs"
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createContext, runInContext } from "node:vm";
+import { createContext, runInContext, Script } from "node:vm";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(process.env.LF_REPO || join(__dirname, ".."));
@@ -154,6 +155,129 @@ export function loadDict(relPath = "web/i18n-vi.js", globalName = "LF_I18N_VI") 
     throw new Error(`Failed to load ${globalName} from ${relPath}`);
   }
   return dict;
+}
+
+let _runtimeTranslatorCache = null;
+
+/**
+ * Load the REAL web/i18n.js translator (lfTranslate) in a minimal DOM so
+ * coverage matches Chrome runtime — not the looser createTranslator() mirror.
+ * Prefers jsdom from webtest; falls back to a tiny document stub.
+ */
+export function createRuntimeTranslator(options = {}) {
+  const repo = options.repo || REPO;
+  const dictOverride = options.dict;
+  if (!dictOverride && _runtimeTranslatorCache) return _runtimeTranslatorCache;
+
+  try {
+    const require = createRequire(join(repo, "webtest", "package.json"));
+    const { JSDOM } = require("jsdom");
+    const dom = new JSDOM(
+      '<!doctype html><html data-lang="vi" lang="vi"><body></body></html>',
+      { url: "http://127.0.0.1/", runScripts: "outside-only" },
+    );
+    const ctx = dom.getInternalVMContext();
+    if (dictOverride) {
+      ctx.window.LF_I18N_VI = dictOverride;
+    } else {
+      new Script(readFileSync(join(repo, "web", "i18n-vi.js"), "utf8"), {
+        filename: "i18n-vi.js",
+      }).runInContext(ctx);
+    }
+    new Script(readFileSync(join(repo, "web", "i18n.js"), "utf8"), {
+      filename: "i18n.js",
+    }).runInContext(ctx);
+    if (typeof ctx.window.lfTranslate !== "function") {
+      throw new Error("lfTranslate missing after loading web/i18n.js");
+    }
+    const translate = (text) => ctx.window.lfTranslate(String(text ?? ""));
+    const result = {
+      translate,
+      lfTranslate: translate,
+      window: ctx.window,
+      dict: ctx.window.LF_I18N_VI || dictOverride || {},
+    };
+    if (!dictOverride) _runtimeTranslatorCache = result;
+    return result;
+  } catch (err) {
+    // Fallback: minimal fake DOM + vm (no jsdom) — still real i18n.js logic.
+    const fakeDoc = {
+      documentElement: {
+        dataset: { lang: "vi" },
+        lang: "vi",
+        classList: { contains: () => false, add() {}, remove() {} },
+      },
+      body: null,
+      readyState: "complete",
+      title: "",
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {},
+      createTreeWalker: () => ({ nextNode: () => null }),
+    };
+    const fakeWindow = {
+      LF_I18N_VI: dictOverride || undefined,
+      document: fakeDoc,
+      confirm: (m) => m,
+      alert() {},
+      prompt: (m) => m,
+      matchMedia: () => ({ matches: true }),
+      setTimeout,
+      MutationObserver: class {
+        observe() {}
+      },
+      NodeFilter: {
+        SHOW_TEXT: 4,
+        SHOW_ELEMENT: 1,
+        FILTER_ACCEPT: 1,
+        FILTER_REJECT: 2,
+      },
+      AgentFlowSlidingTabs: undefined,
+    };
+    fakeDoc.defaultView = fakeWindow;
+    const ctx = createContext({
+      window: fakeWindow,
+      document: fakeDoc,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      location: { reload() {} },
+      NodeFilter: fakeWindow.NodeFilter,
+      MutationObserver: fakeWindow.MutationObserver,
+      requestAnimationFrame: (fn) => setTimeout(fn, 0),
+      setTimeout,
+      console,
+    });
+    if (!dictOverride) {
+      runInContext(readFileSync(join(repo, "web", "i18n-vi.js"), "utf8"), ctx, {
+        filename: "i18n-vi.js",
+      });
+    } else {
+      fakeWindow.LF_I18N_VI = dictOverride;
+    }
+    const i18nSrc = readFileSync(join(repo, "web", "i18n.js"), "utf8");
+    runInContext(`var document = window.document;\n${i18nSrc}`, ctx, {
+      filename: "i18n.js",
+    });
+    if (typeof fakeWindow.lfTranslate !== "function") {
+      throw new Error(
+        `createRuntimeTranslator failed to boot web/i18n.js (${err?.message || err})`,
+      );
+    }
+    const translate = (text) => fakeWindow.lfTranslate(String(text ?? ""));
+    const result = {
+      translate,
+      lfTranslate: translate,
+      window: fakeWindow,
+      dict: fakeWindow.LF_I18N_VI || dictOverride || {},
+    };
+    if (!dictOverride) _runtimeTranslatorCache = result;
+    return result;
+  }
+}
+
+/** Drop cached runtime translator (tests that swap dict files). */
+export function resetRuntimeTranslatorCache() {
+  _runtimeTranslatorCache = null;
 }
 
 function walk(dir, pred, out = []) {
@@ -372,15 +496,19 @@ function skipQuoted(src, i, q) {
 
 /**
  * Parse a template literal starting at src[i] === '`'.
- * Returns { end, raw, nested: [{raw,index}, ...] } where end is index after closing `.
+ * Returns { end, raw, nested, quotes } where end is index after closing `.
  * Nested templates inside ${…} are collected separately (and not inlined into raw —
  * raw keeps a `${}` hole so normalizePlaceholders still works).
+ * Chinese string/template literals nested in `${…}` expressions are listed in
+ * `quotes` / `nested` so ternaries like `${cond?'版本历史':'选择版本回滚'}`
+ * and `rows||'<div>还没有版本记录…</div>'` are not lost.
  */
 function parseTemplateLiteral(src, i) {
   const start = i;
   i++; // opening `
   let raw = "";
   const nested = [];
+  const quotes = [];
   while (i < src.length) {
     const c = src[i];
     if (c === "\\") {
@@ -389,7 +517,7 @@ function parseTemplateLiteral(src, i) {
       continue;
     }
     if (c === "`") {
-      return { end: i + 1, raw, index: start, nested };
+      return { end: i + 1, raw, index: start, nested, quotes };
     }
     if (c === "$" && src[i + 1] === "{") {
       raw += "${";
@@ -406,23 +534,32 @@ function parseTemplateLiteral(src, i) {
           const inner = parseTemplateLiteral(src, i);
           nested.push({ raw: inner.raw, index: i });
           for (const n of inner.nested) nested.push(n);
+          for (const q of inner.quotes || []) quotes.push(q);
           i = inner.end;
           continue;
         }
         if (ch === "'" || ch === '"') {
           const q = ch;
+          const qStart = i;
           raw += q;
           i++;
+          let body = "";
           while (i < src.length) {
             const cq = src[i];
             raw += cq;
             if (cq === "\\") {
               raw += src[i + 1] || "";
+              body += src[i] + (src[i + 1] || "");
               i += 2;
               continue;
             }
             i++;
             if (cq === q) break;
+            body += cq;
+          }
+          const text = unescapeJs(body);
+          if (HAN.test(text)) {
+            quotes.push({ raw: text, index: qStart, kind: "quote" });
           }
           continue;
         }
@@ -435,6 +572,8 @@ function parseTemplateLiteral(src, i) {
             break;
           }
         }
+        // Keep expression source in raw so normalizePlaceholders / sample fills
+        // still see `${escapeHTML(kind)}` etc.; quotes above capture UI ternaries.
         raw += ch;
         i++;
       }
@@ -443,7 +582,7 @@ function parseTemplateLiteral(src, i) {
     raw += c;
     i++;
   }
-  return { end: i, raw, index: start, nested };
+  return { end: i, raw, index: start, nested, quotes };
 }
 
 function skippedByCallContext(src, index) {
@@ -501,6 +640,11 @@ export function extractQuotedStrings(src) {
       for (const n of t.nested) {
         const nt = unescapeJs(n.raw);
         if (HAN.test(nt)) found.push({ raw: nt, index: n.index, kind: "template" });
+      }
+      // Ternary / fallback string literals inside `${…}` (e.g. evolution-sop
+      // `版本历史`/`选择版本回滚`, evolution drawer empty-state HTML).
+      for (const q of t.quotes || []) {
+        if (HAN.test(q.raw)) found.push({ raw: q.raw, index: q.index, kind: q.kind || "quote" });
       }
       i = t.end;
       continue;
@@ -1090,8 +1234,8 @@ export function isNonDisplaySource(text) {
 
 /**
  * True when fragment/pattern rewrite partially ate the string (Cloud池,
- * 点击 Xóa, 有可用 Cập nhật). Untouched Chinese is OK when a parent printf
- * key covers the full runtime text; fully translated is always OK.
+ * 点击 Xóa, 有可用 Cập nhật). Untouched Chinese alone is NOT enough to pass
+ * for han-run probes — see isFullyTranslated parent-proof rules.
  */
 export function isPartialMangle(text, translate) {
   if (!text || !HAN.test(text)) return false;
@@ -1102,20 +1246,41 @@ export function isPartialMangle(text, translate) {
   return true;
 }
 
+/**
+ * Coverage check against a translator (prefer createRuntimeTranslator().translate
+ * so results match Chrome).
+ *
+ * Root-cause #2: do NOT treat untouched Chinese as covered for `*-han-run`
+ * probes just because a sibling printf key like `近几次灰度数据%s` exists —
+ * the real DOM text node is often the bare run without the hole. Parent proof
+ * is only accepted when opts.parentTexts contains a *filled* sample (no %s)
+ * that still translates clean under the same runtime.
+ */
 export function isFullyTranslated(text, translate, opts = {}) {
   if (!text || !HAN.test(text)) return true;
   if (ALLOWLIST_SET.has(text.trim())) return true;
   if (isNonDisplaySource(text)) return true;
-  // Hole/mixed-script Han runs: only fail on partial mangling. Untouched
-  // Chinese is covered by the parent printf/whole-string dictionary entry.
-  if (opts.hanRunOnly) {
-    return !isPartialMangle(text, translate);
-  }
   const direct = translate(text);
   if (!HAN.test(direct)) return true;
   // Placeholder-normalized variant (dynamic templates / printf keys).
   const normalized = normalizePlaceholders(text);
   if (normalized !== text && !HAN.test(translate(normalized))) return true;
+  // Han-run substring probes: partial mangling always fails; untouched Chinese
+  // only OK when a filled (no-%s) parent that *contains this run* translates clean.
+  if (opts.hanRunOnly) {
+    if (isPartialMangle(text, translate)) return false;
+    const needle = String(text).trim();
+    const parents = opts.parentTexts || [];
+    for (const parent of parents) {
+      if (!parent || !HAN.test(parent)) continue;
+      // Reject printf templates as "proof" — DOM often shows the bare run
+      // (近几次灰度数据 + <span>, 版本与回滚 without suffix).
+      if (/%s/.test(parent)) continue;
+      if (!String(parent).includes(needle)) continue;
+      if (!HAN.test(translate(parent))) return true;
+    }
+    return false;
+  }
   // Do NOT strip %s then translate the leftover stub (创建%s → 创建 → Tạo).
   // That falsely marks templates covered while runtime 创建规则 stays Chinese.
   // Sample fills from extractDisplayStrings catch the runtime shapes instead.
@@ -1382,17 +1547,38 @@ export function extractGoDisplayStrings(src) {
 
 /**
  * Scan repo and return uncovered Chinese display strings.
+ * Uses real web/i18n.js (lfTranslate) by default so coverage matches runtime.
  */
 export function findMissing(options = {}) {
   const repo = options.repo || REPO;
   const dict = options.dict || loadDict();
-  const { translate } = createTranslator(dict);
+  // Prefer real runtime translator; allow inject for unit tests with tiny dicts.
+  let translate;
+  if (typeof options.translate === "function") {
+    translate = options.translate;
+  } else if (options.useSimulator) {
+    translate = createTranslator(dict).translate;
+  } else {
+    try {
+      translate = createRuntimeTranslator({
+        repo,
+        dict: options.dict || undefined,
+      }).translate;
+    } catch {
+      translate = createTranslator(dict).translate;
+    }
+  }
   const files = options.files || listSourceFiles(repo);
   const missing = [];
   const seen = new Set();
 
-  const pushMissing = (rel, src, c) => {
-    if (isFullyTranslated(c.text, translate, { hanRunOnly: isHanRunKind(c.kind) })) {
+  const pushMissing = (rel, src, c, parentTexts = []) => {
+    if (
+      isFullyTranslated(c.text, translate, {
+        hanRunOnly: isHanRunKind(c.kind),
+        parentTexts,
+      })
+    ) {
       return;
     }
     const key = c.text;
@@ -1418,7 +1604,21 @@ export function findMissing(options = {}) {
     const isHtml = file.endsWith(".html");
     const isJsx = /\.jsx$/.test(file);
     const candidates = extractDisplayStrings(src, { isHtml, isJsx });
-    for (const c of candidates) pushMissing(rel, src, c);
+    // Group by index so han-run probes can prove a sibling parent string
+    // (same literal) translates clean under runtime.
+    const byIndex = new Map();
+    for (const c of candidates) {
+      const k = c.index || 0;
+      if (!byIndex.has(k)) byIndex.set(k, []);
+      byIndex.get(k).push(c);
+    }
+    for (const c of candidates) {
+      const siblings = byIndex.get(c.index || 0) || [];
+      const parents = siblings
+        .filter((s) => s !== c && !isHanRunKind(s.kind))
+        .map((s) => s.text);
+      pushMissing(rel, src, c, parents);
+    }
     if (!isHtml) {
       for (const j of extractJoinSimulations(stripComments(src))) {
         // Piece alone + joined Chinese must both translate cleanly.

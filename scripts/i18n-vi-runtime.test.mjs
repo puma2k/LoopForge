@@ -175,4 +175,54 @@ describe("i18n runtime VI apply", () => {
       window.close();
     }
   });
+
+  it("translates SOP evolution trend chrome + version drawer sample HTML", async () => {
+    const html = `<!doctype html><html><body>
+      <section id="evoSopSample">
+        <button type="button" title="查看历史版本对比并一键回滚到指定版本">版本与回滚 · v2</button>
+        <span class="evo-sop-rank is-p1">P1 主目标</span>
+        <div class="evo-sop-seg" role="group" aria-label="趋势数据范围">
+          <button type="button" data-evo-sop-scope="versions">历史正式版本</button>
+          <button type="button" data-evo-sop-scope="gray">近几次灰度数据<span>3</span></button>
+        </div>
+        <table><thead><tr><th>版本回滚</th></tr></thead>
+          <tbody><tr><td><button type="button">选择版本回滚</button></td></tr></tbody>
+        </table>
+        <h3>本次修改的文件</h3>
+        <h3>最近修改的文件（Chatbot / 手动）</h3>
+        <div class="evo-sop-kpi-val"><b>136.3</b><small>次</small></div>
+        <input type="search" aria-label="搜索问题" placeholder="搜索报错、角色、规则或关键词…" value="">
+      </section>
+      <aside id="evoDrawerSample">
+        <header>
+          <h2>Kỹ sư code (Cursor)</h2>
+          <p class="sub">角色 · 当前 未登记</p>
+        </header>
+        <div class="kb-caption">版本 · 0 · 自治级别 L1 只报告</div>
+        <div class="kb-line-note">还没有版本记录；首次发布或回滚时会把当前正文记为基线 v1。</div>
+      </aside>
+    </body></html>`;
+    const { window, document } = await viPage(html);
+    try {
+      await new Promise((r) => window.setTimeout(r, 0));
+      const left = leftoverHan(document.body);
+      assert.deepEqual(
+        left.slice(0, 25),
+        [],
+        `leftover Han in SOP/drawer sample:\n${left.slice(0, 25).join("\n")}`,
+      );
+      const sop = document.querySelector("#evoSopSample");
+      assert.match(sop.textContent, /Phiên bản|khôi phục|mục tiêu chính|thử hẹp/i);
+      assert.match(sop.textContent, /136\.3\s*lần/);
+      assert.doesNotMatch(sop.textContent, /thời gian/);
+      const search = sop.querySelector('input[type="search"]');
+      assert.equal(HAN.test(search.getAttribute("placeholder") || ""), false);
+      assert.equal(HAN.test(search.getAttribute("aria-label") || ""), false);
+      const drawer = document.querySelector("#evoDrawerSample");
+      assert.match(drawer.textContent, /chưa đăng ký|mức tự chủ|baseline|phiên bản/i);
+      assert.equal(HAN.test(drawer.textContent), false);
+    } finally {
+      window.close();
+    }
+  });
 });

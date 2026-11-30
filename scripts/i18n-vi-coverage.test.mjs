@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  createRuntimeTranslator,
   createTranslator,
   emptyFillIconChrome,
   extractConcatHanPieces,
@@ -22,8 +23,10 @@ import {
   isFullyTranslated,
   isHanRunKind,
   isIconChromeExpr,
+  isPartialMangle,
   loadDict,
   normalizePlaceholders,
+  resetRuntimeTranslatorCache,
   sampleFillsForPiece,
   splitJsxTextChunks,
   stripComments,
@@ -771,5 +774,123 @@ describe("tool completion with detail (ENGINE_LOG_FIXTURES)", () => {
         `${f} should be covered by %s 完成: %s`,
       );
     }
+  });
+});
+
+/**
+ * Round-4 root causes (must FAIL on empty/partial dict, PASS on real runtime):
+ * 1. Simulator ≠ web/i18n.js runtime
+ * 2. han-run "untouched" exemption without filled-parent proof
+ * 3. Ternary / fallback Chinese inside `${…}` not extracted
+ * 4. Printf key ≠ DOM text node (`近几次灰度数据%s` vs bare `近几次灰度数据`)
+ */
+describe("runtime audit fixtures (root causes 1–4)", () => {
+  const HAN = /[\u3400-\u9fff]/;
+
+  it("1: createRuntimeTranslator matches web/i18n.js (主目标 uncovered without key)", () => {
+    const dict = {
+      // Simulator historically treated short fragments loosely; runtime needs ≥3 Han
+      // or an exact key. 主目标 alone must stay Chinese without a dict entry.
+    };
+    const sim = createTranslator({ ...dict, 主目标: "mục tiêu chính" }).translate;
+    const rtEmpty = createRuntimeTranslator({ dict: {} }).translate;
+    assert.equal(HAN.test(rtEmpty("主目标")), true, "runtime empty dict leaves 主目标");
+    assert.equal(HAN.test(rtEmpty("P1 主目标")), true);
+    // With the key present, runtime cleans it.
+    const rt = createRuntimeTranslator({
+      dict: { 主目标: "mục tiêu chính", "P1 主目标": "P1 mục tiêu chính" },
+    }).translate;
+    assert.equal(HAN.test(rt("主目标")), false);
+    assert.equal(HAN.test(rt("P1 主目标")), false);
+    assert.equal(HAN.test(sim("主目标")), false);
+  });
+
+  it("2: untouched han-run fails unless a filled (no-%s) parent containing it translates", () => {
+    const dict = {
+      "近几次灰度数据%s": "Dữ liệu thử hẹp gần đây %s",
+      // bare run intentionally missing
+    };
+    const { translate } = createTranslator(dict);
+    assert.equal(
+      isFullyTranslated("近几次灰度数据", translate, {
+        hanRunOnly: true,
+        parentTexts: ["近几次灰度数据%s"],
+      }),
+      false,
+      "printf sibling must NOT prove bare DOM text",
+    );
+    assert.equal(
+      isFullyTranslated("近几次灰度数据", translate, {
+        hanRunOnly: true,
+        parentTexts: ["查看近几次灰度数据面板"],
+      }),
+      false,
+      "untranslated filled parent does not prove",
+    );
+    const dict2 = {
+      ...dict,
+      近几次灰度数据: "Dữ liệu thử hẹp gần đây",
+      查看近几次灰度数据面板: "Xem bảng dữ liệu thử hẹp gần đây",
+    };
+    const tr2 = createTranslator(dict2).translate;
+    assert.equal(
+      isFullyTranslated("近几次灰度数据", tr2, {
+        hanRunOnly: true,
+        parentTexts: ["查看近几次灰度数据面板"],
+      }),
+      true,
+    );
+    assert.equal(isPartialMangle("近几次灰度数据", translate), false);
+  });
+
+  it("3: extractDisplayStrings pulls ternary / fallback Chinese inside ${…}", () => {
+    const real = [
+      "actionHTML = `<button>${v.current || primaryAsset.readOnly ? '版本历史' : '选择版本回滚'}</button>`;",
+      "const body = `${rows||'<div class=\"kb-line-note\">还没有版本记录；首次发布或回滚时会把当前正文记为基线 v1。</div>'}`;",
+      "h3 = `<h3>${activeFile ? '本次修改的文件' : edits.length ? '最近修改的文件（Chatbot / 手动）' : '本次修改的文件'}</h3>`;",
+    ].join("\n");
+    const texts = new Set(extractDisplayStrings(real).map((p) => p.text));
+    assert.ok(texts.has("版本历史"), `got ${JSON.stringify([...texts])}`);
+    assert.ok(texts.has("选择版本回滚"), `got ${JSON.stringify([...texts])}`);
+    assert.ok(
+      [...texts].some((t) => t.includes("还没有版本记录")),
+      `empty-state missing: ${JSON.stringify([...texts])}`,
+    );
+    assert.ok(texts.has("本次修改的文件"));
+    assert.ok(texts.has("最近修改的文件（Chatbot / 手动）"));
+  });
+
+  it("4: bare 版本与回滚 / 近几次灰度数据 need own keys (printf %s alone insufficient)", () => {
+    const printfOnly = {
+      "版本与回滚%s": "Phiên bản & khôi phục%s",
+      "近几次灰度数据%s": "Dữ liệu thử hẹp gần đây %s",
+    };
+    const rt = createRuntimeTranslator({ dict: printfOnly }).translate;
+    assert.equal(HAN.test(rt("版本与回滚")), true);
+    assert.equal(HAN.test(rt("近几次灰度数据")), true);
+    assert.equal(HAN.test(rt("版本与回滚 · v2")), false);
+    assert.equal(HAN.test(rt("近几次灰度数据3")), false);
+    const full = createRuntimeTranslator({
+      dict: {
+        ...printfOnly,
+        版本与回滚: "Phiên bản & khôi phục",
+        近几次灰度数据: "Dữ liệu thử hẹp gần đây",
+      },
+    }).translate;
+    assert.equal(HAN.test(full("版本与回滚")), false);
+    assert.equal(HAN.test(full("近几次灰度数据")), false);
+  });
+
+  it("repo runtime coverage is clean after Round 4 dict", () => {
+    resetRuntimeTranslatorCache();
+    const { missing } = findMissing({ scanGo: false });
+    assert.equal(
+      missing.length,
+      0,
+      missing
+        .slice(0, 15)
+        .map((m) => `${m.file}:${m.line} ${JSON.stringify(m.text)}`)
+        .join("\n"),
+    );
   });
 });
