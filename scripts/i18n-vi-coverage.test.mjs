@@ -31,6 +31,7 @@ import {
   splitJsxTextChunks,
   stripComments,
   ENGINE_LOG_FIXTURES,
+  EVOLUTION_GO_FIXTURES,
 } from "./i18n-vi-coverage.mjs";
 
 describe("stripComments", () => {
@@ -805,9 +806,10 @@ describe("runtime audit fixtures (root causes 1–4)", () => {
     assert.equal(HAN.test(sim("主目标")), false);
   });
 
-  it("2: untouched han-run fails unless a filled (no-%s) parent containing it translates", () => {
+  it("2: untouched han-run fails without its own key (parent proof no longer exempts)", () => {
     const dict = {
       "近几次灰度数据%s": "Dữ liệu thử hẹp gần đây %s",
+      查看近几次灰度数据面板: "Xem bảng dữ liệu thử hẹp gần đây",
       // bare run intentionally missing
     };
     const { translate } = createTranslator(dict);
@@ -825,12 +827,11 @@ describe("runtime audit fixtures (root causes 1–4)", () => {
         parentTexts: ["查看近几次灰度数据面板"],
       }),
       false,
-      "untranslated filled parent does not prove",
+      "filled parent alone must NOT prove bare han-run (Round 5)",
     );
     const dict2 = {
       ...dict,
       近几次灰度数据: "Dữ liệu thử hẹp gần đây",
-      查看近几次灰度数据面板: "Xem bảng dữ liệu thử hẹp gần đây",
     };
     const tr2 = createTranslator(dict2).translate;
     assert.equal(
@@ -839,6 +840,7 @@ describe("runtime audit fixtures (root causes 1–4)", () => {
         parentTexts: ["查看近几次灰度数据面板"],
       }),
       true,
+      "own key covers the bare run",
     );
     assert.equal(isPartialMangle("近几次灰度数据", translate), false);
   });
@@ -881,7 +883,7 @@ describe("runtime audit fixtures (root causes 1–4)", () => {
     assert.equal(HAN.test(full("近几次灰度数据")), false);
   });
 
-  it("repo runtime coverage is clean after Round 4 dict", () => {
+  it("repo runtime coverage is clean after Round 5 dict", () => {
     resetRuntimeTranslatorCache();
     const { missing } = findMissing({ scanGo: false });
     assert.equal(
@@ -892,5 +894,68 @@ describe("runtime audit fixtures (root causes 1–4)", () => {
         .map((m) => `${m.file}:${m.line} ${JSON.stringify(m.text)}`)
         .join("\n"),
     );
+  });
+});
+
+describe("Round 5: han-run fixture + Go evolution chrome", () => {
+  const HAN = /[\u3400-\u9fff]/;
+
+  it("han-run without key must FAIL under real lfTranslate", () => {
+    const rt = createRuntimeTranslator({
+      dict: {
+        "本机 Chromium": "Chromium máy cục bộ",
+        // bare 本机 intentionally missing
+      },
+    }).translate;
+    assert.equal(HAN.test(rt("本机")), true);
+    assert.equal(
+      isFullyTranslated("本机", rt, {
+        hanRunOnly: true,
+        parentTexts: ["本机 Chromium"],
+      }),
+      false,
+      "parent proof without ALLOWLIST_HAN_RUNS must fail",
+    );
+  });
+
+  it("evolution Go fixtures translate clean under real lfTranslate", () => {
+    resetRuntimeTranslatorCache();
+    const { translate } = createRuntimeTranslator();
+    for (const fix of EVOLUTION_GO_FIXTURES) {
+      const out = translate(fix);
+      assert.equal(
+        HAN.test(out),
+        false,
+        `${JSON.stringify(fix)} => ${JSON.stringify(out)}`,
+      );
+      assert.match(out, /lần|thất bại|Mẫu|phát lại|gần đây|Thành công|Đang/i);
+    }
+  });
+
+  it("findMissing reports evolution Go fixtures when dict lacks them", () => {
+    const { missing } = findMissing({ dict: {}, files: [], scanGo: false });
+    for (const fix of [
+      "最近 1 次 · 一次成功，未发现异常",
+      "上次优化失败 · 样本 run-x 不可回放：当前仅支持未绑定代码仓库的历史回放，Git / MR 流程暂不支持",
+    ]) {
+      assert.ok(
+        missing.some((m) => m.text === fix && m.kind === "fixture"),
+        `expected fixture ${fix}`,
+      );
+    }
+  });
+
+  it("workbench ternary branches are extracted as real DOM labels", () => {
+    const src = `
+      fold.innerHTML = \`<span data-credential-fold-label>\${open?'收起':'编辑'}</span>\`;
+      tip = \`<span>\${github?'使用访问令牌':'配置 '+escapeHTML(kind.short)}</span>\`;
+      meta = \`<span>\${version?'版本':'构建'}</span>\`;
+    `;
+    const texts = new Set(extractDisplayStrings(src).map((p) => p.text));
+    assert.ok(texts.has("收起"), [...texts]);
+    assert.ok(texts.has("编辑"), [...texts]);
+    assert.ok(texts.has("版本"), [...texts]);
+    assert.ok(texts.has("构建"), [...texts]);
+    assert.ok(texts.has("使用访问令牌"), [...texts]);
   });
 });

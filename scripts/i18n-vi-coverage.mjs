@@ -25,6 +25,16 @@ const ATTR_NAMES =
   "title|placeholder|alt|aria-label|aria-placeholder|aria-description|aria-roledescription|data-tip|data-tooltip|data-title";
 
 /**
+ * Han-run probes that are never bare DOM text nodes. Each entry must name the
+ * filled parent sample that already translates clean under real lfTranslate.
+ * findMissing does NOT skip *-han-run failures unless listed here.
+ */
+export const ALLOWLIST_HAN_RUNS = [
+  // Round 5: all 29 runtime fragments got their own dict keys — keep empty
+  // unless a future probe is proven non-DOM with a filled parent sample.
+];
+
+/**
  * Exact strings that are intentional non-UI (internal keys, comparisons)
  * or out of scope. Each entry needs a reason.
  */
@@ -1246,15 +1256,21 @@ export function isPartialMangle(text, translate) {
   return true;
 }
 
+const ALLOWLIST_HAN_RUN_SET = new Set(
+  ALLOWLIST_HAN_RUNS.map((a) => String(a.text || "").trim()).filter(Boolean),
+);
+
 /**
  * Coverage check against a translator (prefer createRuntimeTranslator().translate
  * so results match Chrome).
  *
  * Root-cause #2: do NOT treat untouched Chinese as covered for `*-han-run`
  * probes just because a sibling printf key like `近几次灰度数据%s` exists —
- * the real DOM text node is often the bare run without the hole. Parent proof
- * is only accepted when opts.parentTexts contains a *filled* sample (no %s)
- * that still translates clean under the same runtime.
+ * the real DOM text node is often the bare run without the hole.
+ *
+ * Round 5: parent-proof is ONLY accepted when the bare run is on
+ * ALLOWLIST_HAN_RUNS (explicit reason + filled parent sample). Otherwise every
+ * *-han-run must translate clean under real lfTranslate on its own.
  */
 export function isFullyTranslated(text, translate, opts = {}) {
   if (!text || !HAN.test(text)) return true;
@@ -1263,18 +1279,23 @@ export function isFullyTranslated(text, translate, opts = {}) {
   const direct = translate(text);
   if (!HAN.test(direct)) return true;
   // Placeholder-normalized variant (dynamic templates / printf keys).
+  // Do not accept a collapse of ternary/expression chrome to a bare `%s`
+  // (e.g. `${open?'收起':'编辑'}` → `%s`) — that is not a real DOM string;
+  // branch literals must be extracted and checked on their own.
   const normalized = normalizePlaceholders(text);
-  if (normalized !== text && !HAN.test(translate(normalized))) return true;
-  // Han-run substring probes: partial mangling always fails; untouched Chinese
-  // only OK when a filled (no-%s) parent that *contains this run* translates clean.
+  if (normalized !== text) {
+    const lit = normalized.replace(/%s/g, "");
+    if (lit.trim() !== "" && !HAN.test(translate(normalized))) return true;
+  }
+  // Han-run substring probes: require own translation, unless explicitly
+  // allowlisted with a filled (no-%s) parent that still translates clean.
   if (opts.hanRunOnly) {
     if (isPartialMangle(text, translate)) return false;
     const needle = String(text).trim();
+    if (!ALLOWLIST_HAN_RUN_SET.has(needle)) return false;
     const parents = opts.parentTexts || [];
     for (const parent of parents) {
       if (!parent || !HAN.test(parent)) continue;
-      // Reject printf templates as "proof" — DOM often shows the bare run
-      // (近几次灰度数据 + <span>, 版本与回滚 without suffix).
       if (/%s/.test(parent)) continue;
       if (!String(parent).includes(needle)) continue;
       if (!HAN.test(translate(parent))) return true;
@@ -1337,9 +1358,25 @@ export function extractDisplayStrings(src, { isHtml = false, isJsx = false } = {
       );
     if (looksLikeHtml(text)) {
       for (const p of extractFromHtml(text)) {
-        push(p.text, index, `html-in-js-${p.kind}`);
-        for (const run of extractFragmentHanRuns(p.text)) {
-          push(run, index, `html-in-js-${p.kind}-han-run`);
+        // Ternary chrome inside a text node (`${open?'收起':'编辑'}`) is never
+        // the DOM string — emit the Chinese branch literals instead, and skip
+        // pushing the raw `${…?…:…}` expression as a display candidate.
+        const ternaryBranches = expandChineseTernaries(p.text).filter(
+          (branch) =>
+            branch !== p.text && HAN.test(branch) && !/\$\{/.test(branch),
+        );
+        if (ternaryBranches.length) {
+          for (const branch of ternaryBranches) {
+            push(branch.trim(), index, `html-in-js-${p.kind}`);
+            for (const run of extractFragmentHanRuns(branch)) {
+              push(run, index, `html-in-js-${p.kind}-han-run`);
+            }
+          }
+        } else {
+          push(p.text, index, `html-in-js-${p.kind}`);
+          for (const run of extractFragmentHanRuns(p.text)) {
+            push(run, index, `html-in-js-${p.kind}-han-run`);
+          }
         }
         // Single-%s pieces still get local sample fills (labels).
         if (sample) {
@@ -1512,10 +1549,31 @@ export const ENGINE_LOG_FIXTURES = [
 ];
 
 /**
+ * Go-sourced #/evolution chrome that the UI renders via lfTranslate.
+ * Includes TrimEvoText-truncated shapes (… suffix) for fixed engine errors.
+ */
+export const EVOLUTION_GO_FIXTURES = [
+  "最近 1 次 · 一次成功，未发现异常",
+  "最近 1 次 · 返工后成功",
+  "最近 1 次 · 运行失败",
+  "最近 1 次 · 进行中",
+  "最近 1 次 · SOP 检测发现效率问题",
+  "最近 1 次 · SOP 轨迹效率异常",
+  "最近 1 次 · 节点打回返工、节点执行失败",
+  "上次优化失败 · 样本 run-x 不可回放：当前仅支持未绑定代码仓库的历史回放，Git / MR 流程暂不支持",
+  "上次优化失败 · 样本 run-x 不可回放：当前仅支持未绑定代码仓库的历史回放，Git / …",
+];
+
+/**
  * Scan Go sources for fixed user-visible engine/activity/operation strings.
  */
 export function listGoDisplayFiles(repo = REPO) {
-  const roots = ["internal/engine", "internal/httpapi", "internal/notification"];
+  const roots = [
+    "internal/engine",
+    "internal/httpapi",
+    "internal/notification",
+    "internal/evolution",
+  ];
   const out = [];
   for (const root of roots) {
     walk(join(repo, root), (p) => p.endsWith(".go") && !p.endsWith("_test.go"), out);
@@ -1660,6 +1718,16 @@ export function findMissing(options = {}) {
       "工作区已回收；有保存的快照时可按需恢复，空闲 1 小时后再次回收",
       "工具完成",
       "SOP 不存在",
+      // Evolution #/evolution chrome (sop_metrics / evolution_sop / evolution_jobs).
+      "最近 1 次 · ",
+      "最近 1 次 · 一次成功，未发现异常",
+      "最近 1 次 · 返工后成功",
+      "最近 1 次 · 运行失败",
+      "最近 1 次 · 进行中",
+      "最近 1 次 · SOP 检测发现效率问题",
+      "上次优化失败 · ",
+      "样本 ",
+      "当前仅支持未绑定代码仓库的历史回放，Git / MR 流程暂不支持",
     ];
     for (const file of listGoDisplayFiles(repo)) {
       const rel = relative(repo, file).replace(/\\/g, "/");
@@ -1677,7 +1745,8 @@ export function findMissing(options = {}) {
             (n.endsWith("：") && t.startsWith(n)) ||
             (n.endsWith(" ") && t.startsWith(n.trimEnd())) ||
             (n.endsWith("失败") && t.startsWith(n)) ||
-            (n.endsWith("成功") && t.startsWith(n)),
+            (n.endsWith("成功") && t.startsWith(n)) ||
+            (n.endsWith(" · ") && t.startsWith(n.trimEnd())),
         );
         if (!hit) continue;
         // Normalize dynamic suffixes to printf / known exact keys for dict check.
@@ -1692,6 +1761,25 @@ export function findMissing(options = {}) {
           probe = "Python 脚本执行失败 %s";
         } else if (t.startsWith("未调用 submit_gate_result")) {
           probe = "未调用 submit_gate_result";
+        } else if (t === "最近 1 次 · " || t === "最近 1 次 ·") {
+          probe = "最近 1 次 · %s";
+        } else if (t.startsWith("最近 1 次 · ")) {
+          // Keep exact known branches; dynamic signal joins → printf.
+          if (
+            ![
+              "最近 1 次 · 一次成功，未发现异常",
+              "最近 1 次 · 返工后成功",
+              "最近 1 次 · 运行失败",
+              "最近 1 次 · 进行中",
+              "最近 1 次 · SOP 检测发现效率问题",
+            ].includes(t)
+          ) {
+            probe = "最近 1 次 · %s";
+          }
+        } else if (t.startsWith("上次优化失败 ·")) {
+          probe = "上次优化失败 · %s";
+        } else if (/^样本 .+ 不可回放：/.test(t) || t === "样本 ") {
+          probe = "样本 %s 不可回放：%s";
         }
         pushMissing(rel, src, { text: probe, index: g.index, kind: g.kind });
       }
@@ -1699,7 +1787,7 @@ export function findMissing(options = {}) {
   }
 
   // Explicit fixtures the task requires.
-  for (const fix of ENGINE_LOG_FIXTURES) {
+  for (const fix of [...ENGINE_LOG_FIXTURES, ...EVOLUTION_GO_FIXTURES]) {
     if (isFullyTranslated(fix, translate)) continue;
     if (seen.has(fix)) continue;
     seen.add(fix);

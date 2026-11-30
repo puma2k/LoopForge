@@ -176,6 +176,37 @@ describe("i18n runtime VI apply", () => {
     }
   });
 
+  it("translates Go-sourced #/evolution summary + failure notes", async () => {
+    const { window } = await viPage("<!doctype html><html><body></body></html>");
+    try {
+      const cases = [
+        "最近 1 次 · 一次成功，未发现异常",
+        "最近 1 次 · 返工后成功",
+        "最近 1 次 · 运行失败",
+        "最近 1 次 · 进行中",
+        "最近 1 次 · SOP 检测发现效率问题",
+        "上次优化失败 · 样本 run-x 不可回放：当前仅支持未绑定代码仓库的历史回放，Git / MR 流程暂不支持",
+        "上次优化失败 · 样本 run-x 不可回放：当前仅支持未绑定代码仓库的历史回放，Git / …",
+      ];
+      for (const s of cases) {
+        const out = window.lfTranslate(s);
+        assert.equal(HAN.test(out), false, `${s} => ${out}`);
+      }
+      assert.match(
+        window.lfTranslate("最近 1 次 · 一次成功，未发现异常"),
+        /Thành công lần đầu|không thấy bất thường/i,
+      );
+      assert.match(
+        window.lfTranslate(
+          "上次优化失败 · 样本 run-x 不可回放：当前仅支持未绑定代码仓库的历史回放，Git / MR 流程暂不支持",
+        ),
+        /Lần tối ưu trước thất bại|Mẫu run-x|không phát lại/i,
+      );
+    } finally {
+      window.close();
+    }
+  });
+
   it("translates SOP evolution trend chrome + version drawer sample HTML", async () => {
     const html = `<!doctype html><html><body>
       <section id="evoSopSample">
