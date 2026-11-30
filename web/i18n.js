@@ -245,6 +245,9 @@
     [/（等待\s*([^）]+)）/g, lang === 'vi' ? '(chờ $1)' : '(waiting $1)'],
     [/\(等待\s*([^)]+)\)/g, lang === 'vi' ? '(chờ $1)' : '(waiting $1)'],
     [/等待(?=\s*[\d])/g, lang === 'vi' ? 'chờ' : 'waiting'],
+    // Timing chip: 执行/端到端 are 2-char labels before durations (not fragment-eligible alone).
+    [/执行(?=\s*[\d.])/g, lang === 'vi' ? 'Chạy' : 'Run'],
+    [/端到端(?=\s*[\d.])/g, lang === 'vi' ? 'Đầu cuối' : 'End-to-end'],
     [/已占\s*(\d+)\s*\/\s*(\d+)/g, lang === 'vi' ? 'Đã dùng $1 / $2' : 'Used $1 / $2'],
     [/(^|[\s·])不限(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1Không giới hạn' : '$1Unlimited'],
     [/并行\s*(\d+)/g, lang === 'vi' ? 'song song $1' : 'parallel $1'],
