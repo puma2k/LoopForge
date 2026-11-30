@@ -836,8 +836,12 @@ export function createTranslator(dict) {
     for (const { re, key } of printfPatterns) {
       const m = trimmed.match(re);
       if (!m) continue;
+      // Mirror web/i18n.js: reject greedy short %s后缀, but allow Han slots when
+      // the key has ≥3 fixed Han literals (evolution …（当前：%s）).
+      const litHan = ((key.replace(/%s/g, "")).match(/[\u3400-\u9fff]/g) || []).length;
       const slots = m.slice(1);
       if (
+        litHan < 3 &&
         slots.some((slot) => {
           const t = String(slot || "").trim();
           if (!t || !HAN_CHARS.test(t)) return false;
@@ -848,7 +852,6 @@ export function createTranslator(dict) {
           ) {
             return false;
           }
-          // Mirror web/i18n.js: reject any non-dict Han slot (incl. 1 char).
           return (t.match(/[\u3400-\u9fff]/g) || []).length >= 1;
         })
       ) {

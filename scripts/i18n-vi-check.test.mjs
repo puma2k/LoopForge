@@ -296,9 +296,10 @@ describe("i18n-vi-check must-fail cases (review findings)", () => {
   });
 
   it("blacklist wins over allowlist when a word is on both", () => {
-    // "Contents" is blacklisted; even a product-looking sentence must fail.
+    // "Contents" is blacklisted; even a product-looking sentence must fail
+    // when the Chinese key does not already contain that English token.
     const issues = checkValue(
-      "管理员尚未配置 GitHub 授权时，也可以手动填写有 Contents 和 Pull requests 读写权限的 PAT",
+      "管理员尚未配置 GitHub 授权时，也可以手动填写有读写权限的 PAT",
       "Khi quản trị viên chưa cấu hình ủy quyền GitHub, cũng có thể điền thủ công PAT có quyền đọc/ghi Contents và yêu cầu kéo.",
     );
     assert.ok(
@@ -350,6 +351,30 @@ describe("i18n-vi-check must-fail cases (review findings)", () => {
         `expected thể hiện detail: ${JSON.stringify(issues)}`,
       );
     }
+  });
+});
+
+describe("i18n-vi-check backtick display rule", () => {
+  it("fails when VI value has backtick but Chinese key does not", () => {
+    const issues = checkValue("例如：payments", "Ví dụ: `payments`");
+    assert.ok(
+      issues.some((i) => i.type === "backtick"),
+      `expected backtick: ${JSON.stringify(issues)}`,
+    );
+  });
+
+  it("passes plain-text tech tokens mirrored from the key (no backticks)", () => {
+    const issues = checkValue("例如：payments", "Ví dụ: payments");
+    assert.deepEqual(issues, [], `unexpected: ${JSON.stringify(issues)}`);
+  });
+
+  it("allows backticks when the Chinese key also has them", () => {
+    const issues = checkValue("用 `foo` 运行", "Chạy với `foo`");
+    assert.equal(
+      issues.some((i) => i.type === "backtick"),
+      false,
+      `unexpected backtick: ${JSON.stringify(issues)}`,
+    );
   });
 });
 

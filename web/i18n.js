@@ -94,7 +94,9 @@
   const HAN_CHARS = /[\u3400-\u9fff]/;
   const HAN = /[\u3400-\u9fff\u300c\u300d\uff0c\u3002\uff1a\uff08\uff09\u3001\uff1b\uff01\uff1f]/;
   const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'NOSCRIPT']);
-  const SKIP_SEL = '[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,.markdown-body,[contenteditable="true"]';
+  // Attributes: skip only editors / explicit opt-out (still translate .markdown-body
+  // aria-label and PRE chrome). Text nodes use tighter rules in translateText.
+  const SKIP_ATTR_SEL = '[data-i18n-skip],.monaco-editor,.xterm,[contenteditable="true"]';
   // User-authored text only gets whole-string dictionary hits, never fragment
   // rewrites, so a sentence typed by a person is not turned into mixed prose.
   const DATA_SEL = '[data-i18n-data],.ai-user-bubble,.ai-think-body,.collab-process-body,.collab-list-item,.issue-title-cell b,#issueDetailTitle,.detail-desc,.comment-row p';
@@ -174,8 +176,11 @@
       // Reject greedy short suffixes (e.g. %s运行) that swallow compound Chinese.
       // Slots may be numbers/Latin/exact dict keys only — never raw Han (even 1 char),
       // so 正在%s%s%s cannot carve 正在执行子 LOOP into 执/行/….
+      // Exception: keys with enough fixed Han literals (≥3) are unique enough that
+      // Han slots are safe (e.g. evolution title …（当前：%s）); fragments clean slots.
+      const litHan = ((key.replace(/%s/g, '')).match(/[\u3400-\u9fff]/g) || []).length;
       const slots = m.slice(1);
-      if (slots.some(slot => {
+      if (litHan < 3 && slots.some(slot => {
         const t = String(slot || '').trim();
         if (!t || !HAN_CHARS.test(t)) return false;
         if (Object.prototype.hasOwnProperty.call(dict, t) && dict[t] && !HAN_CHARS.test(dict[t])) return false;
@@ -274,6 +279,8 @@
     const cleaned = text.replace(/^[？?]+/, '');
     const trimmed = cleaned.trim();
     let out;
+    // Exact key and printf templates first (original CJK punctuation), then
+    // fragments/patterns. Punctuation normalization is fallback only.
     if (Object.prototype.hasOwnProperty.call(dict, trimmed) && dict[trimmed] && !HAN_CHARS.test(dict[trimmed])) {
       out = cleaned.replace(trimmed, dict[trimmed]);
     } else {
@@ -283,9 +290,15 @@
       out = applyFragments(out);
       for (const [re, rep] of patterns) out = out.replace(re, rep);
     }
-    if (out !== text) {
+    // Normalize leftover CJK punctuation only after dict/printf/fragments — never
+    // before lookup (PR #8 regression: 、（： rewritten before …（当前：%s） matched).
+    if (out !== text && /[\u3001\uff0c\u3002\uff1a\uff1b\uff01\uff1f\uff08\uff09\u300c\u300d\u300e\u300f]/.test(out)) {
       for (const [re, rep] of punct) out = out.replace(re, rep);
       out = out.replace(/:\s*:/g, ':').replace(/ {2,}/g, ' ').replace(/ ([,.:;!?)])/g, '$1').replace(/\( /g, '(');
+      if (/^\s/.test(text) === false) out = out.replace(/^\s+/, '');
+      if (/\s$/.test(text) === false) out = out.replace(/\s+$/, '');
+    } else if (out !== text) {
+      out = out.replace(/ {2,}/g, ' ');
       if (/^\s/.test(text) === false) out = out.replace(/^\s+/, '');
       if (/\s$/.test(text) === false) out = out.replace(/\s+$/, '');
     }
@@ -295,21 +308,37 @@
   }
   window.lfTranslate = translate;
 
-  function skipped(el) {
-    return !el || SKIP.has(el.tagName) || (el.closest && el.closest(SKIP_SEL));
+  function skippedHard(el) {
+    return !el || (SKIP.has(el.tagName) && el.tagName !== 'PRE' && el.tagName !== 'CODE' && el.tagName !== 'TEXTAREA');
+  }
+  function inPreOrCode(el) {
+    if (!el) return false;
+    if (el.tagName === 'PRE' || el.tagName === 'CODE') return true;
+    return !!(el.closest && el.closest('pre, code'));
   }
   function translateText(node) {
     const parent = node.parentElement;
-    if (skipped(parent)) return;
+    if (!parent) return;
+    // Editors / logs / contenteditable: leave text alone.
+    if (parent.closest && parent.closest('[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) return;
+    // PRE/CODE and markdown-body: whole-string hits only (UI chrome like 生成中… /
+    // revision hint / hidden preview aria is handled via attrs). Avoid fragment
+    // rewrites inside code or user markdown.
+    if (inPreOrCode(parent) || (parent.closest && parent.closest('.markdown-body'))) {
+      const next = translateExact(node.nodeValue);
+      if (next !== node.nodeValue) node.nodeValue = next;
+      return;
+    }
+    if (skippedHard(parent)) return;
     const next = parent.closest(DATA_SEL) ? translateExact(node.nodeValue) : translate(node.nodeValue);
     if (next !== node.nodeValue) node.nodeValue = next;
   }
   function translateAttrs(el) {
-    if (el.closest && el.closest(SKIP_SEL)) return;
+    if (!el || (el.closest && el.closest(SKIP_ATTR_SEL))) return;
     for (const name of ATTRS) {
       const value = el.getAttribute && el.getAttribute(name);
       if (value && HAN.test(value)) {
-        const next = el.closest(DATA_SEL) ? translateExact(value) : translate(value);
+        const next = el.closest && el.closest(DATA_SEL) ? translateExact(value) : translate(value);
         if (next !== value) el.setAttribute(name, next);
       }
     }
@@ -318,14 +347,22 @@
   function walk(node) {
     if (node.nodeType === 3) return translateText(node);
     if (node.nodeType !== 1) return;
-    if (skipped(node)) { if (node.tagName === 'TEXTAREA') translateAttrs(node); return; }
     translateAttrs(node);
+    if (node.closest && node.closest('[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) return;
+    if (SKIP.has(node.tagName) && node.tagName !== 'PRE' && node.tagName !== 'CODE') return;
     const tw = document.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
       acceptNode: n => {
-      if (n.nodeType !== 1 || !skipped(n)) return NodeFilter.FILTER_ACCEPT;
-      if (n.tagName === 'TEXTAREA') translateAttrs(n);
-      return NodeFilter.FILTER_REJECT;
-    },
+        if (n.nodeType !== 1) return NodeFilter.FILTER_ACCEPT;
+        if (n.closest && n.closest('[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        if (SKIP.has(n.tagName) && n.tagName !== 'PRE' && n.tagName !== 'CODE') {
+          if (n.tagName === 'TEXTAREA') translateAttrs(n);
+          return NodeFilter.FILTER_REJECT;
+        }
+        translateAttrs(n);
+        return NodeFilter.FILTER_ACCEPT;
+      },
     });
     let n;
     while ((n = tw.nextNode())) {

@@ -1745,6 +1745,34 @@ function extractAsciiWords(value) {
   return out;
 }
 
+/** ASCII words already present in the Chinese/source key (API tokens, path examples). */
+function keyAsciiWordSet(key) {
+  if (typeof key !== "string" || !key) return new Set();
+  const set = new Set();
+  ASCII_WORD.lastIndex = 0;
+  let m;
+  while ((m = ASCII_WORD.exec(key)) !== null) {
+    set.add(m[0].toLowerCase());
+  }
+  return set;
+}
+
+/**
+ * VI labels/placeholders are plain text — backticks must not appear unless the
+ * Chinese key also uses them (or the entry is on the markdown allowlist).
+ */
+export const BACKTICK_MARKDOWN_ALLOWLIST = new Set([
+  // Intentionally empty: no VI UI string is rendered as markdown today.
+  // Add a Chinese key here only after verifying markdown render in the UI.
+]);
+
+export function checkBackticks(key, value) {
+  if (typeof value !== "string" || !value.includes("`")) return [];
+  if (typeof key === "string" && key.includes("`")) return [];
+  if (typeof key === "string" && BACKTICK_MARKDOWN_ALLOWLIST.has(key)) return [];
+  return [{ type: "backtick", detail: "VI value has ` but key does not" }];
+}
+
 function isAllowedTerm(word) {
   if (ACRONYMS.has(word)) return true;
   if (ALLOWLIST_SET.has(word)) return true;
@@ -2055,14 +2083,20 @@ export function checkValue(key, value) {
     issues.push(...checkPlaceholderParity(key, value));
     issues.push(...checkKeyValueFidelity(key, value));
     issues.push(...checkExecMachineTerminology(key, value));
+    issues.push(...checkBackticks(key, value));
   } else {
     // Value-only calls still catch broken contractions / bad HTML attrs / bản bản.
     issues.push(...checkKeyValueFidelity("", value));
+    issues.push(...checkBackticks("", value));
   }
 
+  const keyWords = typeof key === "string" ? keyAsciiWordSet(key) : new Set();
   for (const { word } of extractAsciiWords(value)) {
     const lower = word.toLowerCase();
     const upper = word.toUpperCase();
+    // Protocol / example tokens mirrored from the Chinese key stay allowed
+    // (plain-text UI no longer wraps them in backticks).
+    if (keyWords.has(lower)) continue;
     // Acronyms first: exact uppercase OK; wrong case is acronym-case (not blacklist).
     if (ACRONYMS.has(upper)) {
       if (word === upper) continue;

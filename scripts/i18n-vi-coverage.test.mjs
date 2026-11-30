@@ -156,6 +156,26 @@ describe("createTranslator + isFullyTranslated", () => {
     assert.equal(isFullyTranslated("给Skill起个名字", tr2), true);
   });
 
+  it("covers evolution title with Han prefs slot (PR #8 punct/printf regression)", () => {
+    const key = "点击调整优化优先级、汇总周期与分析模型（当前：%s）";
+    const vi =
+      "Nhấp để chỉnh ưu tiên tối ưu, chu kỳ tổng hợp và mô hình phân tích (hiện tại: %s)";
+    const dict2 = {
+      ...dict,
+      [key]: vi,
+      "减少 Token": "Giảm Token",
+      "减少工具调用": "Giảm gọi công cụ",
+    };
+    const { translate: tr2 } = createTranslator(dict2);
+    const raw =
+      "点击调整优化优先级、汇总周期与分析模型（当前：P1 减少 Token > P2 减少工具调用）";
+    const out = tr2(raw);
+    assert.equal(/[\u3400-\u9fff]/.test(out), false, out);
+    assert.match(out, /Nhấp để chỉnh ưu tiên tối ưu/);
+    assert.match(out, /Giảm Token/);
+    assert.equal(isFullyTranslated(raw, tr2), true);
+  });
+
   it("does not treat collapse of %s stubs as covered (创建%s → 创建)", () => {
     const dict2 = {
       ...dict,
