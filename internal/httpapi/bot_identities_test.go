@@ -3,6 +3,7 @@ package httpapi
 import (
 	"agentflow/internal/auth"
 	"agentflow/internal/domain"
+	"agentflow/internal/repo"
 	"encoding/json"
 	"github.com/gin-gonic/gin"
 	"net/http"
@@ -60,14 +61,20 @@ func TestBotBindingHTTPRequiresBrowserLoginOriginAndOriginalSender(t *testing.T)
 		t.Fatal(out.Code, out.Body.String())
 	}
 	var data struct {
-		Command string `json:"command"`
-		Login   string `json:"loginName"`
+		Command     string `json:"command"`
+		Login       string `json:"loginName"`
+		ConfirmCode string `json:"confirmCode"`
+		ChannelKind string `json:"channelKind"`
+		CommandHint string `json:"commandHint"`
 	}
 	if err = json.Unmarshal(out.Body.Bytes(), &data); err != nil {
 		t.Fatal(err)
 	}
 	if data.Login != "other-user" || !strings.HasPrefix(data.Command, "/bind ") {
 		t.Fatal(out.Body.String())
+	}
+	if data.ConfirmCode == "" || data.Command != "/bind "+data.ConfirmCode {
+		t.Fatal("confirmCode missing or mismatched", out.Body.String())
 	}
 	if _, err = s.BotUserBinding(bot.BotID, "original"); err == nil {
 		t.Fatal("browser claim activated binding")
@@ -132,6 +139,143 @@ func TestBotBindingLinkIsBareURLOnPlainTextChannels(t *testing.T) {
 		if !regexp.MustCompile(`^https://platform\.example/bot-bind\.html#request=[a-f0-9]{64}$`).MatchString(line) {
 			t.Fatal(channel, "binding URL is not alone on its line", reply)
 		}
+	}
+}
+
+func discordBotFixture(t *testing.T, id string) (*repo.Store, *botIdentityHandlers, domain.NotificationBot) {
+	t.Helper()
+	s, assistant, _ := botFixture(t)
+	bot := domain.NotificationBot{
+		ID: id, BotID: "discord-app-" + id, ProjectID: "p", OwnerID: 42,
+		Channel: domain.BotChannelDiscord, Enabled: true, InteractionEnabled: true,
+		Model: domain.DefaultNotificationReportModel,
+	}
+	if err := s.SaveNotificationBot(bot, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	h := &botIdentityHandlers{deps: assistant.deps, publicURL: staticPublicURL("https://platform.example/")}
+	return s, h, bot
+}
+
+// Discord binding replies are Vietnamese, mention /link + code, never /bind,
+// and never contain Han. Other plain-text channels keep Chinese /bind copy.
+func TestDiscordBotBindingRepliesVietnameseWithoutBind(t *testing.T) {
+	han := regexp.MustCompile(`[\p{Han}]`)
+	_, h, bot := discordBotFixture(t, "b-discord-vi")
+	handled, reply, err := h.message(bot, domain.BotInteraction{SenderID: "discord-vi", Content: "/link"})
+	if err != nil || !handled {
+		t.Fatal(err)
+	}
+	if han.MatchString(reply) {
+		t.Fatal("Discord reply still has Han", reply)
+	}
+	if strings.Contains(reply, "/bind") {
+		t.Fatal("Discord reply must not mention /bind", reply)
+	}
+	if !strings.Contains(reply, "/link") || !strings.Contains(reply, "code") {
+		t.Fatal("Discord reply must guide /link + code", reply)
+	}
+	if !strings.Contains(reply, "/bot-bind.html#request=") {
+		t.Fatal("missing bind link", reply)
+	}
+	if strings.ContainsAny(reply, "[]()") {
+		t.Fatal("Discord reply must stay plain-text without markdown link syntax", reply)
+	}
+	// Implicit follow-up points at the pending link (still Vietnamese, /link only).
+	handled, pending, err := h.message(bot, domain.BotInteraction{SenderID: "discord-vi", Content: "hello"})
+	if err != nil || !handled || han.MatchString(pending) || strings.Contains(pending, "/bind") {
+		t.Fatal(pending, err)
+	}
+	if !strings.Contains(pending, "/link") {
+		t.Fatal("pending Discord reply should mention /link", pending)
+	}
+
+	// Feishu still Chinese and still mentions /bind.
+	_, assistant2, feishu := botFixture(t)
+	feishu.Channel = domain.BotChannelFeishu
+	h2 := &botIdentityHandlers{deps: assistant2.deps, publicURL: staticPublicURL("https://platform.example/")}
+	handled, zhReply, err := h2.message(feishu, domain.BotInteraction{SenderID: "feishu-zh", Content: "绑定账号"})
+	if err != nil || !handled {
+		t.Fatal(err)
+	}
+	if !strings.Contains(zhReply, "/bind") || !han.MatchString(zhReply) {
+		t.Fatal("Feishu reply should stay Chinese with /bind", zhReply)
+	}
+}
+
+func TestDiscordBotBindingClaimExposesLinkHint(t *testing.T) {
+	s, h, bot := discordBotFixture(t, "b-discord-claim")
+	h.publicURL = staticPublicURL("http://platform.example")
+	h.deps.authClient = auth.NewClient(auth.Config{SessionSecret: "discord-claim-test"})
+	router := gin.New()
+	router.POST("/api/bot-bindings/claim", h.binding)
+	token, err := s.NewBotBindingChallenge(bot, "discord-claim", time.Now().UTC(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie, err := h.getAuthClient().SignUser(&auth.User{ID: 43, LoginName: "other-user", AuthTime: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "http://platform.example/api/bot-bindings/claim", strings.NewReader(`{"token":"`+token+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://platform.example")
+	req.AddCookie(&http.Cookie{Name: authCookieName, Value: cookie})
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, req)
+	if out.Code != 200 {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	var data struct {
+		Command     string `json:"command"`
+		ConfirmCode string `json:"confirmCode"`
+		ChannelKind string `json:"channelKind"`
+		CommandHint string `json:"commandHint"`
+		Channel     string `json:"channel"`
+	}
+	if err = json.Unmarshal(out.Body.Bytes(), &data); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(data.Command, "/bind ") {
+		t.Fatal("compat command must stay /bind CODE", out.Body.String())
+	}
+	if data.Channel != domain.BotChannelDiscord || data.ChannelKind != domain.BotChannelDiscord {
+		t.Fatal("channelKind", out.Body.String())
+	}
+	if data.ConfirmCode == "" || data.Command != "/bind "+data.ConfirmCode {
+		t.Fatal("confirmCode", out.Body.String())
+	}
+	if strings.Contains(data.CommandHint, "/bind") || !strings.Contains(data.CommandHint, "/link") || !strings.Contains(data.CommandHint, "code") {
+		t.Fatal("commandHint", data.CommandHint)
+	}
+}
+
+func TestDiscordBotUnbindAndAlreadyBoundVietnamese(t *testing.T) {
+	han := regexp.MustCompile(`[\p{Han}]`)
+	s, h, bot := discordBotFixture(t, "b-discord-bound")
+	now := time.Now().UTC()
+	token, err := s.NewBotBindingChallenge(bot, "discord-bound", now, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := s.ClaimBotBindingChallenge(token, 43, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ConfirmBotUserBinding(bot, "discord-bound", code, now); err != nil {
+		t.Fatal(err)
+	}
+	handled, reply, err := h.message(bot, domain.BotInteraction{SenderID: "discord-bound", Content: "/link"})
+	if err != nil || !handled || han.MatchString(reply) || strings.Contains(reply, "/unbind") || strings.Contains(reply, "/bind") {
+		t.Fatal(reply, err)
+	}
+	handled, reply, err = h.message(bot, domain.BotInteraction{SenderID: "discord-bound", Content: "/unbind"})
+	if err != nil || !handled || han.MatchString(reply) || strings.Contains(reply, "/bind") || !strings.Contains(reply, "/link") {
+		t.Fatal(reply, err)
+	}
+	handled, reply, err = h.message(bot, domain.BotInteraction{SenderID: "discord-unbound", Content: "/unbind"})
+	if err != nil || !handled || han.MatchString(reply) || strings.Contains(reply, "/bind") || !strings.Contains(reply, "/link") {
+		t.Fatal(reply, err)
 	}
 }
 

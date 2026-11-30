@@ -83,7 +83,17 @@ func (h *botIdentityHandlers) binding(c *gin.Context) {
 			c.JSON(400, gin.H{"error": err.Error()})
 			return
 		}
+		// Keep command as "/bind CODE" for older clients; Discord pages use
+		// channelKind + confirmCode + commandHint to show /link + code instead.
 		meta["status"], meta["loginName"], meta["command"] = "claimed", user.LoginName, "/bind "+code
+		meta["confirmCode"] = code
+		if kind, _ := meta["channel"].(string); kind == domain.BotChannelDiscord {
+			meta["channelKind"] = domain.BotChannelDiscord
+			meta["commandHint"] = "Chạy `/link` và điền mã xác nhận vào ô `code`"
+		} else {
+			meta["channelKind"] = kind
+			meta["commandHint"] = "/bind " + code
+		}
 		c.JSON(200, meta)
 		return
 	}
@@ -179,6 +189,14 @@ func botIdentityCommand(content string) string {
 	return text
 }
 
+// botIdentityMsg picks Discord Vietnamese copy; other channels keep Chinese.
+func botIdentityMsg(bot domain.NotificationBot, zh, vi string) string {
+	if bot.ChannelKind() == domain.BotChannelDiscord {
+		return vi
+	}
+	return zh
+}
+
 // Only platform login nominates an account. The trusted callback from the
 // original sender must submit the browser-only code before it takes effect.
 func (h *botIdentityHandlers) message(bot domain.NotificationBot, item domain.BotInteraction) (bool, string, error) {
@@ -188,7 +206,10 @@ func (h *botIdentityHandlers) message(bot domain.NotificationBot, item domain.Bo
 	if text == "/unbind" || text == "解除绑定" {
 		binding, err := h.repo.BotUserBinding(scope, item.SenderID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return true, "当前" + channel + "账号尚未绑定平台账号。发送“绑定账号”可进行关联。", nil
+			return true, botIdentityMsg(bot,
+				"当前"+channel+"账号尚未绑定平台账号。发送“绑定账号”可进行关联。",
+				"Tài khoản "+channel+" hiện chưa liên kết tài khoản nền tảng. Chạy lệnh `/link` để bắt đầu liên kết.",
+			), nil
 		}
 		if err != nil {
 			return true, "", err
@@ -196,7 +217,10 @@ func (h *botIdentityHandlers) message(bot domain.NotificationBot, item domain.Bo
 		if err := h.repo.RevokeBotUserBinding(binding.ID, binding.UserID, time.Now().UTC()); err != nil {
 			return true, "", err
 		}
-		return true, "已解除当前" + channel + "账号与平台账号的绑定，旧确认码已失效。需要重新关联时，请发送“绑定账号”。", nil
+		return true, botIdentityMsg(bot,
+			"已解除当前"+channel+"账号与平台账号的绑定，旧确认码已失效。需要重新关联时，请发送“绑定账号”。",
+			"Đã gỡ liên kết giữa tài khoản "+channel+" và tài khoản nền tảng; mã xác nhận cũ đã hết hiệu lực. Cần liên kết lại thì chạy lệnh `/link`.",
+		), nil
 	}
 
 	if code, ok := botIdentityBindCode(text); ok {
@@ -206,15 +230,24 @@ func (h *botIdentityHandlers) message(bot domain.NotificationBot, item domain.Bo
 		}
 		user, ok := h.repo.User(binding.UserID)
 		if !ok {
-			return true, "平台账号不存在，请在个人配置解除后重新绑定。", nil
+			return true, botIdentityMsg(bot,
+				"平台账号不存在，请在个人配置解除后重新绑定。",
+				"Tài khoản nền tảng không tồn tại. Hãy gỡ liên kết trong Cài đặt cá nhân rồi liên kết lại.",
+			), nil
 		}
-		return true, "已绑定平台账号「" + user.LoginName + "」。后续操作将使用你的身份、个人凭据和项目权限。请重新发送刚才的请求。", nil
+		return true, botIdentityMsg(bot,
+			"已绑定平台账号「"+user.LoginName+"」。后续操作将使用你的身份、个人凭据和项目权限。请重新发送刚才的请求。",
+			"Đã liên kết tài khoản nền tảng «"+user.LoginName+"». Các thao tác sau sẽ dùng danh tính, thông tin xác thực cá nhân và quyền dự án của bạn. Hãy gửi lại yêu cầu vừa rồi.",
+		), nil
 	}
 	explicit := text == "绑定账号" || text == "/bind" || text == "/link"
 	if explicit {
 		if binding, err := h.repo.BotUserBinding(scope, item.SenderID); err == nil {
 			if user, ok := h.repo.User(binding.UserID); ok {
-				return true, "当前已绑定「" + user.LoginName + "」。发送 /unbind 或在平台个人配置中解除绑定。", nil
+				return true, botIdentityMsg(bot,
+					"当前已绑定「"+user.LoginName+"」。发送 /unbind 或在平台个人配置中解除绑定。",
+					"Hiện đã liên kết với «"+user.LoginName+"». Để gỡ liên kết, vào Cài đặt cá nhân trên nền tảng.",
+				), nil
 			}
 		}
 	}
@@ -227,27 +260,37 @@ func (h *botIdentityHandlers) message(bot domain.NotificationBot, item domain.Bo
 	}
 	address := h.platformAddress()
 	if !domain.UsablePublicURL(address) {
-		return true, "请先关联平台账号。平台还没有配置对外访问地址，生成不了绑定链接：请平台管理员在「平台管理 → 外部访问地址」里填写用户能打开的平台地址。", nil
+		return true, botIdentityMsg(bot,
+			"请先关联平台账号。平台还没有配置对外访问地址，生成不了绑定链接：请平台管理员在「平台管理 → 外部访问地址」里填写用户能打开的平台地址。",
+			"Hãy liên kết tài khoản nền tảng. Nền tảng chưa cấu hình địa chỉ truy cập công khai nên không tạo được link: quản trị viên cần điền địa chỉ người dùng mở được tại «Quản trị nền tảng → Địa chỉ truy cập bên ngoài».",
+		), nil
 	}
 	token, err := h.repo.NewBotBindingChallenge(bot, item.SenderID, time.Now().UTC(), explicit)
 	switch {
 	case errors.Is(err, repo.ErrBotBindingPending):
-		return true, "请先打开上一条消息中的绑定链接完成确认（15 分钟内有效）。需要新链接时发送“绑定账号”。", nil
+		return true, botIdentityMsg(bot,
+			"请先打开上一条消息中的绑定链接完成确认（15 分钟内有效）。需要新链接时发送“绑定账号”。",
+			"Hãy mở đường liên kết trong tin nhắn trước để hoàn tất xác nhận — còn hiệu lực trong 15 phút. Cần đường dẫn mới thì chạy lệnh `/link`.",
+		), nil
 	case errors.Is(err, repo.ErrBotBindingRateLimited):
-		return true, "获取绑定链接过于频繁，请稍后再试。", nil
+		return true, botIdentityMsg(bot,
+			"获取绑定链接过于频繁，请稍后再试。",
+			"Bạn đang lấy đường liên kết quá thường xuyên, vui lòng thử lại sau.",
+		), nil
 	case err != nil:
 		return true, "", err
 	}
 	link := address + "/bot-bind.html#request=" + url.QueryEscape(token)
-	confirmHint := "将页面上的 /bind 确认码发回当前 Bot"
 	if bot.ChannelKind() == domain.BotChannelDiscord {
-		confirmHint = "将页面上的确认码用 /link 或 /bind 发回当前 Bot"
+		// Discord only registers /link (with optional code). Never mention /bind.
+		// Avoid ASCII () so plain-text auto-link tests do not treat the reply as Markdown.
+		return true, "Hãy liên kết tài khoản nền tảng của bạn — đường dẫn có hiệu lực 15 phút:\n" + link + "\nSau khi đăng nhập và xác nhận, chạy `/link` và điền mã xác nhận trên trang vào ô `code`. Người khác bấm link này không thể hoàn tất liên kết thay bạn.", nil
 	}
 	if bot.ChannelKind() != domain.BotChannelWeCom {
-		// Feishu, DingTalk and Discord replies are plain text: Markdown link
-		// syntax is shown verbatim and auto-linking swallows the closing
-		// bracket, so the URL stands alone on its own line.
-		return true, "请先关联你的平台账号（链接 15 分钟内有效）：\n" + link + "\n登录确认后，" + confirmHint + "。其他人点击链接不会直接完成绑定。", nil
+		// Feishu, DingTalk replies are plain text: Markdown link syntax is shown
+		// verbatim and auto-linking swallows the closing bracket, so the URL
+		// stands alone on its own line.
+		return true, "请先关联你的平台账号（链接 15 分钟内有效）：\n" + link + "\n登录确认后，将页面上的 /bind 确认码发回当前 Bot。其他人点击链接不会直接完成绑定。", nil
 	}
 	return true, "请先[关联你的平台账号](" + link + ")（15 分钟内有效）。登录确认后，将页面上的 /bind 确认码发回当前 Bot。其他人点击链接不会直接完成绑定。", nil
 }
