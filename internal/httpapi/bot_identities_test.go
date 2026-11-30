@@ -279,6 +279,35 @@ func TestDiscordBotUnbindAndAlreadyBoundVietnamese(t *testing.T) {
 	}
 }
 
+// Discord confirm-code failures must be Vietnamese (no Han), never leak Chinese err.Error().
+func TestDiscordBotBindingInvalidCodeVietnamese(t *testing.T) {
+	han := regexp.MustCompile(`[\p{Han}]`)
+	_, h, bot := discordBotFixture(t, "b-discord-badcode")
+	handled, reply, err := h.message(bot, domain.BotInteraction{SenderID: "discord-badcode", Content: "/link BADCODE"})
+	if err != nil || !handled {
+		t.Fatal(reply, err)
+	}
+	if han.MatchString(reply) {
+		t.Fatal("Discord invalid-code reply still has Han", reply)
+	}
+	if strings.Contains(reply, "/bind") {
+		t.Fatal("Discord invalid-code reply must not mention /bind", reply)
+	}
+	if !strings.Contains(reply, "Mã xác nhận") && !strings.Contains(reply, "/link") {
+		t.Fatal("Discord invalid-code reply should explain invalid code", reply)
+	}
+
+	_, assistant, wecom := botFixture(t)
+	h2 := &botIdentityHandlers{deps: assistant.deps, publicURL: staticPublicURL("https://platform.example/")}
+	handled, zhReply, err := h2.message(wecom, domain.BotInteraction{SenderID: "wecom-badcode", Content: "/bind BADCODE"})
+	if err != nil || !handled {
+		t.Fatal(zhReply, err)
+	}
+	if !han.MatchString(zhReply) {
+		t.Fatal("non-Discord invalid-code reply should stay Chinese", zhReply)
+	}
+}
+
 func TestBotUnbindOnlyRevokesCurrentSender(t *testing.T) {
 	s, assistant, bot := botFixture(t)
 	h := &botIdentityHandlers{deps: assistant.deps}

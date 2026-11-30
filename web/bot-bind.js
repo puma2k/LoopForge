@@ -23,14 +23,17 @@
       cache: 'no-store',
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || t('请求未完成'));
+    if (!response.ok) throw new Error(t(data.error || '请求未完成'));
     return data;
   }
 
   function failure(error, channel) {
+    // Discord only has /link; unknown channel must not push WeCom/飞书 “绑定账号”.
     const hint = channel === 'discord'
       ? t('请回到 Discord，运行 /link 获取新链接。')
-      : t('请回到聊天中，向机器人发送“绑定账号”获取新链接。');
+      : channel
+        ? t('请回到聊天中，向机器人发送“绑定账号”获取新链接。')
+        : t('请回到聊天中获取新的绑定链接。');
     content.innerHTML = `<p class="error">${escape(error.message)}</p><p>${escape(hint)}</p>`;
   }
 

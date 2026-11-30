@@ -197,6 +197,20 @@ func botIdentityMsg(bot domain.NotificationBot, zh, vi string) string {
 	return zh
 }
 
+// botIdentityErrMsg maps known binding confirm errors to Discord Vietnamese;
+// other channels keep the Chinese err.Error().
+func botIdentityErrMsg(bot domain.NotificationBot, err error) string {
+	zh := err.Error()
+	vi := "Không thể hoàn tất liên kết. Vui lòng thử lại hoặc chạy `/link` để lấy liên kết mới."
+	switch {
+	case errors.Is(err, repo.ErrBotBindingCode):
+		vi = "Mã xác nhận không hợp lệ, đã hết hạn hoặc không thuộc người gửi hiện tại. Hãy xác nhận lại."
+	case zh == "当前账号已经绑定，请在个人配置查看":
+		vi = "Tài khoản hiện tại đã được liên kết. Xem trong Cài đặt cá nhân trên nền tảng."
+	}
+	return botIdentityMsg(bot, zh, vi)
+}
+
 // Only platform login nominates an account. The trusted callback from the
 // original sender must submit the browser-only code before it takes effect.
 func (h *botIdentityHandlers) message(bot domain.NotificationBot, item domain.BotInteraction) (bool, string, error) {
@@ -226,7 +240,7 @@ func (h *botIdentityHandlers) message(bot domain.NotificationBot, item domain.Bo
 	if code, ok := botIdentityBindCode(text); ok {
 		binding, err := h.repo.ConfirmBotUserBinding(bot, item.SenderID, code, time.Now().UTC())
 		if err != nil {
-			return true, err.Error(), nil
+			return true, botIdentityErrMsg(bot, err), nil
 		}
 		user, ok := h.repo.User(binding.UserID)
 		if !ok {

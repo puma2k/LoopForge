@@ -153,7 +153,8 @@ func (r *UsersRepo) BotBindingChallengeStatus(token string, userID int64, now ti
 		return "", ErrBotBindingChallenge
 	}
 	if out.UserID != 0 && out.UserID != userID {
-		return "", errors.New("链接已由其他平台账号确认，请回企业微信重新获取绑定链接")
+		// Neutral across channels (Discord/Feishu/DingTalk/WeCom); page i18n translates.
+		return "", errors.New("链接已由其他平台账号确认，请回到聊天中重新获取绑定链接")
 	}
 	return out.Status, nil
 }
