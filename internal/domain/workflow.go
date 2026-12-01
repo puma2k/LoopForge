@@ -70,7 +70,7 @@ type WorkflowNode struct {
 	Command         string             `json:"command,omitempty"`        // legacy command-node payload
 	ArtifactOutputs []ArtifactContract `json:"artifactOutputs,omitempty"`
 	RejectTo        string             `json:"rejectTo,omitempty"`
-	OnFailure       string             `json:"onFailure,omitempty"`     // fail, reject
+	OnFailure       string             `json:"onFailure,omitempty"`     // fail, reject, human
 	RetryStrategy   string             `json:"retryStrategy,omitempty"` // targeted_fix, full_redo
 	CarryOver       []string           `json:"carryOver,omitempty"`
 	MaxAttempts     int                `json:"maxAttempts"`
@@ -167,6 +167,9 @@ type WorkflowDefinition struct {
 	SandboxProfileID  string                `json:"sandboxProfileId"`
 	// AutoSelectSandbox resolves a sandbox for each new run in its target project.
 	AutoSelectSandbox bool `json:"autoSelectSandbox,omitempty"`
+	// HardFailureHuman parks crash / maxAttempts-exhausted failures as
+	// waiting_approval instead of failed. Node OnFailure fail|reject still wins.
+	HardFailureHuman bool `json:"hardFailureHuman,omitempty"`
 
 	ProjectCredentialIDs []string `json:"projectCredentialIds,omitempty"`
 	// MetricCategory 是受控的统计标签（需求开发/Bug 修复/…），用于交付指标归类。
