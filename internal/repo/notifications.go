@@ -87,12 +87,16 @@ func (r *NotificationsRepo) decodeBots(rows []notificationBotRow) ([]domain.Noti
 		}
 		b.CredentialFormat = formats[row.ID]
 		if b.Target != nil && b.ChannelKind() != domain.BotChannelWeCom {
-			// The verification lives on the target's binding: revocation
-			// or re-binding clears it, so read it instead of the snapshot.
 			target := *b.Target
-			target.VerifiedAt = nil
-			if binding, err := r.BotPushTarget(b, target.ID); err == nil {
-				target.VerifiedAt = binding.TargetVerifiedAt
+			if b.ChannelKind() == domain.BotChannelDiscord {
+				// Discord Target is a guild/DM channel id; VerifiedAt lives on
+				// the BotChat snapshot (there is no Feishu-style sender binding).
+			} else {
+				// Feishu/DingTalk: verification lives on the target's binding.
+				target.VerifiedAt = nil
+				if binding, err := r.BotPushTarget(b, target.ID); err == nil {
+					target.VerifiedAt = binding.TargetVerifiedAt
+				}
 			}
 			b.Target = &target
 		}
@@ -106,7 +110,42 @@ func (r *NotificationsRepo) NotificationBots(projectID string) ([]domain.Notific
 	if err := r.DB.Where("project_id = ?", projectID).Order("id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	return r.decodeBots(rows)
+	bots, err := r.decodeBots(rows)
+	if err != nil {
+		return nil, err
+	}
+	// Shared Discord bots from other projects are selectable as Targets.
+	var sharedRows []notificationBotRow
+	if err := r.DB.Where("project_id <> ? AND channel = ?", projectID, domain.BotChannelDiscord).Order("id").Find(&sharedRows).Error; err != nil {
+		return nil, err
+	}
+	shared, err := r.decodeBots(sharedRows)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]struct{}{}
+	for _, b := range bots {
+		seen[b.ID] = struct{}{}
+	}
+	for _, b := range shared {
+		if !b.Shared {
+			continue
+		}
+		if _, ok := seen[b.ID]; ok {
+			continue
+		}
+		bots = append(bots, b)
+		seen[b.ID] = struct{}{}
+	}
+	return bots, nil
+}
+
+// notificationBotUsableInProject reports whether bot may deliver or bind for projectID.
+func notificationBotUsableInProject(bot domain.NotificationBot, projectID string) bool {
+	if bot.ProjectID == projectID {
+		return true
+	}
+	return bot.ChannelKind() == domain.BotChannelDiscord && bot.Shared
 }
 func (r *NotificationsRepo) NotificationBot(id string) (domain.NotificationBot, error) {
 	var row notificationBotRow
@@ -528,7 +567,7 @@ func (r *NotificationsRepo) enqueueRunNotifications(tx *gorm.DB, run domain.Run,
 	}
 	projectID := notificationRunProject(run)
 	nodeTrigger := notificationTrigger(event.Type)
-	runTrigger := map[string]string{"run.succeeded": "succeeded", "run.failed": "failed"}[event.Type]
+	runTrigger := map[string]string{"run.succeeded": "succeeded", "run.failed": "failed", "run.cancelled": "cancelled"}[event.Type]
 	if nodeTrigger == "" && runTrigger == "" {
 		return nil
 	}
@@ -586,11 +625,13 @@ func (r *NotificationsRepo) enqueueRunNotifications(tx *gorm.DB, run domain.Run,
 
 // Templates of the messages sent back to the chat a run was started from.
 var originTemplates = map[string]string{
-	"waiting":       "### Needs human action\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nNode: {{node}}\nView details: {{url}}",
-	"question":      "### Node needs more information\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nNode: {{node}}\nView details: {{url}}",
-	"failed":        "### Node failed\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nNode: {{node}}\nReason: {{error}}\nView details: {{url}}",
-	"run.succeeded": "### LOOP completed\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\n{{result}}\nView details: {{url}}",
-	"run.failed":    "### LOOP failed\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nReason: {{error}}\nView details: {{url}}",
+	"waiting":        "### Needs human action\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nNode: {{node}}\nView details: {{url}}",
+	"question":       "### Node needs more information\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nNode: {{node}}\nView details: {{url}}",
+	"failed":         "### Node failed\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nNode: {{node}}\nReason: {{error}}\nView details: {{url}}",
+	"run.succeeded":  "### LOOP completed\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\n{{result}}\nView details: {{url}}",
+	"run.failed":     "### LOOP failed\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nReason: {{error}}\nView details: {{url}}",
+	"run.cancelled":  "### LOOP cancelled\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\nView details: {{url}}",
+	"pr_opened":      "### PR/MR opened\nRequirement: {{issue.title}}\nLOOP: {{workflow}}\n{{result}}\nView details: {{url}}",
 }
 
 // shortRunDeliveryLinks collects PR/MR URLs from node outputs for Discord/IM
@@ -640,6 +681,8 @@ func (r *NotificationsRepo) enqueueOriginNotification(tx *gorm.DB, run domain.Ru
 		kind = "run.succeeded"
 	case runTrigger == "failed" && !runHasNodeFailureEvent(run.Events):
 		kind = "run.failed"
+	case runTrigger == "cancelled":
+		kind = "run.cancelled"
 	default:
 		return nil
 	}
@@ -659,7 +702,7 @@ func (r *NotificationsRepo) enqueueOriginNotification(tx *gorm.DB, run domain.Ru
 		return err
 	}
 	projectID := notificationRunProject(run)
-	if !bot.Enabled || bot.ProjectID != projectID {
+	if !bot.Enabled || !notificationBotUsableInProject(bot, projectID) {
 		return nil
 	}
 	target, targetType, targetName := origin.SenderID, "single", "Initiator (DM)"
@@ -720,7 +763,7 @@ func (r *NotificationsRepo) enqueueOriginNotification(tx *gorm.DB, run domain.Ru
 		values["error"] = "View run details on the platform"
 	}
 	key := fmt.Sprintf("origin:%s:%d:%s", run.ID, seq, bot.ID)
-	if bot.Target != nil && bot.Target.ID == target && kind != "run.succeeded" && kind != "run.failed" {
+	if bot.Target != nil && bot.Target.ID == target && kind != "run.succeeded" && kind != "run.failed" && kind != "run.cancelled" {
 		// Same Bot and receiver as the LOOP's node reminders: share the key.
 		key = fmt.Sprintf("run:%s:%d:%s", run.ID, seq, bot.ID)
 	}
@@ -803,6 +846,10 @@ func notificationStatus(trigger, scope string) string {
 		return scope + " completed"
 	case "failed":
 		return scope + " failed"
+	case "cancelled":
+		return scope + " cancelled"
+	case "pr_opened":
+		return "PR/MR opened"
 	default:
 		return "Needs human action"
 	}
@@ -818,7 +865,9 @@ func (r *NotificationsRepo) enqueueNotification(tx *gorm.DB, key string, binding
 	if err := json.Unmarshal(row.Payload, &bot); err != nil {
 		return err
 	}
-	if !bot.Enabled || bot.Target == nil || bot.ProjectID != item.ProjectID {
+	// Target must be set for web-started LOOP deliveries; shared Discord bots
+	// may notify projects other than the bot's owning project.
+	if !bot.Enabled || bot.Target == nil || !notificationBotUsableInProject(bot, item.ProjectID) {
 		return nil
 	}
 	item.ID = hexSHA256(key)
@@ -879,7 +928,7 @@ func (r *NotificationsRepo) validateNotificationBindings(db *gorm.DB, projectID 
 		if err == nil {
 			err = json.Unmarshal(row.Payload, &bot)
 		}
-		if err != nil || bot.ProjectID != projectID {
+		if err != nil || !notificationBotUsableInProject(bot, projectID) {
 			return fmt.Errorf("Notification Bot does not belong to the current project")
 		}
 		// Discord approvals/origin threads do not require a trial-verified
@@ -889,6 +938,68 @@ func (r *NotificationsRepo) validateNotificationBindings(db *gorm.DB, projectID 
 		}
 	}
 	return nil
+}
+
+// EnqueuePROpenedNotifications sends SOP/Discord cards when delivery PRs/MRs
+// are recorded after a successful LOOP finish.
+func (r *NotificationsRepo) EnqueuePROpenedNotifications(run domain.Run, mrs []domain.DeliveryMR) error {
+	if len(mrs) == 0 || run.ExecutionContext.IsEvolutionReplay() {
+		return nil
+	}
+	links := make([]string, 0, len(mrs))
+	seen := map[string]struct{}{}
+	for _, mr := range mrs {
+		u := strings.TrimSpace(mr.URL)
+		if u == "" {
+			continue
+		}
+		if _, ok := seen[u]; ok {
+			continue
+		}
+		seen[u] = struct{}{}
+		links = append(links, u)
+	}
+	if len(links) == 0 {
+		return nil
+	}
+	result := "PR/MR：\n" + strings.Join(links, "\n")
+	projectID := notificationRunProject(run)
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		for _, binding := range domain.WorkflowNotifications(run.WorkflowSnapshot) {
+			if !notificationEventSelected(binding, "pr_opened") {
+				continue
+			}
+			values := map[string]string{
+				"project": r.notificationProjectName(tx, projectID), "workflow": run.WorkflowSnapshot.Name,
+				"node": "All nodes", "input": run.Input, "status": notificationStatus("pr_opened", "LOOP"),
+				"issue.title": "No linked requirement", "error": "",
+			}
+			if run.ExecutionContext.IssueID != "" {
+				if issue, ok := r.issues.issueInTx(tx, run.ExecutionContext.IssueID); ok && issue.ProjectID == projectID {
+					values["issue.title"], values["issue.id"] = issue.Title, issue.ID
+				}
+			}
+			item := domain.NotificationDelivery{
+				ProjectID: projectID, BotID: binding.BotID, RunID: run.ID, EventType: "pr_opened",
+				SourceType: "run", SourceID: run.ID, SourceName: run.WorkflowSnapshot.Name,
+			}
+			key := fmt.Sprintf("run:%s:pr_opened:%s", run.ID, binding.BotID)
+			tpl := originTemplates["pr_opened"]
+			if strings.TrimSpace(binding.Template) != "" {
+				tpl = binding.Template
+			}
+			context := domain.NotificationContext{Values: values, Result: result, Fallback: values["status"], SourceType: "run"}
+			bind := binding
+			bind.Events = []string{"pr_opened"}
+			bind.Template = tpl
+			bind.ContentMode = "template"
+			bind.AIInstruction = ""
+			if err := r.enqueueNotification(tx, key, bind, context, item); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func notificationRunProject(run domain.Run) string {

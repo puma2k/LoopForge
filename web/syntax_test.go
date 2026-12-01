@@ -2755,3 +2755,27 @@ func TestApprovalBadgeRefreshesOutsideApprovals(t *testing.T) {
 		}
 	}
 }
+
+func TestHardFailureHumanStudioControls(t *testing.T) {
+	index, err := Files.ReadFile("index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(index), `id="workflowHardFailureHuman"`) {
+		t.Fatal("index.html missing hardFailureHuman checkbox near 运行与交付配置")
+	}
+	flows, err := Files.ReadFile("app/flows.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(flows), "hardFailureHuman") || !strings.Contains(string(flows), "workflowHardFailureHuman") {
+		t.Fatal("flows.js must render and persist hardFailureHuman")
+	}
+	app, err := Files.ReadFile("app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(app), "workflowHardFailureHuman") || !strings.Contains(string(app), "hardFailureHuman") {
+		t.Fatal("app.js must wire hardFailureHuman onchange")
+	}
+}

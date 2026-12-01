@@ -3,7 +3,27 @@ package repo
 import (
 	"agentflow/internal/domain"
 	"fmt"
+	"slices"
 )
+
+// workflowRunNotificationEventsOK allows run-scope LOOP bindings that always
+// include succeeded and may add cancelled / pr_opened (Discord NotifyEvents).
+func workflowRunNotificationEventsOK(events []string) bool {
+	if len(events) == 0 || len(events) > 3 {
+		return false
+	}
+	if !slices.Contains(events, "succeeded") {
+		return false
+	}
+	for _, e := range events {
+		switch e {
+		case "succeeded", "cancelled", "pr_opened":
+		default:
+			return false
+		}
+	}
+	return true
+}
 
 func (r *CatalogRepo) validateWorkflowNotifications(w domain.WorkflowDefinition) error {
 	runBots := map[string]bool{}
@@ -18,7 +38,7 @@ func (r *CatalogRepo) validateWorkflowNotifications(w domain.WorkflowDefinition)
 			return err
 		}
 		for _, b := range w.Notifications {
-			if b.Scope != "run" || len(b.Events) != 1 || b.Events[0] != "succeeded" {
+			if b.Scope != "run" || !workflowRunNotificationEventsOK(b.Events) {
 				return fmt.Errorf("LOOP notifications only support whole-LOOP completion")
 			}
 			runBots[b.BotID] = true

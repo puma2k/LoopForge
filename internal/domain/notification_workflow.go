@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -44,7 +45,15 @@ func WorkflowNotifications(w WorkflowDefinition) []NotificationBinding {
 		return nil
 	}
 	selected.Scope = "run"
-	selected.Events = []string{"succeeded"}
+	// Completion always fires on succeeded; preserve optional run-scope extras
+	// (cancelled / pr_opened) from the stored Discord/SOP binding.
+	events := []string{"succeeded"}
+	for _, e := range selected.Events {
+		if (e == "cancelled" || e == "pr_opened") && !slices.Contains(events, e) {
+			events = append(events, e)
+		}
+	}
+	selected.Events = events
 	selected.ContentMode = "ai"
 	return []NotificationBinding{*selected}
 }

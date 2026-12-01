@@ -264,7 +264,7 @@ func (s *Service) ProcessOne(ctx context.Context) (bool, error) {
 	if !bot.Enabled {
 		return finish("cancelled", "bot is disabled")
 	}
-	if bot.ProjectID != item.ProjectID {
+	if bot.ProjectID != item.ProjectID && !(bot.ChannelKind() == domain.BotChannelDiscord && bot.Shared) {
 		return finish("cancelled", "notification project mismatch")
 	}
 	if item.SourceType == "schedule_job" {

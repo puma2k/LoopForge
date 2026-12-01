@@ -5303,16 +5303,21 @@ components:
       properties:
         projectId: {type: string}
         name: {type: string, maxLength: 80}
-        channel: {type: string, enum: [wecom, feishu, dingtalk]}
-        botId: {type: string, description: "WeCom Bot ID, Feishu App ID or DingTalk Client ID", maxLength: 191}
+        channel: {type: string, enum: [wecom, feishu, dingtalk, discord]}
+        botId: {type: string, description: "WeCom Bot ID, Feishu App ID, DingTalk Client ID or Discord Application ID", maxLength: 191}
         secret: {type: string, description: "Empty keeps the stored secret", maxLength: 512}
         enabled: {type: boolean}
         interactionEnabled: {type: boolean}
         model: {type: string}
-        writeApproval: {type: string, enum: [readonly, auto], description: "auto is WeCom only"}
-        targetId: {type: string, description: "WeCom notification target"}
+        writeApproval: {type: string, enum: [readonly, confirm, auto], description: "auto is WeCom/Discord; confirm is web approval; default on create is readonly"}
+        targetId: {type: string, description: "WeCom chat, Feishu/DingTalk bound sender, or Discord guild/DM channel id"}
         configVersion: {type: integer, description: "Expected version for updates"}
-        tenantKey: {type: string, maxLength: 191, description: "DingTalk enterprise CorpId; required on create, changeable until the enterprise is locked"}
+        tenantKey: {type: string, maxLength: 191, description: "DingTalk CorpId or Discord Guild ID; required on create for those channels, changeable until locked"}
+        notifyEvents: {type: array, maxItems: 5, items: {type: string, enum: [waiting, succeeded, failed, cancelled, pr_opened]}, description: "Discord default SOP notify events"}
+        shared: {type: boolean, description: "Discord only: expose this bot to other projects' LOOP notification bindings"}
+        publicKey: {type: string, maxLength: 128, description: "Discord Interactions public key hex (optional; interactions_endpoint_url unused)"}
+        allowedChannelIds: {type: array, maxItems: 50, items: {type: string}}
+        defaultWorkflowId: {type: string, maxLength: 191}
     BotManualAction:
       type: object
       required: [actionKey]
@@ -6183,6 +6188,7 @@ components:
       additionalProperties: true
       properties:
         notifications: {type: array, maxItems: 1, items: {$ref: "#/components/schemas/NotificationBinding"}, description: Single LOOP Bot; all nodes automatically notify waiting/failed and LOOP completion. Template and AI instruction customize completion only}
+        hardFailureHuman: {type: boolean, description: "When true, hard node failures (crash / maxAttempts) route to human approval instead of failing the LOOP, unless the node sets onFailure to fail or reject"}
         id:
           type: string
         name:
@@ -6263,8 +6269,8 @@ components:
       required: [botId, events]
       properties:
         botId: {type: string, description: Platform Bot reference from notification_bots_list}
-        events: {type: array, maxItems: 3, items: {type: string, enum: [succeeded, failed, waiting]}}
-        scope: {type: string, enum: [node, run], description: Run scope supports succeeded and failed only. Scheduled tasks use no scope.}
+        events: {type: array, maxItems: 5, items: {type: string, enum: [succeeded, failed, waiting, cancelled, pr_opened]}, description: "Run scope may include cancelled/pr_opened; waiting is node-scope only"}
+        scope: {type: string, enum: [node, run], description: Run scope supports succeeded, failed, cancelled, and pr_opened (not waiting). Scheduled tasks use no scope.}
         template: {type: string, maxLength: 12000, description: Free Markdown with business/output/AI variables}
         waitingPolicy: {type: string, enum: [actionable, event], description: Waiting reminders cancel if resolved before sending by default; event records are sent even after resolution.}
         contentMode: {type: string, enum: [template, ai]}

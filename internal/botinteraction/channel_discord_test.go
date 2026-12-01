@@ -573,3 +573,52 @@ func mustRead(r *http.Request) []byte {
 	b, _ := io.ReadAll(r.Body)
 	return b
 }
+
+func TestDiscordListGuildTextChannelsAndOpenDM(t *testing.T) {
+	const token = "bot-token-LISTDM"
+	var listed, opened bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		if auth != "Bot "+token {
+			w.WriteHeader(401)
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/guilds/guild-1/channels":
+			listed = true
+			json.NewEncoder(w).Encode([]map[string]any{
+				{"id": "ch-text", "name": "general", "type": 0},
+				{"id": "ch-voice", "name": "voice", "type": 2},
+				{"id": "ch-news", "name": "news", "type": 5},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/users/@me/channels":
+			opened = true
+			var body struct {
+				RecipientID string `json:"recipient_id"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.RecipientID != "user-9" {
+				w.WriteHeader(400)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"id": "dm-channel-9"})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	ch := newDiscordChannel()
+	ch.api = srv.URL
+	channels, err := ch.ListGuildTextChannels(context.Background(), token, "guild-1")
+	if err != nil || !listed || len(channels) != 2 {
+		t.Fatalf("list = %+v %v listed=%v", channels, err, listed)
+	}
+	if channels[0].ID != "ch-text" || channels[1].ID != "ch-news" {
+		t.Fatalf("filter = %+v", channels)
+	}
+	dm, err := ch.OpenDMChannel(context.Background(), token, "user-9")
+	if err != nil || !opened || dm != "dm-channel-9" {
+		t.Fatalf("dm = %q %v opened=%v", dm, err, opened)
+	}
+	var _ DiscordTargetAPI = ch
+}

@@ -931,6 +931,89 @@ func (d *discordChannel) replyInteraction(ctx context.Context, bot domain.Notifi
 	return out
 }
 
+// DiscordTargetAPI is the optional Channel capability for listing guild text
+// channels and opening DM channels used as notification Targets.
+type DiscordTargetAPI interface {
+	ListGuildTextChannels(ctx context.Context, token, guildID string) ([]DiscordGuildChannel, error)
+	OpenDMChannel(ctx context.Context, token, recipientUserID string) (string, error)
+}
+
+// DiscordGuildChannel is a guild text or announcement channel.
+type DiscordGuildChannel struct {
+	ID   string
+	Name string
+	Type int
+}
+
+const (
+	discordChannelTypeGuildText         = 0
+	discordChannelTypeGuildAnnouncement = 5
+)
+
+// ListGuildTextChannels returns guild text (0) and announcement (5) channels.
+func (d *discordChannel) ListGuildTextChannels(ctx context.Context, token, guildID string) ([]DiscordGuildChannel, error) {
+	token, guildID = strings.TrimSpace(token), strings.TrimSpace(guildID)
+	if token == "" || guildID == "" {
+		return nil, errors.New("missing Discord guild or Bot Token")
+	}
+	status, data, err := d.doJSON(ctx, http.MethodGet, d.apiBase()+"/guilds/"+url.PathEscape(guildID)+"/channels", token, nil)
+	if err != nil {
+		return nil, errors.New("Discord open platform temporarily unavailable; try again later")
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("Discord refused channel list (%s)", redactDiscordHTTPDetail(status, data, token))
+	}
+	var raw []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Type int    `json:"type"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, errors.New("Discord channel list response invalid")
+	}
+	out := make([]DiscordGuildChannel, 0, len(raw))
+	for _, ch := range raw {
+		if ch.Type != discordChannelTypeGuildText && ch.Type != discordChannelTypeGuildAnnouncement {
+			continue
+		}
+		id := strings.TrimSpace(ch.ID)
+		if id == "" {
+			continue
+		}
+		name := strings.TrimSpace(ch.Name)
+		if name == "" {
+			name = id
+		}
+		out = append(out, DiscordGuildChannel{ID: id, Name: name, Type: ch.Type})
+	}
+	return out, nil
+}
+
+// OpenDMChannel opens (or reuses) a DM channel for recipientUserID and returns
+// the DM channel snowflake. Never treat the user snowflake as a message target.
+func (d *discordChannel) OpenDMChannel(ctx context.Context, token, recipientUserID string) (string, error) {
+	token, recipientUserID = strings.TrimSpace(token), strings.TrimSpace(recipientUserID)
+	if token == "" || recipientUserID == "" {
+		return "", errors.New("missing Discord recipient or Bot Token")
+	}
+	status, data, err := d.doJSON(ctx, http.MethodPost, d.apiBase()+"/users/@me/channels", token, map[string]any{
+		"recipient_id": recipientUserID,
+	})
+	if err != nil {
+		return "", errors.New("Discord open platform temporarily unavailable; try again later")
+	}
+	if status < 200 || status >= 300 {
+		return "", fmt.Errorf("Discord refused DM open (%s)", redactDiscordHTTPDetail(status, data, token))
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(data, &out) != nil || strings.TrimSpace(out.ID) == "" {
+		return "", errors.New("Discord DM open response invalid")
+	}
+	return strings.TrimSpace(out.ID), nil
+}
+
 // Push posts a proactive message to a channel or thread (ChatID).
 // When msg.Card is set, the first chunk carries Discord components.
 func (d *discordChannel) Push(ctx context.Context, bot domain.NotificationBot, cred Credential, msg OutboundMessage) SendResult {

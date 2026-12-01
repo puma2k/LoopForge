@@ -151,8 +151,10 @@ func (h *notificationHandlers) save(c *gin.Context, old *domain.NotificationBot)
 		DefaultWorkflowID *string `json:"defaultWorkflowId"`
 		// Discord: per-channel SOP mapping (channelId → workflowId).
 		ChannelWorkflowIDs map[string]string `json:"channelWorkflowIds"`
-		// Discord: default notification events (waiting/succeeded/failed).
+		// Discord: default notification events (waiting/succeeded/failed/cancelled/pr_opened).
 		NotifyEvents *[]string `json:"notifyEvents"`
+		// Shared Discord bots are selectable from other projects.
+		Shared *bool `json:"shared"`
 		// PendingTargetAction decides what happens to queued Feishu/DingTalk
 		// notifications of the previous target: "cancel" or "migrate".
 		PendingTargetAction string `json:"pendingTargetAction"`
@@ -259,9 +261,15 @@ func (h *notificationHandlers) save(c *gin.Context, old *domain.NotificationBot)
 			c.JSON(400, body)
 			return
 		}
+		if req.Shared != nil {
+			bot.Shared = *req.Shared
+		}
 		if user, ok := h.requestUser(c.Request, true); ok && user != nil && req.TenantKey != nil && strings.TrimSpace(*req.TenantKey) != "" {
 			bot.TenantExpectedBy = user.ID
 		}
+	} else if req.Shared != nil && *req.Shared {
+		c.JSON(400, gin.H{"error": "Only Discord bots can be shared across projects"})
+		return
 	}
 	if req.Model != nil {
 		model, err := normalizeFeatureModel(*req.Model)
@@ -359,7 +367,11 @@ func (h *notificationHandlers) save(c *gin.Context, old *domain.NotificationBot)
 					case errors.As(err, &failed):
 						c.JSON(502, gin.H{"error": "The trial delivery was unsuccessful and the recipient was not saved:" + failed.Error(), "code": "push_trial_failed", "outcome": failed.Result.Outcome})
 					case errors.Is(err, notification.ErrPushTargetUnverified):
-						c.JSON(409, gin.H{"error": "Only members who have bound platform accounts in this Bot single chat can be selected", "code": "push_target_unverified"})
+						msg := "Only members who have bound platform accounts in this Bot single chat can be selected"
+						if channel == domain.BotChannelDiscord {
+							msg = "Select a guild text channel from the locked server, or a bound member to open a DM channel (raw user IDs are not valid Targets)"
+						}
+						c.JSON(409, gin.H{"error": msg, "code": "push_target_unverified"})
 					default:
 						c.JSON(409, gin.H{"error": err.Error(), "code": "push_target_unavailable"})
 					}
@@ -508,11 +520,11 @@ func applyDiscordBotSave(bot *domain.NotificationBot, old *domain.NotificationBo
 
 func normalizeDiscordNotifyEvents(raw []string) ([]string, string) {
 	seen := map[string]struct{}{}
-	out := make([]string, 0, 3)
+	out := make([]string, 0, 5)
 	for _, e := range raw {
 		e = strings.ToLower(strings.TrimSpace(e))
 		switch e {
-		case "waiting", "succeeded", "failed":
+		case "waiting", "succeeded", "failed", "cancelled", "pr_opened":
 			if _, ok := seen[e]; ok {
 				continue
 			}
@@ -521,7 +533,7 @@ func normalizeDiscordNotifyEvents(raw []string) ([]string, string) {
 		case "":
 			continue
 		default:
-			return nil, "Discord notify events only support waiting / succeeded / failed"
+			return nil, "Discord notify events only support waiting / succeeded / failed / cancelled / pr_opened"
 		}
 	}
 	// waiting/failed SOP reminders are derived from the run-scope succeeded
@@ -550,15 +562,27 @@ func (h *notificationHandlers) ensureDiscordDefaultBinding(bot domain.Notificati
 	if len(events) == 0 {
 		events = []string{"waiting", "succeeded", "failed"}
 	}
-	wantSucceeded := false
+	runEvents := make([]string, 0, 3)
+	seenRun := map[string]struct{}{}
 	for _, e := range events {
-		if e == "succeeded" {
-			wantSucceeded = true
-			break
+		switch e {
+		case "succeeded", "cancelled", "pr_opened":
+			if _, ok := seenRun[e]; ok {
+				continue
+			}
+			seenRun[e] = struct{}{}
+			runEvents = append(runEvents, e)
+		}
+	}
+	// LOOP workflow validation / WorkflowNotifications always center on
+	// succeeded; keep it whenever any run-scope Discord event is selected.
+	if len(runEvents) > 0 {
+		if _, ok := seenRun["succeeded"]; !ok {
+			runEvents = append([]string{"succeeded"}, runEvents...)
 		}
 	}
 	// SOP binding needs a push Target; without one only origin chats deliver.
-	wantBinding := wantSucceeded && bot.Target != nil
+	wantBinding := len(runEvents) > 0 && bot.Target != nil
 	wf, ok := h.repo.Workflow(wfID)
 	if !ok || wf.ProjectID != bot.ProjectID || wf.Shared || wf.Generic {
 		return
@@ -569,8 +593,8 @@ func (h *notificationHandlers) ensureDiscordDefaultBinding(bot domain.Notificati
 		for i := range wf.Notifications {
 			if wf.Notifications[i].BotID == bot.ID {
 				found = true
-				if wf.Notifications[i].Scope != "run" || len(wf.Notifications[i].Events) != 1 || wf.Notifications[i].Events[0] != "succeeded" {
-					wf.Notifications[i] = domain.NotificationBinding{BotID: bot.ID, Scope: "run", Events: []string{"succeeded"}}
+				if wf.Notifications[i].Scope != "run" || !sameStringSet(wf.Notifications[i].Events, runEvents) {
+					wf.Notifications[i] = domain.NotificationBinding{BotID: bot.ID, Scope: "run", Events: append([]string(nil), runEvents...)}
 					changed = true
 				}
 				break
@@ -578,10 +602,10 @@ func (h *notificationHandlers) ensureDiscordDefaultBinding(bot domain.Notificati
 		}
 		if !found {
 			if len(wf.Notifications) == 0 {
-				wf.Notifications = []domain.NotificationBinding{{BotID: bot.ID, Scope: "run", Events: []string{"succeeded"}}}
+				wf.Notifications = []domain.NotificationBinding{{BotID: bot.ID, Scope: "run", Events: append([]string(nil), runEvents...)}}
 				changed = true
 			} else if wf.Notifications[0].BotID == bot.ID {
-				wf.Notifications[0] = domain.NotificationBinding{BotID: bot.ID, Scope: "run", Events: []string{"succeeded"}}
+				wf.Notifications[0] = domain.NotificationBinding{BotID: bot.ID, Scope: "run", Events: append([]string(nil), runEvents...)}
 				changed = true
 			}
 			// Another bot already owns the single LOOP notification slot; leave it.
@@ -628,6 +652,22 @@ func (h *notificationHandlers) reregisterDiscordCommands(ctx context.Context, bo
 		return
 	}
 	_ = reg.RegisterCommands(ctx, bot, secret)
+}
+
+func sameStringSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := map[string]struct{}{}
+	for _, v := range a {
+		seen[v] = struct{}{}
+	}
+	for _, v := range b {
+		if _, ok := seen[v]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func discordPublicKeyHex(s string) bool {

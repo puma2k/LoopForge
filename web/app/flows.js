@@ -172,6 +172,7 @@ function renderWorkflowMeta(){
   if(!wf){
     $('#workflowName').value='';$('#workflowDescription').value='';$('#workflowOwner').value='';$('#workflowSandbox').innerHTML='';
     $('#workflowStatus').value='draft';$('#workflowTags').value='';$('#workflowMetricCategory').value='';$('#workflowSOPLane').value='';
+    const hard=$('#workflowHardFailureHuman');if(hard)hard.checked=false;
     const pill=$('#flowSettingsPill');if(pill)pill.textContent='未选择流程';
     renderFlowHeader();
     if(typeof flowPalette!=='undefined')flowPalette.render();
@@ -181,6 +182,7 @@ function renderWorkflowMeta(){
  const notificationHost=$('#workflowNotificationEditor');if(notificationHost)mountNotificationEditor(notificationHost,wf.notifications,{sourceType:'run',kind:'sop',projectId:wf.projectId||state.projectFilter},()=>dirty());
  $('#workflowName').value=wf.name;$('#workflowDescription').value=wf.description||'';
   $('#workflowOwner').value=wf.owner||'';$('#workflowStatus').value=wf.status||'draft';$('#workflowTags').value=(wf.tags||[]).join(', ');$('#workflowMetricCategory').value=wf.metricCategory||'';$('#workflowSOPLane').value=wf.sopLane||'';
+  const hardFailure=$('#workflowHardFailureHuman');if(hardFailure)hardFailure.checked=!!wf.hardFailureHuman;
   const previewOn=!!wf.preview?.enabled, hasPreviewNode=(wf.nodes||[]).some(n=>isPreviewBuildNode(n.id));
   if(previewOn!==hasPreviewNode)syncPreviewBuildGraph();
   const sandboxSelect=$('#workflowSandbox');

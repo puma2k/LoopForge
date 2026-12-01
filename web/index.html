@@ -544,6 +544,13 @@
                 </select>
               </div>
             </div>
+            <div class="flow-field-wrap">
+              <label class="bot-check" for="workflowHardFailureHuman">
+                <input id="workflowHardFailureHuman" type="checkbox" role="switch">
+                硬失败转人工确认（hardFailureHuman）
+              </label>
+              <div class="flow-field-hint">开启后，节点崩溃或用尽重试时进入人工确认，而不是直接失败整条 LOOP。节点若显式选择「停下来」或「打回重做」仍按节点设置。</div>
+            </div>
             <div class="flow-settings-callout">
               <div class="callout-icon"><span data-fd-ic="info" data-s="16"></span></div>
               <div class="callout-text">

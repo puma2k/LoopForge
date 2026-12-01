@@ -3,11 +3,13 @@ package repo
 import (
 	"agentflow/internal/domain"
 	"fmt"
-	"gorm.io/gorm"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 func notificationFixture(t *testing.T, s *Store, suffix string) (domain.NotificationBot, domain.Run) {
@@ -278,5 +280,133 @@ func TestRunHasNodeFailureEvent(t *testing.T) {
 		if got := runHasNodeFailureEvent(tc.events); got != tc.want {
 			t.Errorf("%s: runHasNodeFailureEvent = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestRunCancelledAndPROpenedNotifications(t *testing.T) {
+	s, err := OpenTest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now().UTC()
+	bot := domain.NotificationBot{
+		ID: "bot-cancel-pr", ProjectID: "project-cancel-pr", Name: "Discord", Channel: domain.BotChannelDiscord,
+		BotID: "app-cancel-pr", Enabled: true, SecretConfigured: true,
+		Target: &domain.BotChat{ID: "ch-ops", Name: "#ops", Type: "group", VerifiedAt: &now},
+	}
+	if err := s.PutProject(domain.Project{ID: bot.ProjectID, Name: "P"}); err != nil {
+		t.Fatal(err)
+	}
+	if s.credentialKeyring() == nil {
+		s.SetCredentialKeyring(testCredentialKeyring)
+	}
+	if err := s.SaveNotificationBot(bot, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	run := domain.Run{
+		ID: "run-cancel-pr", Status: "cancelled",
+		ExecutionContext: domain.TelemetryContext{ProjectID: bot.ProjectID, IssueID: ""},
+		WorkflowSnapshot: domain.WorkflowDefinition{
+			ID: "wf-cancel-pr", ProjectID: bot.ProjectID, Name: "Ship",
+			Notifications: []domain.NotificationBinding{{
+				BotID: bot.ID, Scope: "run",
+				Events: []string{"succeeded", "cancelled", "pr_opened"},
+				Template: "### {{status}}\n{{result}}\n{{url}}",
+			}},
+			Nodes: []domain.WorkflowNode{{ID: "a", Name: "A", Type: "script"}},
+		},
+		Nodes:  map[string]*domain.NodeRun{"a": {NodeID: "a", Status: "cancelled", Attempt: 1}},
+		Events: []domain.RunEvent{{ID: "e-cancel", Type: "run.cancelled", Timestamp: now, Message: "stopped"}},
+	}
+	if err := s.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.NotificationDeliveries(bot.ProjectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundCancel := false
+	for _, item := range items {
+		if item.EventType == "cancelled" && item.TargetID == "ch-ops" {
+			foundCancel = true
+		}
+	}
+	if !foundCancel {
+		t.Fatalf("cancelled notify missing: %+v", items)
+	}
+	mrs := []domain.DeliveryMR{{URL: "https://git.example.com/org/repo/merge_requests/9"}}
+	if err := s.EnqueuePROpenedNotifications(run, mrs); err != nil {
+		t.Fatal(err)
+	}
+	items, _ = s.NotificationDeliveries(bot.ProjectID)
+	foundPR := false
+	for _, item := range items {
+		if item.EventType == "pr_opened" && strings.Contains(item.Content, "merge_requests/9") {
+			foundPR = true
+		}
+	}
+	if !foundPR {
+		t.Fatalf("pr_opened notify missing: %+v", items)
+	}
+}
+
+func TestSharedDiscordBotBindingAcrossProjects(t *testing.T) {
+	s, err := OpenTest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now().UTC()
+	if err := s.PutProject(domain.Project{ID: "owner-p", Name: "Owner"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutProject(domain.Project{ID: "other-p", Name: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+	if s.credentialKeyring() == nil {
+		s.SetCredentialKeyring(testCredentialKeyring)
+	}
+	bot := domain.NotificationBot{
+		ID: "bot-shared-x", ProjectID: "owner-p", Name: "Shared", Channel: domain.BotChannelDiscord,
+		BotID: "app-shared-x", Enabled: true, Shared: true, SecretConfigured: true,
+		Target: &domain.BotChat{ID: "ch-shared", Name: "#shared", Type: "group", VerifiedAt: &now},
+	}
+	if err := s.SaveNotificationBot(bot, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.NotificationBots("other-p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, b := range listed {
+		if b.ID == bot.ID && b.Shared {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("shared bot not listed in other project: %+v", listed)
+	}
+	binding := []domain.NotificationBinding{{BotID: bot.ID, Events: []string{"succeeded", "cancelled"}, Scope: "run"}}
+	if err := s.ValidateNotificationBindings("other-p", binding, false); err != nil {
+		t.Fatalf("validate shared binding: %v", err)
+	}
+	run := domain.Run{
+		ID: "run-shared", Status: "cancelled",
+		ExecutionContext: domain.TelemetryContext{ProjectID: "other-p"},
+		WorkflowSnapshot: domain.WorkflowDefinition{
+			ID: "wf-shared", ProjectID: "other-p", Name: "Other LOOP",
+			Notifications: binding,
+			Nodes:         []domain.WorkflowNode{{ID: "n", Name: "N", Type: "script"}},
+		},
+		Events: []domain.RunEvent{{ID: "e", Type: "run.cancelled", Timestamp: now}},
+	}
+	if err := s.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.NotificationDeliveries("other-p")
+	if len(items) != 1 || items[0].BotID != bot.ID || items[0].EventType != "cancelled" {
+		t.Fatalf("shared enqueue = %+v", items)
 	}
 }

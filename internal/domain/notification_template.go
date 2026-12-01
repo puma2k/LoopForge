@@ -77,15 +77,15 @@ func validateNotificationTemplate(template string) error {
 	return nil
 }
 
-// validateNotificationEvents requires one to three distinct supported events;
-// run-scoped bindings cannot fire on waiting.
+// validateNotificationEvents requires one to five distinct supported events;
+// run-scoped bindings cannot fire on waiting (cancelled/pr_opened are allowed).
 func validateNotificationEvents(events []string, scope string) error {
-	if len(events) == 0 || len(events) > 3 {
+	if len(events) == 0 || len(events) > 5 {
 		return fmt.Errorf("Select a notification trigger")
 	}
 	seen := map[string]bool{}
 	for _, event := range events {
-		supported := event == "succeeded" || event == "failed" || event == "waiting"
+		supported := event == "succeeded" || event == "failed" || event == "waiting" || event == "cancelled" || event == "pr_opened"
 		if seen[event] || !supported || (scope == "run" && event == "waiting") {
 			return fmt.Errorf("Unsupported notification trigger")
 		}

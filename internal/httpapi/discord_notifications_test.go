@@ -76,3 +76,48 @@ func TestDiscordBotSaveRequiresGuildAndMasksSecret(t *testing.T) {
 		t.Fatalf("writeApproval = %v", out["writeApproval"])
 	}
 }
+
+func TestDiscordBotCreateWithoutWriteApprovalStaysReadonly(t *testing.T) {
+	f := cvBNewHTTPFixture(t)
+	nh := &notificationHandlers{deps: &deps{repo: f.s, engine: f.e}, service: notification.New(f.s)}
+	nh.service.Interactions.RegisterChannel(stubChannel{botinteraction.ChannelDiscord})
+	body := map[string]any{
+		"projectId": "platform", "name": "Discord RO", "channel": "discord",
+		"botId": "app-readonly", "secret": "good", "enabled": true, "interactionEnabled": true,
+		"tenantKey": "guild-ro",
+	}
+	rec := cvBDirectHandlerRequest(t, f, http.MethodPost, "/api/notification-bots", body, nh.bots, nil, true)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec.Code != 200 {
+		t.Fatalf("create = %d %v", rec.Code, out)
+	}
+	if out["writeApproval"] != "readonly" && out["writeApproval"] != "" {
+		t.Fatalf("writeApproval default = %v want readonly", out["writeApproval"])
+	}
+	stored, _ := f.s.NotificationBot(out["id"].(string))
+	if stored.EffectiveWriteApproval() != domain.BotWriteReadOnly {
+		t.Fatalf("effective = %q", stored.EffectiveWriteApproval())
+	}
+}
+
+func TestDiscordSharedBotSaveRoundTrip(t *testing.T) {
+	f := cvBNewHTTPFixture(t)
+	nh := &notificationHandlers{deps: &deps{repo: f.s, engine: f.e}, service: notification.New(f.s)}
+	nh.service.Interactions.RegisterChannel(stubChannel{botinteraction.ChannelDiscord})
+	body := map[string]any{
+		"projectId": "platform", "name": "Shared Discord", "channel": "discord",
+		"botId": "app-shared", "secret": "good", "enabled": true, "interactionEnabled": true,
+		"tenantKey": "guild-shared", "shared": true, "writeApproval": "confirm",
+	}
+	rec := cvBDirectHandlerRequest(t, f, http.MethodPost, "/api/notification-bots", body, nh.bots, nil, true)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec.Code != 200 || out["shared"] != true {
+		t.Fatalf("create shared = %d %v", rec.Code, out)
+	}
+	stored, _ := f.s.NotificationBot(out["id"].(string))
+	if !stored.Shared || stored.WriteApproval != domain.BotWriteConfirm {
+		t.Fatalf("stored = %+v", stored)
+	}
+}
