@@ -181,7 +181,7 @@ test('AI assistant: a confirmed draft is applied once and the follow-up turn doe
     projectId: cfg.projectId,
     sessionId: first.sessionId,
     approvalMode: 'confirm',
-    messages: [...saved.messages, { role: 'user', content: '已确认并执行 rules_save。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。' }],
+    messages: [...saved.messages, { role: 'user', content: "Confirmed and executed rules_save. Please review this draft's save receipt, continue the original request; do not repeat the write just completed, submit a draft when the next item needs confirmation, and summarize the actual results when everything is done." }],
   }, { timeoutMs: 280_000 });
   assert.ok(next.message, 'empty follow-up reply');
   assert.equal((next.drafts || []).some(d => d.tool === 'rules_save' && d.body?.id === id && !d.saved), false, `follow-up repeated the write: ${JSON.stringify(next.drafts)}`);

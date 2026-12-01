@@ -157,7 +157,7 @@ describe("QuickAccessWizard", () => {
     expect(await screen.findByText("快速接入已完成")).toBeInTheDocument();
     const roles = screen.getByText("默认角色与流程").closest("section");
     expect(within(roles).getAllByText("默认角色")).toHaveLength(7);
-    expect(within(roles).getByText("交付汇总")).toBeInTheDocument();
+    expect(within(roles).getByText("Delivery Summary")).toBeInTheDocument();
     expect(completed).toHaveBeenCalledWith("p1");
   });
 
@@ -365,7 +365,7 @@ describe("QuickAccessWizard", () => {
     await userAction.click(screen.getByRole("button", { name: "下一步" }));
     await screen.findByText("默认角色与 LOOP", { selector: "h3" });
     await userAction.click(screen.getByRole("tab", { name: /默认角色/ }));
-    expect(screen.getByText("需求定型")).toBeInTheDocument();
+    expect(screen.getByText("Clarify Requirements")).toBeInTheDocument();
     await userAction.click(screen.getByRole("button", { name: "完成接入" }));
     expect(await screen.findByText("快速接入已完成")).toBeInTheDocument();
     expect(writeMock).toHaveBeenCalledWith(

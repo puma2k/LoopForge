@@ -29,19 +29,19 @@ export function runProblems(run) {
       reason =
         (node.error || "").trim() ||
         (gate.reason || "").trim() ||
-        "节点失败但没有记录错误，可以打开节点查看执行过程";
+        "The node failed without a recorded error; inspect execution logs with runs_logs_list";
     else
       reason =
         [gate.reason, gate.actionRequired]
           .map((s) => (s || "").trim())
           .filter(Boolean)
-          .join("；需要处理：") ||
+          .join("; needs attention: ") ||
         (node.error || "")
           .replace(/^\s*agent requested human confirmation:\s*/i, "")
           .trim() ||
         (def.type === "approval"
           ? approvalWaitReason(run, id)
-          : "等待人工确认");
+          : "waiting for human confirmation");
     const waiting = node.status === "waiting_approval";
     out.push({
       key: [run.id, id, node.attempt, node.reworkCount, node.status].join(":"),
@@ -63,16 +63,16 @@ export function runProblems(run) {
   }
   return out;
 }
-// approvalWaitReason explains why an approval (人工门禁) node stops the run.
+// approvalWaitReason explains why an approval (human gate) node stops the run.
 // Mirrors domain.ApprovalWaitReason in internal/domain/approval_reason.go.
 export function approvalWaitReason(run, nodeId) {
   const wf = run?.workflowSnapshot || {};
   const nodes = wf.nodes || [];
   const edges = wf.edges || [];
   const index = nodes.findIndex((n) => n.id === nodeId);
-  if (index < 0) return "等待人工确认";
+  if (index < 0) return "waiting for human confirmation";
   const node = nodes[index];
-  const name = (id) => `「${nodes.find((n) => n.id === id)?.name || id}」`;
+  const name = (id) => `"${nodes.find((n) => n.id === id)?.name || id}"`;
   let upstream = edges
     .filter((e) => e.target === nodeId && e.source)
     .map((e) => name(e.source));
@@ -83,18 +83,18 @@ export function approvalWaitReason(run, nodeId) {
     upstream = index > 0 ? [name(nodes[index - 1].id)] : [];
     downstream = index + 1 < nodes.length ? [name(nodes[index + 1].id)] : [];
   }
-  const sop = (wf.name || "").trim() ? `LOOP「${wf.name.trim()}」` : "该 LOOP";
-  let text = `${sop}在这一步设置了人工门禁`;
+  const sop = (wf.name || "").trim() ? `LOOP "${wf.name.trim()}"` : "this LOOP";
+  let text = `${sop} set a human gate at this step`;
   text += upstream.length
-    ? `：${upstream.join("、")}已完成，需要有权限的成员检查结果后确认`
-    : "，需要有权限的成员确认";
+    ? `: ${upstream.join(", ")} finished; a permitted member must review the results and confirm`
+    : "; a permitted member must confirm";
   text += downstream.length
-    ? `，确认后继续${downstream.join("、")}`
-    : "，确认后运行结束";
-  if (node.rejectTo) text += `；不通过可打回到${name(node.rejectTo)}重做`;
-  text += "。";
+    ? `; after confirmation continue with ${downstream.join(", ")}`
+    : "; after confirmation the run ends";
+  if (node.rejectTo) text += `; rejection can send the run back to ${name(node.rejectTo)} to redo`;
+  text += ".";
   const instructions = (node.taskPrompt || "").trim();
-  if (instructions) text += `确认要求：${instructions}`;
+  if (instructions) text += ` Confirmation requirements: ${instructions}`;
   return text;
 }
 export function conversationRunIDs(session) {

@@ -27,25 +27,26 @@ function waitingActionButtons(runId,nodeId,nr,node,nodes){
   const rework=target?`<button class="button ghost small" data-reject="${escapeHTML(runId)}" data-node="${escapeHTML(nodeId)}" data-target="${escapeHTML(target.id)}" data-target-name="${escapeHTML(target.name)}">${lfT('退回上游「'+escapeHTML(target.name)+'」并重跑后续','Send back to “'+escapeHTML(target.name)+'” and rerun downstream')}</button>`:'';
   return `<button class="button primary small" data-approve="${escapeHTML(runId)}" data-node="${escapeHTML(nodeId)}">确认通过，继续下游</button><button class="button ghost small" data-retry-node="${escapeHTML(runId)}" data-node="${escapeHTML(nodeId)}">补充信息，重跑当前节点</button>${rework}`;
 }
-// approvalWaitReason 说明人工门禁为什么停下：哪些上一步已完成待检查、确认后继续哪一步、
-// 不通过打回到哪一步，以及节点配置的「确认要求」。与 internal/domain/approval_reason.go、
-// chatbot/src/runs.js 同规则同文案。
+// approvalWaitReason explains why a human gate stopped: finished upstream steps
+// to check, what continues after confirmation, where rejection reworks, and the
+// node's confirmation requirements. Same rules/copy as
+// internal/domain/approval_reason.go and chatbot/src/runs.js.
 function approvalWaitReason(run,nodeId){
   const wf=run?.workflowSnapshot||{},nodes=wf.nodes||[],edges=wf.edges||[];
   const index=nodes.findIndex(n=>n.id===nodeId);
   if(index<0)return '';
-  const node=nodes[index],name=id=>`「${nodes.find(n=>n.id===id)?.name||id}」`;
+  const node=nodes[index],name=id=>`"${nodes.find(n=>n.id===id)?.name||id}"`;
   let up=edges.filter(e=>e.target===nodeId&&e.source).map(e=>name(e.source));
   let down=edges.filter(e=>e.source===nodeId&&e.target).map(e=>name(e.target));
   if(!edges.length){up=index>0?[name(nodes[index-1].id)]:[];down=index+1<nodes.length?[name(nodes[index+1].id)]:[]}
-  const sop=String(wf.name||'').trim()?`LOOP「${String(wf.name).trim()}」`:'该 LOOP';
-  let text=`${sop}在这一步设置了人工门禁`;
-  text+=up.length?`：${up.join('、')}已完成，需要有权限的成员检查结果后确认`:'，需要有权限的成员确认';
-  text+=down.length?`，确认后继续${down.join('、')}`:'，确认后运行结束';
-  if(node.rejectTo)text+=`；不通过可打回到${name(node.rejectTo)}重做`;
-  text+='。';
+  const sop=String(wf.name||'').trim()?`LOOP "${String(wf.name).trim()}"`:'this LOOP';
+  let text=`${sop} set a human gate at this step`;
+  text+=up.length?`: ${up.join(', ')} finished; a permitted member must review the results and confirm`:'; a permitted member must confirm';
+  text+=down.length?`; after confirmation continue with ${down.join(', ')}`:'; after confirmation the run ends';
+  if(node.rejectTo)text+=`; rejection can send the run back to ${name(node.rejectTo)} to redo`;
+  text+='.';
   const instructions=String(node.taskPrompt||'').trim();
-  if(instructions)text+=`确认要求：${instructions}`;
+  if(instructions)text+=` Confirmation requirements: ${instructions}`;
   return text;
 }
 function approvalArtifactLinksHTML(run,node) {

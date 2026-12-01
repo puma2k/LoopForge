@@ -21,6 +21,16 @@ func summaryProjectionUnsupported(err error) bool {
 	return false
 }
 
+// assistantConfirmResumeMessage reports an internal draft-confirmation resume
+// instruction that should not count as a human participant turn. Match both the
+// current English wording and legacy Chinese transcripts.
+func assistantConfirmResumeMessage(content string) bool {
+	return (strings.HasPrefix(content, "Confirmed and executed ") &&
+		strings.Contains(content, "Please review this draft's save receipt, continue the original request")) ||
+		(strings.HasPrefix(content, "已确认并执行 ") &&
+			strings.Contains(content, "请核对这条草稿的保存回执，继续完成原始请求"))
+}
+
 // Human participants come from the transcript, never project membership or a
 // caller-supplied count. Legacy private messages belong to their storage owner;
 // a legacy shared message without attribution remains explicitly unknown.
@@ -30,7 +40,7 @@ func deriveAssistantParticipants(s *domain.AssistantSession, messages []domain.A
 	s.UnknownParticipants = false
 	seen := map[int64]bool{}
 	for _, m := range messages {
-		if m.Role != "user" || m.Trigger != "" || strings.HasPrefix(m.Content, "已确认并执行 ") && strings.Contains(m.Content, "请核对这条草稿的保存回执，继续完成原始请求") {
+		if m.Role != "user" || m.Trigger != "" || assistantConfirmResumeMessage(m.Content) {
 			continue
 		}
 		id := m.AuthorID
@@ -56,12 +66,13 @@ func (r *AssistantRepo) assistantParticipantSummarySQL() string {
    (SELECT json_group_array(json_object('role','user','authorId',json_extract(m.value,'$.authorId'),'authorName',json_extract(m.value,'$.authorName')))
     FROM json_each(payload,'$.messages') m WHERE json_extract(m.value,'$.role')='user'
     AND COALESCE(json_extract(m.value,'$.trigger'),'')=''
+    AND COALESCE(json_extract(m.value,'$.content'),'') NOT LIKE 'Confirmed and executed %Please review this draft''s save receipt, continue the original request%'
     AND COALESCE(json_extract(m.value,'$.content'),'') NOT LIKE '已确认并执行 %请核对这条草稿的保存回执，继续完成原始请求%') END`
 	}
 	return `CASE WHEN JSON_EXTRACT(payload, '$.participantsVersion') = 1 THEN '[]' ELSE
   (SELECT COALESCE(JSON_ARRAYAGG(JSON_OBJECT('role','user','authorId',m.author_id,'authorName',m.author_name)),JSON_ARRAY())
    FROM JSON_TABLE(payload,'$.messages[*]' COLUMNS (role VARCHAR(32) PATH '$.role', author_id BIGINT PATH '$.authorId', author_name VARCHAR(255) PATH '$.authorName', message_trigger VARCHAR(64) PATH '$.trigger', content LONGTEXT PATH '$.content')) m
-   WHERE m.role='user' AND COALESCE(m.message_trigger,'')='' AND COALESCE(m.content,'') NOT LIKE '已确认并执行 %请核对这条草稿的保存回执，继续完成原始请求%') END`
+   WHERE m.role='user' AND COALESCE(m.message_trigger,'')='' AND COALESCE(m.content,'') NOT LIKE 'Confirmed and executed %Please review this draft''s save receipt, continue the original request%' AND COALESCE(m.content,'') NOT LIKE '已确认并执行 %请核对这条草稿的保存回执，继续完成原始请求%') END`
 }
 
 // Keep binding changes under the same row lock used by generation startup. A

@@ -1483,7 +1483,7 @@ export function useChat() {
         // Confirmation resumes the original goal, while subsequent writes still
         // require their own confirmation. A failed receipt must never be replayed.
         await send({
-          text: `已确认并执行 ${draft.tool}。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。`,
+          text: `Confirmed and executed ${draft.tool}. Please review this draft's save receipt, continue the original request; do not repeat the write just completed, submit a draft when the next item needs confirmation, and summarize the actual results when everything is done.`,
           messagesOverride: saved.messages,
           approvalMode: "confirm",
         });

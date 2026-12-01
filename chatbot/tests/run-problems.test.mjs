@@ -53,11 +53,11 @@ test("failed and waiting nodes surface with the reason in workflow order", () =>
   );
   assert.equal(
     problems[1].reason,
-    "运行账号没有写权限；需要处理：加为 Developer",
+    "运行账号没有写权限; needs attention: 加为 Developer",
   );
   assert.equal(
     problems[2].reason,
-    "LOOP「通用后端交付 LOOP」在这一步设置了人工门禁：「提交 MR」已完成，需要有权限的成员检查结果后确认，确认后运行结束。",
+    'LOOP "通用后端交付 LOOP" set a human gate at this step: "提交 MR" finished; a permitted member must review the results and confirm; after confirmation the run ends.',
   );
   assert.deepEqual(problems[0].expected, {
     status: "failed",
@@ -129,6 +129,6 @@ test("approval reason names upstream, downstream, rework and instructions", asyn
   // Same expectation as TestApprovalWaitReason in internal/domain.
   assert.equal(
     approvalWaitReason(run, "gate"),
-    "LOOP「通用后端交付 LOOP」在这一步设置了人工门禁：「代码实现」、「测试」已完成，需要有权限的成员检查结果后确认，确认后继续「发布」；不通过可打回到「代码实现」重做。确认要求：检查测试报告和 MR 改动范围",
+    'LOOP "通用后端交付 LOOP" set a human gate at this step: "代码实现", "测试" finished; a permitted member must review the results and confirm; after confirmation continue with "发布"; rejection can send the run back to "代码实现" to redo. Confirmation requirements: 检查测试报告和 MR 改动范围',
   );
 });

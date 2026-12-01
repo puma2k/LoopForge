@@ -733,9 +733,9 @@ describe("App", () => {
     // With no project the picker is highlighted so newcomers notice it.
     expect(screen.getByLabelText("选择项目")).toHaveClass("is-unset");
     await user.click(screen.getByText("接入测试环境"));
-    expect(screen.getByRole("textbox").value).toMatch(/^带我一步步接入测试环境/);
+    expect(screen.getByRole("textbox").value).toMatch(/^Walk me through connecting a test environment/);
     await user.click(screen.getByText("选用 LOOP 与角色"));
-    expect(screen.getByRole("textbox").value).toMatch(/产品、前端、后端交付 LOOP/);
+    expect(screen.getByRole("textbox").value).toMatch(/product, frontend, and backend delivery LOOPs/);
   });
 
   test("questions and replies show when they were sent, and the header switches project", async () => {

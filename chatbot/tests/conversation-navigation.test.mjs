@@ -151,7 +151,7 @@ test("internal resume prompts render as acknowledgements only with a matching sa
   const message = {
     role: "user",
     content:
-      "已确认并执行 agents_save。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。",
+      "Confirmed and executed agents_save. Please review this draft's save receipt, continue the original request; do not repeat the write just completed, submit a draft when the next item needs confirmation, and summarize the actual results when everything is done.",
   };
   const previous = {
     role: "assistant",
@@ -162,7 +162,7 @@ test("internal resume prompts render as acknowledgements only with a matching sa
   };
   assert.equal(
     confirmationCaption(message, previous),
-    "已确认保存角色，继续处理",
+    "Confirmed 保存角色, continuing",
   );
   assert.equal(
     confirmationCaption(message, {
@@ -182,6 +182,16 @@ test("internal resume prompts render as acknowledgements only with a matching sa
     ),
     "",
   );
+  // Legacy Chinese resume wording still collapses to the short caption.
+  const legacy = {
+    ...message,
+    content:
+      "已确认并执行 agents_save。请核对这条草稿的保存回执，继续完成原始请求；不要重复刚才的写入，下一项需要确认时提交草稿，全部完成时总结实际结果。",
+  };
+  assert.equal(
+    confirmationCaption(legacy, previous),
+    "Confirmed 保存角色, continuing",
+  );
 });
 test("answered LOOP proposals render as short acknowledgements", async () => {
   const { confirmationCaption, isProposalTimeout } = await import("../src/api.js");
@@ -194,16 +204,16 @@ test("answered LOOP proposals render as short acknowledgements", async () => {
     path: { id: "i1" },
     proposal: { reason: "整件需求走 LOOP", timing: "start" },
   };
-  const declined = { role: "user", content: "不走 LOOP，这件事由你直接完成。" };
+  const declined = { role: "user", content: "No LOOP; finish this yourself." };
   assert.equal(
     confirmationCaption(declined, reply({ ...dispatch, decision: "declined" })),
-    "不走 LOOP，让 AI 助手自己做",
+    "No LOOP; let the AI assistant handle it",
   );
   assert.equal(confirmationCaption(declined, reply(dispatch)), "");
   const expired = {
     role: "user",
     trigger: "proposal_timeout",
-    content: "LOOP 建议超时未确认，这件事由你直接完成。",
+    content: "LOOP suggestion timed out without confirmation; finish this yourself.",
   };
   const timedOut = reply({ ...dispatch, decision: "expired" });
   assert.equal(confirmationCaption(expired, timedOut), "");
@@ -225,7 +235,7 @@ test("proposal receipts saved before the LOOP rename keep their short form", asy
   const declined = { role: "user", content: "不走 SOP，这件事由你直接完成。" };
   assert.equal(
     confirmationCaption(declined, reply({ ...dispatch, decision: "declined" })),
-    "不走 LOOP，让 AI 助手自己做",
+    "No LOOP; let the AI assistant handle it",
   );
   assert.equal(confirmationCaption(declined, reply(dispatch)), "");
   const expired = {

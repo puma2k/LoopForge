@@ -175,7 +175,7 @@ const homeStarters = [
     description: "助手先查执行机器、镜像和沙箱，再按缺口一步步带你配好。",
     steps: ["执行机器", "镜像", "沙箱"],
     prompt:
-      "带我一步步接入测试环境：先查看当前项目已有的执行机器、容器镜像、环境脚本和沙箱，告诉我还缺什么、按什么顺序配、每一步在哪里操作；能由你提交的配置，直接起草出来给我。",
+      "Walk me through connecting a test environment step by step: first inspect the project's existing execution machines, container images, environment scripts, and sandboxes; tell me what is still missing, in what order to configure it, and where each step is done; draft any configuration you can submit for me.",
   },
   {
     id: "sop",
@@ -185,7 +185,7 @@ const homeStarters = [
     description: "了解产品、前端、后端三套交付 LOOP 和其中的角色，按需求推荐一套。",
     steps: ["产品", "前端", "后端"],
     prompt:
-      "我准备写需求了。平台内置的产品、前端、后端交付 LOOP 分别适合什么场景、好在哪里、里面有哪些角色？请结合当前项目推荐一套，并告诉我怎么绑定和派发第一条需求。我的需求是：",
+      "I am about to write a requirement. What scenarios do the built-in product, frontend, and backend delivery LOOPs fit, what are their strengths, and which roles do they include? Recommend one for the current project and tell me how to bind and dispatch the first requirement. My requirement is:",
   },
 ];
 
