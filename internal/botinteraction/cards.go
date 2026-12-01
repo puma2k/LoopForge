@@ -55,7 +55,7 @@ func ActionsForDelivery(store *repo.Store, item domain.NotificationDelivery) []m
 			if n, ok := snapshotNode(run, item.NodeID); ok && n.RejectTo != "" {
 				button("Rework", "reject")
 			}
-			button("取消流程", "cancel")
+			button("Cancel run", "cancel")
 		}
 	case "failed":
 		button("Retry", "retry")

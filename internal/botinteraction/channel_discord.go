@@ -552,21 +552,21 @@ func (c *discordConn) handleDiscordCardInteraction(ix DiscordInteraction) {
 	senderID, _ := discordSender(ix)
 	now := time.Now().UTC()
 	if lim := c.channel.limiter; lim != nil && !lim.Allow(senderID, now) {
-		_ = c.interactionCallback(ix, discordEphemeral("操作过于频繁，请稍后再试。"))
+		_ = c.interactionCallback(ix, discordEphemeral("Too many requests; please try again later."))
 		return
 	}
 	if ok, reason := DiscordAllowed(ix.GuildID, ix.ChannelID, c.bot); !ok {
-		_ = c.interactionCallback(ix, discordEphemeral("此频道未授权使用该机器人。"))
+		_ = c.interactionCallback(ix, discordEphemeral("This channel is not authorized to use this bot."))
 		log.Printf("discord inbound ignored reason=%s", reason)
 		return
 	}
 	if ix.Data == nil {
-		_ = c.interactionCallback(ix, discordEphemeral("这张卡片已失效，请到平台查看运行状态。"))
+		_ = c.interactionCallback(ix, discordEphemeral("This card is no longer valid; check the run status on the platform."))
 		return
 	}
 	action, deliveryID, ok := ParseDiscordCardCustomID(ix.Data.CustomID)
 	if !ok || !pushCardKey(action) {
-		_ = c.interactionCallback(ix, discordEphemeral("这张卡片已失效，请到平台查看运行状态。"))
+		_ = c.interactionCallback(ix, discordEphemeral("This card is no longer valid; check the run status on the platform."))
 		return
 	}
 	// Retry button opens a modal; enqueue only after the modal is submitted.
@@ -588,7 +588,7 @@ func (c *discordConn) handleDiscordCardInteraction(ix DiscordInteraction) {
 	}
 	ev, mapped := discordCardInbound(c.bot, ix, action, deliveryID, note)
 	if !mapped {
-		_ = c.followupEphemeral(ix, "这张卡片已失效，请到平台查看运行状态。")
+		_ = c.followupEphemeral(ix, "This card is no longer valid; check the run status on the platform.")
 		return
 	}
 	ackCtx, cancel := context.WithTimeout(c.ctx, c.channel.ackTimeout)
@@ -657,7 +657,7 @@ func discordCardInbound(bot domain.NotificationBot, ix DiscordInteraction, actio
 
 func (c *discordConn) applyDiscordCardAck(ix DiscordInteraction, ack InboundAck, err error) {
 	if err != nil {
-		_ = c.followupEphemeral(ix, "暂时无法处理，请稍后再点一次。")
+		_ = c.followupEphemeral(ix, "Unable to process right now; please try again.")
 		return
 	}
 	if ack.Ignored != "" && ack.Toast != "" && ack.Card == nil {
