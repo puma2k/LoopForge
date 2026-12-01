@@ -48,7 +48,7 @@ func TestRoomDispatchTargetReachesIssueAndCards(t *testing.T) {
 		}
 	}
 
-	const multiName = "LOOP「构建」、「评审」、「上线」"
+	const multiName = `LOOP "构建", "评审", "上线"`
 	multi := requestJSONAuthed[roomIssueResult](t, h, owner, http.MethodPost, "/api/rooms/"+room.ID+"/issues", map[string]any{
 		"title": "三条流程并行", "workflowIds": []string{"target-build", "target-review", "target-ship"},
 	}, http.StatusCreated)
@@ -60,7 +60,7 @@ func TestRoomDispatchTargetReachesIssueAndCards(t *testing.T) {
 	if !ok || len(stored.Operations) == 0 {
 		t.Fatalf("issue should be stored with operations: %+v %v", stored, ok)
 	}
-	if create := stored.Operations[0]; create.Action != "create" || create.Detail != "从协作群「派发目标群」建单，派给"+multiName {
+	if create := stored.Operations[0]; create.Action != "create" || create.Detail != `Create an issue from collaboration room "派发目标群" and send it to `+multiName {
 		t.Fatalf("create operation should name every LOOP: %+v", create)
 	}
 	if len(multi.Messages) != 3 {
@@ -82,7 +82,7 @@ func TestRoomDispatchTargetReachesIssueAndCards(t *testing.T) {
 		t.Fatalf("one card per LOOP on the existing issue: %+v", again.Messages)
 	}
 	for i, msg := range again.Messages {
-		if msg.TargetType != "multi" || msg.TargetID != "target-ship" || msg.TargetName != "LOOP「上线」、「评审」" {
+		if msg.TargetType != "multi" || msg.TargetID != "target-ship" || msg.TargetName != `LOOP "上线", "评审"` {
 			t.Fatalf("existing-issue card %d target = (%q, %q, %q)", i, msg.TargetType, msg.TargetID, msg.TargetName)
 		}
 	}
@@ -90,7 +90,7 @@ func TestRoomDispatchTargetReachesIssueAndCards(t *testing.T) {
 		"issueId": multi.Issue.ID, "workflowId": "target-review",
 	}, http.StatusCreated)
 	cancelRuns(single)
-	if msg := single.Message; msg.TargetType != "sop" || msg.TargetID != "target-review" || msg.TargetName != "LOOP「评审」" {
+	if msg := single.Message; msg.TargetType != "sop" || msg.TargetID != "target-review" || msg.TargetName != `LOOP "评审"` {
 		t.Fatalf("single-LOOP card target = (%q, %q, %q)", msg.TargetType, msg.TargetID, msg.TargetName)
 	}
 	latest, _ := s.Issue(multi.Issue.ID)

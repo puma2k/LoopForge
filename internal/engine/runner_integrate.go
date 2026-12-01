@@ -32,7 +32,7 @@ func (e *Engine) integrateOnRunner(ctx context.Context, runner domain.Runner, ru
 		}
 	}
 	if target == nil {
-		return nil, fmt.Errorf("仓库 %s 不在运行 %s 的仓库列表中", rc.Name, run.ID)
+		return nil, fmt.Errorf("Repository %s is not in the repository list for run %s", rc.Name, run.ID)
 	}
 	target.IntegrateBranch = strings.TrimSpace(rc.IntegrateBranch)
 	target.PushIntegrate = pushIntegrate

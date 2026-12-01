@@ -135,7 +135,7 @@ func TestUsersWithoutKeyChatOnSponsoredModel(t *testing.T) {
 	}
 
 	rec := sponsoredChat(h, newcomer, "claude-opus-5")
-	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "配置自己的 CodeBuddy API Key") {
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "configure your own CodeBuddy API Key") {
 		t.Fatalf("other models need an own key: %d %s", rec.Code, rec.Body.String())
 	}
 	if stored, _ := st.User(newcomer.ID); stored.CodeBuddyAPIKey != "" {
@@ -316,7 +316,7 @@ func TestPlatformSharedKeyLimitsChatToAllowedModels(t *testing.T) {
 	}
 	for _, model := range []string{assistantSponsoredModel, "claude-opus-5"} {
 		rec := sponsoredChat(h, newcomer, model)
-		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "glm-5.1、kimi-k2.6") {
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "glm-5.1, kimi-k2.6") {
 			t.Fatalf("model %q outside the allow list: %d %s", model, rec.Code, rec.Body.String())
 		}
 	}
@@ -368,7 +368,7 @@ func TestAssistantModelsPerExecutor(t *testing.T) {
 			t.Fatalf("%s without a configured catalog: %d %s", executor, rec.Code, rec.Body.String())
 		}
 	}
-	if rec, _ := get("bogus"); rec.Code != 400 || !strings.Contains(rec.Body.String(), "不支持的执行器") {
+	if rec, _ := get("bogus"); rec.Code != 400 || !strings.Contains(rec.Body.String(), "Unsupported executor") {
 		t.Fatalf("unknown executor: %d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -19,11 +19,11 @@ func checkPrivilegedSandbox(ctx context.Context, lookup privilegedSandboxSetting
 	if lookup != nil {
 		allowed, err := lookup(ctx)
 		if err != nil {
-			return fmt.Errorf("读取执行机器的特权 Docker 沙箱配置失败: %w", err)
+			return fmt.Errorf("Failed to read privileged Docker sandbox config from the executor machine: %w", err)
 		}
 		if allowed {
 			return nil
 		}
 	}
-	return errors.New("当前执行机器的特权 Docker 沙箱已关闭，请在「设置 → 执行机器」中开启")
+	return errors.New("Privileged Docker sandbox is disabled on the current executor machine; enable it under Settings → Executors")
 }

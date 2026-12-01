@@ -9,7 +9,7 @@ import (
 	"agentflow/internal/domain"
 )
 
-var ErrSharedScheduleReferences = errors.New("共享任务引用资产不可用")
+var ErrSharedScheduleReferences = errors.New("Shared job referenced assets are unavailable")
 
 // sharedScheduleAssets resolves only the direct references of a shared
 // schedule. Nested dependencies remain owned by the referenced asset's
@@ -23,7 +23,7 @@ func (r *CatalogRepo) sharedScheduleAssets(refs []domain.AssistantReference) ([]
 	for _, ref := range refs {
 		_, shared, found := r.sharedScheduleReference(ref)
 		if !found || !shared {
-			return nil, fmt.Errorf("%w：%s/%s 不存在或尚未共享", ErrSharedScheduleReferences, ref.Type, ref.ID)
+			return nil, fmt.Errorf("%w: %s/%s does not exist or is not shared yet", ErrSharedScheduleReferences, ref.Type, ref.ID)
 		}
 		out = append(out, domain.SharedScheduleAsset{Type: ref.Type, ID: ref.ID, ProjectID: ref.ProjectID})
 	}
@@ -32,14 +32,14 @@ func (r *CatalogRepo) sharedScheduleAssets(refs []domain.AssistantReference) ([]
 
 func (r *CatalogRepo) directScheduleReferences(refs []domain.AssistantReference) ([]domain.AssistantReference, error) {
 	if len(refs) > 12 {
-		return nil, fmt.Errorf("%w：最多引用 12 个资产", ErrSharedScheduleReferences)
+		return nil, fmt.Errorf("%w: at most 12 assets can be referenced", ErrSharedScheduleReferences)
 	}
 	out := make([]domain.AssistantReference, 0, len(refs))
 	seen := map[string]bool{}
 	for _, raw := range refs {
 		ref := domain.AssistantReference{Type: strings.TrimSpace(raw.Type), ID: strings.TrimSpace(raw.ID)}
 		if ref.Type != "agent" && ref.Type != "skill" && ref.Type != "sop" {
-			return nil, fmt.Errorf("%w：%s 不支持随 AI 定时任务共享", ErrSharedScheduleReferences, ref.Type)
+			return nil, fmt.Errorf("%w: %s cannot be shared with AI scheduled jobs", ErrSharedScheduleReferences, ref.Type)
 		}
 		key := ref.Type + "/" + ref.ID
 		if seen[key] {
@@ -47,7 +47,7 @@ func (r *CatalogRepo) directScheduleReferences(refs []domain.AssistantReference)
 		}
 		canonical, _, found := r.sharedScheduleReference(ref)
 		if ref.ID == "" || !found {
-			return nil, fmt.Errorf("%w：%s 不存在", ErrSharedScheduleReferences, key)
+			return nil, fmt.Errorf("%w: %s does not exist", ErrSharedScheduleReferences, key)
 		}
 		seen[key] = true
 		out = append(out, canonical)
@@ -60,13 +60,13 @@ func (r *CatalogRepo) directScheduleReferences(refs []domain.AssistantReference)
 func (r *CatalogRepo) shareScheduleReference(ref domain.AssistantReference, projectID string) error {
 	canonical, shared, found := r.sharedScheduleReference(ref)
 	if !found {
-		return fmt.Errorf("%w：%s/%s 不存在", ErrSharedScheduleReferences, ref.Type, ref.ID)
+		return fmt.Errorf("%w: %s/%s does not exist", ErrSharedScheduleReferences, ref.Type, ref.ID)
 	}
 	if shared {
 		return nil
 	}
 	if canonical.ProjectID != projectID {
-		return fmt.Errorf("%w：%s/%s 不属于当前项目且尚未共享", ErrSharedScheduleReferences, ref.Type, ref.ID)
+		return fmt.Errorf("%w: %s/%s is not in the current project and is not shared yet", ErrSharedScheduleReferences, ref.Type, ref.ID)
 	}
 	var err error
 	switch ref.Type {
@@ -77,10 +77,10 @@ func (r *CatalogRepo) shareScheduleReference(ref domain.AssistantReference, proj
 	case "sop":
 		err = r.ShareWorkflow(ref.ID)
 	default:
-		return fmt.Errorf("%w：%s 不支持随 AI 定时任务共享", ErrSharedScheduleReferences, ref.Type)
+		return fmt.Errorf("%w: %s cannot be shared with AI scheduled jobs", ErrSharedScheduleReferences, ref.Type)
 	}
 	if err != nil {
-		return fmt.Errorf("%w：共享 %s/%s 失败：%w", ErrSharedScheduleReferences, ref.Type, ref.ID, err)
+		return fmt.Errorf("%w: failed to share %s/%s: %w", ErrSharedScheduleReferences, ref.Type, ref.ID, err)
 	}
 	return nil
 }
@@ -116,11 +116,11 @@ func (r *CatalogRepo) ValidateSharedScheduleAssets(v domain.SharedScheduleVersio
 		return err
 	}
 	if len(assets) != len(v.Assets) {
-		return fmt.Errorf("%w：直接引用列表与共享版本不一致", ErrSharedScheduleReferences)
+		return fmt.Errorf("%w: direct reference list does not match the shared version", ErrSharedScheduleReferences)
 	}
 	for _, asset := range assets {
 		if !slices.Contains(v.Assets, asset) {
-			return fmt.Errorf("%w：%s/%s 的归属已变更，请发布新版本", ErrSharedScheduleReferences, asset.Type, asset.ID)
+			return fmt.Errorf("%w: ownership of %s/%s changed; publish a new version", ErrSharedScheduleReferences, asset.Type, asset.ID)
 		}
 	}
 	return nil

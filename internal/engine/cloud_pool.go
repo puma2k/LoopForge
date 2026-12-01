@@ -75,7 +75,7 @@ func (e *Engine) ConversationCloudRunner(projectID string) (string, error) {
 			return runner.ID, nil
 		}
 	}
-	return "", fmt.Errorf("云端暂无支持对话的在线执行机器，请升级 Runner 后重试")
+	return "", fmt.Errorf("No online cloud executor currently supports conversations; upgrade the Runner and retry")
 }
 
 // serves reports whether the pool is enabled and covers projectID.
@@ -206,7 +206,7 @@ func (e *Engine) bindPoolRunner(ctx context.Context, run domain.Run, nodeID stri
 	if run.ExecutionContext.ExecutionPinned {
 		if id := run.ExecutionContext.ExecutionRunnerID; id != "" {
 			if r, ok := e.repo.Runner(id); !ok || r.Status != domain.RunnerStatusOnline {
-				return run, fmt.Errorf("会话绑定的执行机器暂不可用，请等待原机器恢复")
+				return run, fmt.Errorf("The executor machine bound to this session is temporarily unavailable; wait for the original machine to recover")
 			}
 		}
 		return run, nil
@@ -246,7 +246,7 @@ func (e *Engine) bindPoolRunner(ctx context.Context, run domain.Run, nodeID stri
 	}
 	label := e.cloudPoolLabel()
 	if label == "" {
-		return run, errors.New("云端执行池未配置，无法为该运行分配执行机器")
+		return run, errors.New("Cloud executor pool is not configured; cannot assign an executor machine for this run")
 	}
 	deadline := time.Now().Add(poolBindWait)
 	var compatible func(domain.Runner) bool
@@ -264,12 +264,12 @@ func (e *Engine) bindPoolRunner(ctx context.Context, run domain.Run, nodeID stri
 			break
 		}
 		if time.Now().After(deadline) {
-			return run, fmt.Errorf("云端执行池（%s）在 %d 分钟内没有在线的执行机器，请确认执行机器已启动并在线后重试", label, int(poolBindWait/time.Minute))
+			return run, fmt.Errorf("Cloud executor pool (%s) had no online executor machines within %d minutes; confirm an executor is started and online, then retry", label, int(poolBindWait/time.Minute))
 		}
 		if !announced {
 			announced = true
 			e.updateRun(run.ID, func(c *domain.Run) {
-				e.event(c, nodeID, "execution.waiting", fmt.Sprintf("云端执行池（%s）暂无在线的执行机器，最多等待 %d 分钟", label, int(poolBindWait/time.Minute)))
+				e.event(c, nodeID, "execution.waiting", fmt.Sprintf("Cloud executor pool (%s) has no online executor machines; waiting up to %d minutes", label, int(poolBindWait/time.Minute)))
 			})
 		}
 		select {
@@ -283,13 +283,13 @@ func (e *Engine) bindPoolRunner(ctx context.Context, run domain.Run, nodeID stri
 		c.ExecutionContext.ExecutionPool = domain.ExecutionModeCloud
 		c.ExecutionContext.ExecutionRunnerID = runner.ID
 		c.ExecutionContext.RunnerWorkspaceLayout = domain.RunnerWorkspaceLayoutShared
-		msg := fmt.Sprintf("已分配云端执行机器 %s", runner.Name)
+		msg := fmt.Sprintf("Assigned cloud executor machine %s", runner.Name)
 		if previous != "" {
 			name := previous
 			if old, ok := e.repo.Runner(previous); ok && strings.TrimSpace(old.Name) != "" {
 				name = old.Name
 			}
-			msg = fmt.Sprintf("执行机器 %s 不可用，已切换到云端执行机器 %s 重新拉取代码", name, runner.Name)
+			msg = fmt.Sprintf("Executor machine %s is unavailable; switched to cloud executor %s and fetching code again", name, runner.Name)
 		}
 		e.event(c, nodeID, "execution.bound", msg)
 	})
@@ -313,18 +313,18 @@ func (e *Engine) waitForBoundPoolRunner(ctx context.Context, run domain.Run, nod
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	e.updateRun(run.ID, func(c *domain.Run) {
-		e.event(c, nodeID, "execution.waiting", fmt.Sprintf("执行机器 %s 暂时离线，等待原机器恢复以继续使用已有工作区，最多等待 %d 分钟", name, int(poolBindWait/time.Minute)))
+		e.event(c, nodeID, "execution.waiting", fmt.Sprintf("Executor machine %s is temporarily offline; waiting for the original machine so the existing workspace can continue, up to %d minutes", name, int(poolBindWait/time.Minute)))
 	})
 	for {
 		if waitCtx.Err() != nil {
 			if ctx.Err() != nil {
 				return run, ctx.Err()
 			}
-			return run, fmt.Errorf("执行机器 %s 在 %d 分钟内未恢复在线，工作区和之前节点的代码改动仍保留在原机器上；请等该机器恢复后重试，或从头重跑", name, int(poolBindWait/time.Minute))
+			return run, fmt.Errorf("Executor machine %s did not come back online within %d minutes; the workspace and prior node code changes remain on that machine. Wait for it to recover and retry, or rerun from the start", name, int(poolBindWait/time.Minute))
 		}
 		if runner, ok := e.repo.Runner(run.ExecutionContext.ExecutionRunnerID); ok && runner.Status == domain.RunnerStatusOnline {
 			e.updateRun(run.ID, func(c *domain.Run) {
-				e.event(c, nodeID, "execution.resumed", fmt.Sprintf("执行机器 %s 已恢复在线，继续使用原工作区", name))
+				e.event(c, nodeID, "execution.resumed", fmt.Sprintf("Executor machine %s is back online; continuing with the original workspace", name))
 			})
 			current, ok := e.repo.RunProgress(run.ID)
 			if !ok {

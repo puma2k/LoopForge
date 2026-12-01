@@ -50,7 +50,7 @@ func NormalizeSOPPlaybooks(in []SOPPlaybook) []SOPPlaybook {
 		}
 		seen[book.ID] = true
 		if book.Name == "" {
-			book.Name = "未命名套餐"
+			book.Name = "Untitled playbook"
 		}
 		book.Bindings = NormalizeSOPBindings(book.Bindings)
 		out = append(out, book)
@@ -91,7 +91,7 @@ func (p Project) Playbooks() []SOPPlaybook {
 	if len(bindings) == 0 {
 		return nil
 	}
-	return []SOPPlaybook{{ID: "default", Name: "默认流程", Default: true, Bindings: bindings}}
+	return []SOPPlaybook{{ID: "default", Name: "Default flow", Default: true, Bindings: bindings}}
 }
 
 func (p Project) Playbook(id string) (SOPPlaybook, bool) {

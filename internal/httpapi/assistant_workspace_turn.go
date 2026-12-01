@@ -12,7 +12,7 @@ import (
 	"agentflow/internal/repo"
 )
 
-var errAssistantTurnClosed = errors.New("本轮对话已结束")
+var errAssistantTurnClosed = errors.New("This conversation turn has ended")
 
 // The lease lasts 15 minutes and is renewed every 30 seconds. A storage error
 // is retried on the next tick while the lease is still comfortably valid;
@@ -115,7 +115,7 @@ func (t *assistantWorkspaceTurn) lease(ctx context.Context, runID string) (conte
 	}
 	if t.token != "" && t.runID != runID {
 		t.mu.Unlock()
-		return ctx, errors.New("工作区已切换，请重新调用工具")
+		return ctx, errors.New("Workspace switched; call the tool again")
 	}
 	if t.token == "" {
 		token, err := t.engine.BeginConversationWorkspaceUse(runID)
@@ -184,7 +184,7 @@ func (t *assistantWorkspaceTurn) renew() error {
 		t.mu.Unlock()
 		return nil
 	}
-	t.renewError = fmt.Errorf("工作区 %s 租约续期失败：%w", t.runID, err)
+	t.renewError = fmt.Errorf("Workspace %s lease renewal failed: %w", t.runID, err)
 	err = t.renewError
 	t.mu.Unlock()
 	if t.cancel != nil {
@@ -212,7 +212,7 @@ func (t *assistantWorkspaceTurn) finishLocked(ctx context.Context) error {
 	// the next turn and must never delay a stop or stream completion.
 	done, err := t.engine.EndConversationWorkspaceUseAsync(ctx, t.runID, t.token)
 	if err != nil {
-		err = fmt.Errorf("工作区 %s：%w", t.runID, err)
+		err = fmt.Errorf("Workspace %s: %w", t.runID, err)
 		if t.saveErrors == nil {
 			t.saveErrors = map[string]error{}
 		}

@@ -16,7 +16,7 @@ type Project struct {
 	Description      string `json:"description"`
 	Color            string `json:"color"`
 	WorkflowID       string `json:"workflowId,omitempty"`
-	// SOPPlaybooks are named requirement combos (e.g. 完整需求 / 仅后端).
+	// SOPPlaybooks are named requirement combos (e.g. full requirement / backend only).
 	// A requirement picks one; it does not inherit a single project-wide chain.
 	SOPPlaybooks []SOPPlaybook `json:"sopPlaybooks,omitempty"`
 	// SOPBindings is the legacy single playbook. Empty SOPPlaybooks still

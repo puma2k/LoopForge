@@ -19,5 +19,5 @@ func (d *Daemon) runnerLoginModels(ctx context.Context, provider string) domain.
 		}
 		return runnerWorkspacePayload(models)
 	}
-	return domain.RunnerWorkspaceResponse{Status: http.StatusNotFound, Error: "执行机器上的 CLI 当前不可用"}
+	return domain.RunnerWorkspaceResponse{Status: http.StatusNotFound, Error: "The CLI on this runner is currently unavailable"}
 }

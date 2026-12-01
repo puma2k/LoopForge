@@ -14,8 +14,8 @@ var (
 	httpsHostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 	allDigits      = regexp.MustCompile(`^[0-9]+$`)
 	hexNumber      = regexp.MustCompile(`^0x[0-9a-f]+$`)
-	errHTTPSHost   = errors.New("请输入 HTTPS Git 主机名或 IPv6 地址。IPv6 带端口时请用 [fd00::2]:8443")
-	errHTTPHost    = errors.New("请输入有效的 HTTP Git 主机或 IP 地址。IPv6 请用方括号")
+	errHTTPSHost   = errors.New("Enter an HTTPS Git hostname or IPv6 address. For IPv6 with a port, use [fd00::2]:8443")
+	errHTTPHost    = errors.New("Enter a valid HTTP Git host or IP address. Use brackets for IPv6")
 )
 
 type GitHTTPEndpoint struct {

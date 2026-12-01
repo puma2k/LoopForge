@@ -78,7 +78,7 @@ printf 'local-auth-ok\n'`
 			if err := os.Remove(file); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := pool.Handle(ctx, root, "", nil, req, nil); err == nil || !strings.Contains(err.Error(), "本机登录态不可用") {
+			if _, err := pool.Handle(ctx, root, "", nil, req, nil); err == nil || !strings.Contains(err.Error(), "local login state on the executor machine is unavailable") {
 				t.Fatalf("missing native login did not report a runner-specific error: %v", err)
 			}
 		})

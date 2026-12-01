@@ -162,7 +162,7 @@ func (h *assistantHandlers) resolveAssistantTurnModel(ctx context.Context, user 
 	}
 	_, catalog := runnerLoginModelCatalog(ctx, h.runnerControls, runner, engine, assistantEngineCustomModels(user, engine))
 	if catalog.Error != "" {
-		return "", fmt.Errorf("无法验证模型 %s 的思考强度：%s", model, catalog.Error)
+		return "", fmt.Errorf("Unable to validate reasoning effort for model %s: %s", model, catalog.Error)
 	}
 	for _, item := range catalog.Models {
 		if item.ID != id && (variantEffort == "" || item.Efforts[variantEffort] != id) {
@@ -177,15 +177,15 @@ func (h *assistantHandlers) resolveAssistantTurnModel(ctx context.Context, user 
 		}
 		return engine + ":" + firstNonEmpty(item.Efforts[effort], id), nil
 	}
-	return "", fmt.Errorf("模型 %s 已不在该执行机器的账号目录，请重新选择模型", model)
+	return "", fmt.Errorf("Model %s is no longer in that execution machine's account directory; pick a model again", model)
 }
 
 func validateAssistantModelEffort(model, effort string, efforts []string) error {
 	if !slices.Contains(efforts, effort) {
 		if len(efforts) == 0 {
-			return fmt.Errorf("模型 %s 仅支持默认思考强度", model)
+			return fmt.Errorf("Model %s only supports the default reasoning effort", model)
 		}
-		return fmt.Errorf("模型 %s 不支持思考强度 %q，可选：默认、%s", model, effort, strings.Join(efforts, "、"))
+		return fmt.Errorf("Model %s does not support thinking effort %q; options: default, %s", model, effort, strings.Join(efforts, ", "))
 	}
 	return nil
 }

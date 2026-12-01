@@ -95,11 +95,11 @@ func TestFindBranchMRsIntoReadsWithTheRunCredentials(t *testing.T) {
 		t.Fatalf("the run's push token comes first, then the Owner of the run's project, got %v", auth)
 	}
 	q.GitToken = "revoked"
-	if _, err := s.FindBranchMRsInto(q); err == nil || !strings.Contains(err.Error(), "本轮责任人的 Git Token") {
+	if _, err := s.FindBranchMRsInto(q); err == nil || !strings.Contains(err.Error(), "Git token of this round's owner") {
 		t.Fatalf("a rejected lookup names the identity it used: %v", err)
 	}
 	gf := domain.BranchMRQuery{ProjectID: "run", RemoteProject: "group/r", SourceBranch: "feat", TargetBranch: "main", ResponsibleUserID: 9}
-	if _, err := s.FindBranchMRsInto(gf); err == nil || !strings.Contains(err.Error(), "本轮责任人 9") {
+	if _, err := s.FindBranchMRsInto(gf); err == nil || !strings.Contains(err.Error(), "responsible user 9") {
 		t.Fatalf("Gongfeng lookups run as the run's responsible user: %v", err)
 	}
 }

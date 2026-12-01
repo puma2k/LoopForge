@@ -46,7 +46,7 @@ func TestEvolutionSOPDetectionPublishesAndDeduplicates(t *testing.T) {
 			t.Fatalf("unexpected ownership or model: %q %+v", projectID, cfg)
 		}
 		return domain.RunEvalResult{Findings: []domain.RunEvalFinding{{
-			NodeID: "code", Dimension: "工具调用失败", Message: "工具调用失败 · read_file 失败 2 次",
+			NodeID: "code", Dimension: "Tool call failures", Message: "工具调用失败 · read_file 失败 2 次",
 		}}}, nil
 	}
 	env.h.sweepSOPDetections(context.Background(), evaluate)

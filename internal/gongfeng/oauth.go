@@ -1,4 +1,4 @@
-// Package gongfeng talks to the Gongfeng (工蜂) OAuth endpoints used to obtain
+// Package gongfeng talks to the Gongfeng (Tencent code host) OAuth endpoints used to obtain
 // a user-scoped repository credential. Git operations keep using that access
 // token as the existing "private" basic-auth password.
 package gongfeng
@@ -106,7 +106,7 @@ func (t Token) Expiry(now time.Time) time.Time {
 // AuthorizeURL is the browser location that asks the user to approve the app.
 func AuthorizeURL(cfg Config, state string) (string, error) {
 	if !cfg.clientConfigured() || cfg.AuthorizeURL == "" {
-		return "", fmt.Errorf("工蜂 OAuth 未配置")
+		return "", fmt.Errorf("Gongfeng OAuth is not configured")
 	}
 	u, err := url.Parse(cfg.AuthorizeURL)
 	if err != nil {
@@ -163,20 +163,20 @@ func Username(ctx context.Context, cfg Config, accessToken string) (string, erro
 		return "", err
 	}
 	if status != http.StatusOK {
-		return "", fmt.Errorf("工蜂用户信息返回 HTTP %d", status)
+		return "", fmt.Errorf("Gongfeng user info returned HTTP %d", status)
 	}
 	var user struct {
 		Username string `json:"username"`
 	}
 	if err := json.Unmarshal(body, &user); err != nil || strings.TrimSpace(user.Username) == "" {
-		return "", fmt.Errorf("工蜂用户信息无法解析")
+		return "", fmt.Errorf("Gongfeng user info could not be parsed")
 	}
 	return user.Username, nil
 }
 
 func requestToken(ctx context.Context, cfg Config, form url.Values) (Token, error) {
 	if !cfg.RefreshEnabled() {
-		return Token{}, fmt.Errorf("工蜂 OAuth 未配置")
+		return Token{}, fmt.Errorf("Gongfeng OAuth is not configured")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -189,7 +189,7 @@ func requestToken(ctx context.Context, cfg Config, form url.Values) (Token, erro
 		return Token{}, err
 	}
 	if status != http.StatusOK {
-		return Token{}, fmt.Errorf("工蜂令牌接口返回 HTTP %d：%s", status, redact(cfg, truncate(string(body), 180)))
+		return Token{}, fmt.Errorf("Gongfeng token endpoint returned HTTP %d: %s", status, redact(cfg, truncate(string(body), 180)))
 	}
 	var raw struct {
 		AccessToken  string `json:"access_token"`
@@ -199,7 +199,7 @@ func requestToken(ctx context.Context, cfg Config, form url.Values) (Token, erro
 		Description  string `json:"error_description"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return Token{}, fmt.Errorf("工蜂令牌响应无法解析")
+		return Token{}, fmt.Errorf("Gongfeng token response could not be parsed")
 	}
 	if raw.AccessToken == "" {
 		msg := raw.Description
@@ -207,9 +207,9 @@ func requestToken(ctx context.Context, cfg Config, form url.Values) (Token, erro
 			msg = raw.Error
 		}
 		if msg == "" {
-			msg = "响应里没有 access_token"
+			msg = "response has no access_token"
 		}
-		return Token{}, fmt.Errorf("工蜂没有返回访问令牌：%s", redact(cfg, msg))
+		return Token{}, fmt.Errorf("Gongfeng did not return an access token: %s", redact(cfg, msg))
 	}
 	return Token{AccessToken: raw.AccessToken, RefreshToken: raw.RefreshToken, ExpiresIn: raw.ExpiresIn}, nil
 }
@@ -220,7 +220,7 @@ func requestToken(ctx context.Context, cfg Config, form url.Values) (Token, erro
 func do(req *http.Request) (int, []byte, error) {
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("无法连接工蜂：%v", err)
+		return 0, nil, fmt.Errorf("cannot reach Gongfeng: %v", err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))

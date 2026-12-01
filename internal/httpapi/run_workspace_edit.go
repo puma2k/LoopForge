@@ -19,7 +19,7 @@ import (
 func (h *runsHandlers) workspaceEditActor(c *gin.Context) (domain.Run, int64, bool) {
 	run, ok := h.repo.RunState(c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "运行不存在"})
+		c.JSON(404, gin.H{"error": "run not found"})
 		return run, 0, false
 	}
 	userID, status, message := h.workspaceEditAccess(c.Request, run)
@@ -36,15 +36,15 @@ func (h *runsHandlers) workspaceEditActor(c *gin.Context) (domain.Run, int64, bo
 func (h *runsHandlers) workspaceOwnerAccess(r *http.Request, run domain.Run) (int64, int, string) {
 	user, ok := h.requestUser(r, true)
 	if !ok {
-		return 0, http.StatusUnauthorized, "请先登录"
+		return 0, http.StatusUnauthorized, "Please log in first"
 	}
 	// Conversation tools inherit project access from their authenticated entry
 	// point; the separate task-panel editor policy does not apply to them.
 	if run.ID == "" || (mainBotWorkspaceRun(r.Context()) != run.ID && !h.workspaceEditAllowed(r, run, user.ID)) {
-		return 0, http.StatusForbidden, "无权编辑该任务工作区"
+		return 0, http.StatusForbidden, "Don't have permission to edit this task workspace"
 	}
 	if engine.WorkspaceRunID(run) != run.ID {
-		return 0, http.StatusConflict, "子 LOOP 的共享工作区仅支持浏览"
+		return 0, http.StatusConflict, "The shared workspace of the child LOOP only supports browsing"
 	}
 	return user.ID, 0, ""
 }
@@ -57,7 +57,7 @@ func (h *runsHandlers) workspaceEditAccess(r *http.Request, run domain.Run) (int
 	// Parent/child workspace writes need a coordinated lease.
 	for _, node := range run.Nodes {
 		if node != nil && node.ChildRunID != "" {
-			return 0, http.StatusConflict, "父子 LOOP 的共享工作区仅支持浏览"
+			return 0, http.StatusConflict, "The shared workspace of the parent-child LOOP supports browsing only"
 		}
 	}
 	return userID, 0, ""
@@ -104,13 +104,13 @@ func (h *runsHandlers) workspaceWrite(c *gin.Context) {
 	err := h.withWorkspaceWriter(c, run.ID, user, func(locked domain.Run) error {
 		if runnerID != "" {
 			if h.runnerControls == nil {
-				return fmt.Errorf("执行端未连接")
+				return fmt.Errorf("The execution side is not connected")
 			}
 			ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 			defer cancel()
 			response, err := h.runnerControls.requestWorkspace(ctx, runnerID, domain.RunnerWorkspaceRequest{RunID: runnerWorkspaceRunID(locked), RunStatus: locked.Status, WorkspaceLayout: run.ExecutionContext.RunnerWorkspaceLayout, RunKind: mainBotWorkspaceMode(c, locked), ConcurrentEdit: humanWorkspaceEdit(c, locked), Operation: domain.RunnerWorkspaceOperationWrite, Path: req.Path, Content: req.Content, ExpectedSHA256: req.ExpectedSHA, TerminalOwner: user})
 			if err != nil {
-				return fmt.Errorf("执行端写入失败：%w", err)
+				return fmt.Errorf("Execution end write failure: %w", err)
 			}
 			if response.Error != "" {
 				return fmt.Errorf("%s", response.Error)
@@ -137,7 +137,7 @@ func (h *runsHandlers) workspaceWrite(c *gin.Context) {
 		return
 	}
 	if h.engine != nil {
-		h.engine.AppendRunEvent(run.ID, "workspace.changed", "工作区文件已修改，之前的检查仅供历史参考")
+		h.engine.AppendRunEvent(run.ID, "workspace.changed", "The workspace file has been modified, the previous check is for historical reference only")
 	}
 	c.JSON(200, gin.H{"sha256": sha})
 }
@@ -223,7 +223,7 @@ func (h *runsHandlers) workspaceTerminal(c *gin.Context) {
 			trustedRequest.ConcurrentEdit = humanWorkspaceEdit(c, locked)
 			if runnerID != "" {
 				if h.runnerControls == nil {
-					return fmt.Errorf("执行端未连接")
+					return fmt.Errorf("The execution side is not connected")
 				}
 				ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 				defer cancel()
@@ -276,7 +276,7 @@ func (h *runsHandlers) workspaceTerminal(c *gin.Context) {
 		return
 	}
 	if h.engine != nil && req.Operation == "input" && req.Data != "" {
-		h.engine.AppendRunEvent(run.ID, "workspace.changed", "工作区终端收到输入，之前的检查仅供历史参考")
+		h.engine.AppendRunEvent(run.ID, "workspace.changed", "Workspace terminal receives input, previous check is for historical reference only")
 	}
 	c.JSON(200, result)
 }
@@ -284,7 +284,7 @@ func (h *runsHandlers) closeWorkspaceTerminals(ctx context.Context, run domain.R
 	h.terminals.CloseScope(fmt.Sprintf("%s:%d", run.ID, user))
 	if runnerID := h.engine.RunExecutionRunner(run); runnerID != "" {
 		if h.runnerControls == nil {
-			return fmt.Errorf("执行端未连接，暂不能结束编辑")
+			return fmt.Errorf("The execution end is not connected and editing cannot be completed yet.")
 		}
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()

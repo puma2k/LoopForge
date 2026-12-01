@@ -47,7 +47,7 @@ func TestBindCLIUninstallLeavesCrontabAloneWhenReadFails(t *testing.T) {
 		body, _ := os.ReadFile(cronFile)
 		t.Fatalf("crontab rewritten after a failed read: %q\n%s", body, text)
 	}
-	if !strings.Contains(text, "读取 crontab 失败") || !strings.Contains(text, "Permission denied") || !strings.Contains(text, "手动删除") {
+	if !strings.Contains(text, "Failed to read crontab") || !strings.Contains(text, "Permission denied") || !strings.Contains(text, "delete") {
 		t.Fatalf("read failure not reported on uninstall:\n%s", text)
 	}
 }
@@ -55,7 +55,7 @@ func TestBindCLIUninstallLeavesCrontabAloneWhenReadFails(t *testing.T) {
 // A failed `crontab -` write on uninstall is reported instead of swallowed.
 func TestBindCLIUninstallWarnsWhenCrontabWriteFails(t *testing.T) {
 	text, _ := runBindCLIUninstall(t, "#!/bin/sh\nif [ \"${1:-}\" = -l ]; then printf '@reboot /x/run-service.sh # agentflow-runner\\n'; exit 0; fi\ncat >/dev/null\nexit 1\n")
-	if !strings.Contains(text, "写回 crontab 失败") {
+	if !strings.Contains(text, "Failed to write crontab back") {
 		t.Fatalf("write failure not reported on uninstall:\n%s", text)
 	}
 }
@@ -64,7 +64,7 @@ func TestBindCLIUninstallWarnsWhenCrontabWriteFails(t *testing.T) {
 // still finishes with the runner in the background.
 func TestBindCLIServiceWarnsWhenCrontabWriteFails(t *testing.T) {
 	text, cronFile := runBindCLIWithoutSystemd(t, "#!/bin/sh\nif [ \"${1:-}\" = -l ]; then printf '0 3 * * * /usr/local/bin/backup\\n'; exit 0; fi\ncat >/dev/null\nexit 1\n")
-	if !strings.Contains(text, "写入 crontab 失败") {
+	if !strings.Contains(text, "Failed to write crontab") {
 		t.Fatalf("write failure not reported:\n%s", text)
 	}
 	if _, err := os.Stat(cronFile); !os.IsNotExist(err) {
@@ -125,7 +125,7 @@ func runBindCLIUninstall(t *testing.T, crontabScript string) (string, string) {
 	if err != nil {
 		t.Fatalf("uninstall failed: %v\n%s", err, text)
 	}
-	if !strings.Contains(text, "已停止后台运行") || !strings.Contains(text, "卸载完成") {
+	if !strings.Contains(text, "Stopped background process") || !strings.Contains(text, "Uninstall complete") {
 		t.Fatalf("background uninstall not reported:\n%s", text)
 	}
 	if _, err := os.Stat(runnerHome); !os.IsNotExist(err) {

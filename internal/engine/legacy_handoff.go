@@ -45,22 +45,22 @@ func archivedSOPHandoffArtifacts(run domain.Run) ([]domain.Artifact, error) {
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("自由协作交接归档缺失或校验失败，不能启动 LOOP")
+			return nil, fmt.Errorf("Free-collaboration handoff archive is missing or failed validation; cannot start the LOOP")
 		}
 	}
 	var manifest sopHandoffTranscriptManifest
 	if err := json.Unmarshal([]byte(selected[1].Content), &manifest); err != nil {
-		return nil, fmt.Errorf("自由协作交接归档格式无效")
+		return nil, fmt.Errorf("Free-collaboration handoff archive format is invalid")
 	}
 	if manifest.Format == "" {
 		return selected, nil
 	}
 	if manifest.Format != sopHandoffTranscriptFormat || len(manifest.Parts) < 2 || len(manifest.Parts) > 16 || manifest.Bytes > runtime.WorkspaceCheckpointMaxBytes {
-		return nil, fmt.Errorf("自由协作交接归档清单无效")
+		return nil, fmt.Errorf("Free-collaboration handoff archive manifest is invalid")
 	}
 	for i, part := range manifest.Parts {
 		if part.Name != fmt.Sprintf("sop-handoff-conversation-part-%03d", i+1) || part.Path != filepath.ToSlash(filepath.Join(filepath.Dir(ref.TranscriptPath), fmt.Sprintf("conversation.part-%03d.txt", i+1))) || part.InputPath != sopHandoffInputPath(ref, part.Name) {
-			return nil, fmt.Errorf("自由协作交接归档分片路径无效")
+			return nil, fmt.Errorf("Free-collaboration handoff archive shard path is invalid")
 		}
 		found := false
 		for _, a := range run.Artifacts {
@@ -71,7 +71,7 @@ func archivedSOPHandoffArtifacts(run domain.Run) ([]domain.Artifact, error) {
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("自由协作交接归档分片缺失或校验失败")
+			return nil, fmt.Errorf("Free-collaboration handoff archive shard missing or validation failed")
 		}
 	}
 	if _, err := readSOPHandoffTranscript(selected); err != nil {
@@ -81,7 +81,7 @@ func archivedSOPHandoffArtifacts(run domain.Run) ([]domain.Artifact, error) {
 }
 func readSOPHandoffTranscript(artifacts []domain.Artifact) ([]byte, error) {
 	if len(artifacts) < 2 {
-		return nil, fmt.Errorf("自由协作交接归档不完整")
+		return nil, fmt.Errorf("Free-collaboration handoff archive is incomplete")
 	}
 	var manifest sopHandoffTranscriptManifest
 	root := []byte(artifacts[1].Content)
@@ -92,17 +92,17 @@ func readSOPHandoffTranscript(artifacts []domain.Artifact) ([]byte, error) {
 		return root, nil
 	}
 	if manifest.Format != sopHandoffTranscriptFormat || len(artifacts) != len(manifest.Parts)+2 || manifest.Bytes < 0 || manifest.Bytes > runtime.WorkspaceCheckpointMaxBytes {
-		return nil, fmt.Errorf("自由协作交接归档清单无效")
+		return nil, fmt.Errorf("Free-collaboration handoff archive manifest is invalid")
 	}
 	var full bytes.Buffer
 	for _, part := range artifacts[2:] {
 		if full.Len()+len(part.Content) > runtime.WorkspaceCheckpointMaxBytes {
-			return nil, fmt.Errorf("自由协作交接归档过大")
+			return nil, fmt.Errorf("Free-collaboration handoff archive is too large")
 		}
 		full.WriteString(part.Content)
 	}
 	if full.Len() != manifest.Bytes || runtime.WorkspaceContentSHA(full.String()) != manifest.SHA256 {
-		return nil, fmt.Errorf("自由协作交接完整归档校验失败")
+		return nil, fmt.Errorf("Free-collaboration full handoff archive validation failed")
 	}
 	return full.Bytes(), nil
 }
@@ -163,7 +163,7 @@ func materializeSOPHandoffInputs(workspace string, run domain.Run) (string, erro
 		target := filepath.Join(dir, filepath.Base(f.Path))
 		if info, err := os.Lstat(target); err == nil {
 			if !info.Mode().IsRegular() {
-				return "", fmt.Errorf("交接输入不是普通文件：%s", f.Path)
+				return "", fmt.Errorf("Handoff input is not a regular file: %s", f.Path)
 			}
 			if err := os.Chmod(target, 0600); err != nil {
 				return "", err
@@ -190,7 +190,7 @@ func inheritSOPHandoff(parent domain.Run, child *domain.Run) error {
 		return nil
 	}
 	if parent.ExecutionContext.ProjectID != child.ExecutionContext.ProjectID {
-		return fmt.Errorf("交接上下文不能跨项目继承")
+		return fmt.Errorf("Handoff context cannot be inherited across projects")
 	}
 	if err := validateSOPHandoffArtifacts(parent); err != nil {
 		return err
@@ -226,7 +226,7 @@ func validateSOPHandoffRunnerPayload(run domain.Run, task domain.RunnerTask) err
 		return err
 	}
 	if len(payload) > (8<<20)-(4<<10) {
-		return fmt.Errorf("完整交接输入超出执行机器的 8 MiB 任务响应上限；原始归档完整保留，未截断，请查看交接摘要与归档后调整继续任务")
+		return fmt.Errorf("Full handoff input exceeds the executor machine's 8 MiB task response limit; the original archive is kept intact and untruncated. Inspect the handoff summary and archive, then adjust before continuing")
 	}
 	return nil
 }
@@ -246,7 +246,7 @@ func validateRunnerArtifactPayload(run domain.Run, task domain.RunnerTask) error
 		return err
 	}
 	if len(payload) > (8<<20)-(4<<10) {
-		return fmt.Errorf("交接输入超出旧版执行机器的任务响应上限，归档已保留。请将执行机器升级到 %s", domain.RunnerVersionArtifactTransfer)
+		return fmt.Errorf("Handoff input exceeds the legacy executor task response limit; the archive was kept. Upgrade the executor machine to %s", domain.RunnerVersionArtifactTransfer)
 	}
 	return nil
 }

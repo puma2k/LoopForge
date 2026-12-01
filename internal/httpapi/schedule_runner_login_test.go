@@ -194,7 +194,7 @@ func testScheduleJobUsesSaversDefaultRunnerLogin(t *testing.T, cliEngine string)
 		}
 		return "云端巡检完成", keyError
 	}
-	if _, err := h.prepareScheduleJob(saved); err == nil || !strings.Contains(err.Error(), "已离线。未配置 "+assistantEngineLabel(cliEngine)+" API Key") || keyAttempts != 0 {
+	if _, err := h.prepareScheduleJob(saved); err == nil || !strings.Contains(err.Error(), "is offline") || !strings.Contains(err.Error(), assistantEngineLabel(cliEngine)+" API Key") || keyAttempts != 0 {
 		t.Fatalf("offline runner without a key = %v, attempts = %d", err, keyAttempts)
 	}
 
@@ -219,8 +219,8 @@ func testScheduleJobUsesSaversDefaultRunnerLogin(t *testing.T, cliEngine string)
 	}
 
 	keyError = assistantCredentialError{engine: cliEngine}
-	if _, err := h.prepareScheduleJob(saved); err == nil || !strings.Contains(err.Error(), "已离线") ||
-		!strings.Contains(err.Error(), assistantEngineLabel(cliEngine)+" 拒绝了你的 API Key") || keyAttempts != 2 {
+	if _, err := h.prepareScheduleJob(saved); err == nil || !strings.Contains(err.Error(), "is offline") ||
+		!strings.Contains(err.Error(), assistantEngineLabel(cliEngine)+" rejected your API Key") || keyAttempts != 2 {
 		t.Fatalf("offline fallback with rejected key = %v, attempts = %d", err, keyAttempts)
 	}
 

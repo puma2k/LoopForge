@@ -27,7 +27,7 @@ const (
 
 	RunnerSelectionModeAuto     = "auto"
 	RunnerSelectionModePlatform = "platform"
-	PlatformRunnerName          = "平台执行机器（云端）"
+	PlatformRunnerName          = "Platform execution machine (cloud)"
 )
 
 // DefaultRunnerRunLimit is the initial LOOP run limit for each execution machine.
@@ -145,17 +145,17 @@ const RunnerVersionDefaultSelection = RunnerVersionConversationWorkspace
 
 // DefaultSelectionBlocker explains why the runner cannot become a user's
 // default execution machine, or returns "" when it can. The runners page
-// disables「设为默认」with the same rules.
+// disables "set as default" with the same rules.
 func (r Runner) DefaultSelectionBlocker() string {
 	if r.Status != RunnerStatusOnline {
-		return "机器离线，不能设为默认执行机器，请先在该机器上启动执行机器服务"
+		return "Machine is offline and cannot be the default execution machine; start the runner service on that machine first"
 	}
 	if !versionAtLeast(r.RunnerVersion, RunnerVersionDefaultSelection) {
 		version := strings.TrimSpace(r.RunnerVersion)
 		if version == "" {
-			version = "未知"
+			version = "unknown"
 		}
-		return fmt.Sprintf("执行机器版本 %s 过低，需升级至 %s 及以上才能设为默认", version, RunnerVersionDefaultSelection)
+		return fmt.Sprintf("Execution machine version %s is too low; upgrade to %s or newer to set as default", version, RunnerVersionDefaultSelection)
 	}
 	return ""
 }
@@ -201,14 +201,14 @@ func (r Runner) SupportsGitPlainHTTP() bool {
 	return versionAtLeast(r.RunnerVersion, RunnerVersionGitPlainHTTP)
 }
 
-const RunnerGitPlainHTTPUpgradeMessage = "Git HTTP 仓库需要 Runner " + RunnerVersionGitPlainHTTP + " 或更新版本，请先升级执行机器"
+const RunnerGitPlainHTTPUpgradeMessage = "Git HTTP repositories require Runner " + RunnerVersionGitPlainHTTP + " or newer; upgrade the execution machine first"
 
 // RunnerVersionPrivilegedSandbox is the minimum version that enforces the
 // execution machine's saved permission for privileged Docker sandboxes.
 const RunnerVersionPrivilegedSandbox = "0.13.2"
 
 const RunnerPrivilegedSandboxHeader = "X-AgentFlow-Privileged-Sandbox-Settings"
-const RunnerPrivilegedSandboxUpgradeMessage = "特权 Docker 沙箱需要 Runner " + RunnerVersionPrivilegedSandbox + " 或更新版本，请先升级执行机器"
+const RunnerPrivilegedSandboxUpgradeMessage = "Privileged Docker sandboxes require Runner " + RunnerVersionPrivilegedSandbox + " or newer; upgrade the execution machine first"
 
 func (r Runner) ValidatePrivilegedSandboxVersion(profile SandboxProfile) error {
 	if profile.Privileged && !r.SupportsPrivilegedSandboxSettings() {
@@ -223,7 +223,7 @@ func (r Runner) SupportsPrivilegedSandboxSettings() bool {
 
 const RunnerVersionDockerSandboxLimits = "0.12.6"
 
-const RunnerDockerSandboxLimitsUpgradeMessage = "配置了 CPU 或内存上限的 Docker 沙箱需要 Runner " + RunnerVersionDockerSandboxLimits + " 或更新版本，请先升级执行机器"
+const RunnerDockerSandboxLimitsUpgradeMessage = "Docker sandboxes with CPU or memory limits require Runner " + RunnerVersionDockerSandboxLimits + " or newer; upgrade the execution machine first"
 
 const RunnerDockerSandboxLimitsHeader = "X-AgentFlow-Docker-Sandbox-Limits"
 
@@ -259,7 +259,7 @@ const RunnerVersionArtifactTransfer = "0.13.0"
 // RunnerInvocation.DisableBrowser during isolated evolution replays.
 const RunnerVersionEvolutionReplay = "0.13.1"
 
-const RunnerResultReportError = "执行结果回传失败"
+const RunnerResultReportError = "Failed to report execution result"
 
 func (r Runner) SupportsArtifactTransfer() bool {
 	return versionAtLeast(r.RunnerVersion, RunnerVersionArtifactTransfer)
@@ -309,7 +309,7 @@ type Runner struct {
 	Runtimes   []RunnerRuntime `json:"runtimes,omitempty"`
 	LastSeenAt *time.Time      `json:"lastSeenAt,omitempty"`
 	// OwnerUserID is the user who bound this machine via bind-cli.sh; the
-	// personal 执行器 page lists machines by owner.
+	// personal executor page lists machines by owner.
 	OwnerUserID int64 `json:"ownerUserId,omitempty"`
 	// SharedProjectIDs holds the projects granted use of this machine by its owner.
 	SharedProjectIDs []string `json:"sharedProjectIds,omitempty"`

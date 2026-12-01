@@ -82,8 +82,8 @@ func TestWorkspaceCheckpointHTTPStatusesAndValidation(t *testing.T) {
 		wantStatus int
 	}{
 		{name: "checkpoint-status-legacy", status: http.StatusBadRequest, operation: domain.RunnerWorkspaceOperationCheckpointStatus, wantStatus: 400},
-		{name: "unauthorized", status: http.StatusUnauthorized, operation: domain.RunnerWorkspaceOperationRestore, wantErr: "认证失败"},
-		{name: "forbidden", status: http.StatusForbidden, operation: domain.RunnerWorkspaceOperationRestore, wantErr: "认证失败"},
+		{name: "unauthorized", status: http.StatusUnauthorized, operation: domain.RunnerWorkspaceOperationRestore, wantErr: "authentication failed"},
+		{name: "forbidden", status: http.StatusForbidden, operation: domain.RunnerWorkspaceOperationRestore, wantErr: "authentication failed"},
 		{name: "server", status: http.StatusInternalServerError, operation: domain.RunnerWorkspaceOperationRestore, wantErr: "HTTP 500"},
 		{name: "invalid-json", status: http.StatusOK, operation: domain.RunnerWorkspaceOperationRestore, body: "{", wantErr: "EOF"},
 		{name: "success", status: http.StatusOK, operation: domain.RunnerWorkspaceOperationRestore, body: `{"status":201}`, wantStatus: 201},

@@ -15,7 +15,7 @@ import (
 // scheduleJobExecutions lists the execution history of the schedule jobs the
 // caller may read, newest first. Filters: projectId, jobId, status, traceId,
 // limit (default 100, max 500).
-// 路由: g.GET("/api/schedule-job-executions", h.scheduleJobExecutions)
+// Route: g.GET("/api/schedule-job-executions", h.scheduleJobExecutions)
 func (h *scheduleHandlers) scheduleJobExecutions(c *gin.Context) {
 	projectID := strings.TrimSpace(c.Query("projectId"))
 	jobID := strings.TrimSpace(c.Query("jobId"))
@@ -31,7 +31,7 @@ func (h *scheduleHandlers) scheduleJobExecutions(c *gin.Context) {
 	}
 	if jobID != "" && len(ids) == 0 {
 		if _, exists := h.repo.ScheduleJob(jobID); exists {
-			c.JSON(http.StatusForbidden, gin.H{"error": "没有该项目的定时任务访问权限"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "There is no access to scheduled tasks for this project"})
 			return
 		}
 	}
@@ -68,18 +68,18 @@ type scheduleExecutionOverview struct {
 // project on the server, so neither the overview nor the filters depend on
 // how many executions a page loads. Query: projectId (required), jobId,
 // status, since (RFC 3339), q, offset, limit (default 20, max 100).
-// 路由: g.GET("/api/schedule-job-executions/dashboard", h.scheduleJobExecutionDashboard)
+// Route: g.GET("/api/schedule-job-executions/dashboard", h.scheduleJobExecutionDashboard)
 func (h *scheduleHandlers) scheduleJobExecutionDashboard(c *gin.Context) {
 	projectID := strings.TrimSpace(c.Query("projectId"))
 	if projectID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请指定项目"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please specify the project"})
 		return
 	}
 	var since time.Time
 	if raw := strings.TrimSpace(c.Query("since")); raw != "" {
 		parsed, err := time.Parse(time.RFC3339Nano, raw)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "since 需要 RFC 3339 时间"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "since requires RFC 3339 time"})
 			return
 		}
 		since = parsed
@@ -98,7 +98,7 @@ func (h *scheduleHandlers) scheduleJobExecutionDashboard(c *gin.Context) {
 	}
 	if jobID != "" && len(scoped) == 0 {
 		if job, exists := h.repo.ScheduleJob(jobID); exists && !h.scheduleJobAllowed(c.Request, job, false) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "没有该项目的定时任务访问权限"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "There is no access to scheduled tasks for this project"})
 			return
 		}
 	}

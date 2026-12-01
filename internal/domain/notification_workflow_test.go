@@ -12,7 +12,7 @@ func TestSOPReportIncludesAllNodeTypesAndAIContributions(t *testing.T) {
 	if err != nil || source != "ai" {
 		t.Fatalf("%s %v", source, err)
 	}
-	for _, want := range []string{"交付 · LOOP 已完成", "需求分析（已完成）", "明确验收标准", "脚本验证（已完成）", "测试通过", "人工确认（已完成）", "备用方案（已跳过）"} {
+	for _, want := range []string{"交付 · LOOP completed", "需求分析 (Completed)", "明确验收标准", "脚本验证 (Completed)", "测试通过", "人工确认 (Completed)", "备用方案 (Skipped)"} {
 		if !strings.Contains(content, want) {
 			t.Fatalf("missing %q: %s", want, content)
 		}

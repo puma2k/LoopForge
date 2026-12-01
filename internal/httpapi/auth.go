@@ -20,14 +20,15 @@ import (
 
 const authCookieName = "agentflow_user"
 
-// authSessionTTL 是浏览器会话的最长有效期。Cookie 的 MaxAge 与 requestUser 对
-// AuthTime 的校验必须共用同一个时长：一旦两者脱节，就会出现 Cookie 一直被续期、
-// 而 AuthTime 早已过期的"半失效"状态——/api/auth/current 报告已登录，受保护接口
-// 却一律 401，用户既进不去也无法自动重新登录。
+// authSessionTTL is the maximum lifetime of the browser session. Cookie MaxAge and
+// requestUser's AuthTime check must share this duration: if they diverge, the cookie
+// keeps renewing while AuthTime is already expired ("semi-failed") — /api/auth/current
+// reports logged-in, but protected APIs always return 401, and the user can neither
+// stay logged in nor recover automatically.
 const authSessionTTL = 7 * 24 * time.Hour
 
-// authSessionExpired 判断已签名的浏览器会话是否超过 authSessionTTL。
-// AuthTime 为零值（历史 Cookie、网关透传身份）时视为未过期，避免误伤。
+// authSessionExpired Determines whether the signed browser session exceeds the authSessionTTL.
+// When AuthTime is zero (history cookie, gateway transparent identity), it is considered not expired to avoid accidental damage.
 func authSessionExpired(user *auth.User) bool {
 	return user != nil && !user.AuthTime.IsZero() && time.Since(user.AuthTime) > authSessionTTL
 }
@@ -86,12 +87,12 @@ func (h *authHandlers) authLocal(c *gin.Context) {
 	}
 	origin, err := url.Parse(c.GetHeader("Origin"))
 	if !enabled || err != nil || origin.Host != c.Request.Host || (origin.Scheme != "http" && origin.Scheme != "https") {
-		c.JSON(http.StatusForbidden, map[string]string{"error": "本地验收登录未启用或请求来源不允许"})
+		c.JSON(http.StatusForbidden, map[string]string{"error": "Local acceptance login is not enabled or the request source is not allowed"})
 		return
 	}
 	u, ok := h.repo.UserByLoginName(login)
 	if !ok {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "本地验收用户不存在"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "The local acceptance user does not exist"})
 		return
 	}
 	user := &auth.User{ID: u.ID, StaffID: u.StaffID, LoginName: u.LoginName, ChineseName: u.ChineseName, DeptID: u.DeptID, DeptName: u.DeptName, AuthTime: time.Now().UTC(), AvatarURL: auth.AvatarURL(u.LoginName, 100)}
@@ -117,9 +118,9 @@ func getHeaderCaseInsensitive(r *http.Request, key string) string {
 	return ""
 }
 
-// getReturnURL 计算 SSO 登录完成后的回跳地址。return_url / Referer 均由客户端
-// 控制，只接受指向本站（请求 Host 或 AppDomain 及其子域）的 http(s) 地址，
-// 否则回落到站点根路径，防止登录后被带到外部钓鱼站点（Open Redirect）。
+// getReturnURL Calculate the bounce address after SSO login is completed. return_url / Referer are both determined by the client
+// Control, only accept http(s) addresses pointing to this site (requesting Host or AppDomain and its subdomains),
+// Otherwise, fall back to the site root path to prevent being taken to an external phishing site (Open Redirect) after logging in.
 func (h *authHandlers) getReturnURL(r *http.Request) string {
 	proto := "http"
 	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
@@ -143,7 +144,7 @@ func (h *authHandlers) safeReturnURL(r *http.Request, origin, raw string) (strin
 	if raw == "" || strings.ContainsAny(raw, "\\\r\n\t") {
 		return "", false
 	}
-	// 站内相对路径：必须以单个 "/" 开头，"//host" 是协议相对的外部地址。
+	// Relative path within the site: must start with a single "/", "//host" is the protocol-relative external address.
 	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
 		raw = origin + raw
 	}
@@ -201,7 +202,7 @@ func (h *authHandlers) syncAuthUserRecord(user *auth.User, source string) {
 		}
 		return
 	}
-	// 数据库未查到该用户，但请求已经合法登录，执行写表补齐
+	// The user has not been found in the database, but the request has been legally logged in. Perform table writing and completion.
 	if putErr := h.repo.PutUser(user.ToDomain()); putErr != nil {
 		log.Printf("[auth] persist %s user %s failed: %v", source, user.LoginName, putErr)
 	} else if saved, ok := h.repo.UserByLoginName(user.LoginName); ok {
@@ -212,7 +213,7 @@ func (h *authHandlers) syncAuthUserRecord(user *auth.User, source string) {
 func (h *authHandlers) authCurrent(c *gin.Context) {
 	r := c.Request
 
-	// 1. 优先检查认证网关透传的员工身份 Header
+	// 1. Prioritize checking the employee identity header transparently transmitted by the authentication gateway
 	staffName := gatewayLoginName(r)
 	if staffName != "" {
 		staffID, _ := strconv.Atoi(strings.TrimSpace(getHeaderCaseInsensitive(r, "Staffid")))
@@ -235,14 +236,15 @@ func (h *authHandlers) authCurrent(c *gin.Context) {
 		return
 	}
 
-	// 2. 检查业务 Cookie (agentflow_user)
+	// 2. Check the business cookie (agentflow_user)
 	cookie, err := r.Cookie(authCookieName)
 	if err == nil && cookie != nil && cookie.Value != "" {
 		user, parseErr := h.getAuthClient().ParseSignedUser(cookie.Value)
 		if parseErr == nil && user != nil && !user.IsGuest {
-			// 会话超过 authSessionTTL：清掉过期 Cookie 并落到下面的访客分支。
-			// 否则这里会用原始 AuthTime 重新签发一个"看起来仍然登录"的 Cookie，
-			// 而受保护接口按同一时长判定 401，用户将永久卡在启动失败页面上。
+			// Session exceeds authSessionTTL: clear the expired cookie and fall through to guest.
+			// Otherwise we would re-issue a "still looks logged in" cookie with the original
+			// AuthTime while protected APIs keep returning 401 for the same window, trapping
+			// the user on the startup failure page.
 			if authSessionExpired(user) {
 				h.clearAuthCookie(c.Writer, r)
 			} else {
@@ -270,7 +272,7 @@ func (h *authHandlers) authCurrent(c *gin.Context) {
 		return
 	}
 
-	// 3. 兜底为访客身份，附带登录跳转链接 loginUrl
+	// 3. The identity is the guest, with the login jump link loginUrl
 	returnURL := h.getReturnURL(r)
 	loginURL := h.getAuthClient().LoginURL(returnURL)
 	c.JSON(http.StatusOK, map[string]any{
@@ -300,7 +302,7 @@ func (h *authHandlers) authExchange(c *gin.Context) {
 	if err != nil || user == nil {
 		user = auth.FallbackGuestUser()
 	}
-	// 当兑换到合法员工身份时，持久化至数据库 users 表
+	// When redeemed to a legal employee identity, persist to the database users table
 	if user != nil && !user.IsGuest && user.LoginName != "" && h.repo != nil {
 		if putErr := h.repo.PutUser(user.ToDomain()); putErr != nil {
 			log.Printf("[auth] persist user %s failed: %v", user.LoginName, putErr)
@@ -378,7 +380,7 @@ func (h *authHandlers) authPhoto(c *gin.Context) {
 	}
 
 	if username == "" {
-		// 未显式指定用户名时，尝试拉取当前登录用户的头像
+		// When the username is not explicitly specified, try to pull the avatar of the currently logged in user.
 		if curUser, ok := h.requestUser(c.Request, false); ok && curUser != nil && !curUser.IsGuest && curUser.LoginName != "" {
 			username = curUser.LoginName
 		}

@@ -8,32 +8,32 @@ import (
 	"agentflow/internal/domain"
 )
 
-const usageRuleContent = `# 知识库使用规范
+const usageRuleContent = `# Knowledge base usage
 
-本角色已接入团队知识库（MCP：` + domain.KnowledgeMCPServerID + `，只读）。
+This role is connected to the team knowledge base (MCP: ` + domain.KnowledgeMCPServerID + `, read-only).
 
-## 先查再做
-- 动手前先用 kb_search 检索与任务相关的已有知识：排障手册、业务规范、历史方案、接口约定。
-- 命中后用 kb_fetch 按 source + path + 行号读取原文，不要只凭摘要下结论。
-- kb_list_sources 可查看当前项目可用的知识库来源；检索默认覆盖全部已授权来源。
-- 结果 degraded=true 表示语义检索降级为词法检索，可换关键词或更短的词再搜一次。
+## Search before acting
+- Before you start, use kb_search for task-related knowledge: runbooks, business norms, prior designs, API conventions.
+- On a hit, use kb_fetch with source + path + line numbers to read the original; do not conclude from a summary alone.
+- kb_list_sources lists knowledge sources available to this project; search covers all authorized sources by default.
+- degraded=true means semantic search fell back to lexical search; try different or shorter keywords.
 
-## 引用出处
-- 采用知识库内容时，在产物中附上结果里的 citation（形如 source@commit:path#L10-L20）。
-- 知识库没有覆盖的内容要明确说明"知识库未收录"，不要编造出处。
+## Cite sources
+- When you use knowledge-base content, attach the result's citation (e.g. source@commit:path#L10-L20) in the artifact.
+- If the knowledge base does not cover something, say clearly "not in knowledge base"; do not invent citations.
 
-## 沉淀新知识
-- 知识库对你只读，不要尝试写入。
-- 本次任务中沉淀出的可复用知识（踩坑、排障步骤、团队约定），写到工作区根目录的 knowledge.md，
-  平台会在人工审核后写回知识库。格式：
+## Distill new knowledge
+- The knowledge base is read-only for you; do not try to write to it.
+- Reusable knowledge from this task (pitfalls, troubleshooting steps, team conventions) goes in knowledge.md at the workspace root;
+  the platform writes it back after human review. Format:
 
 ` + "```markdown" + `
 ---
-title: 一句话标题
-source: 建议写入的知识库来源 id（可选）
-path: 建议路径，例如 guides/xxx.md（可选）
+title: one-line title
+source: suggested knowledge source id (optional)
+path: suggested path, e.g. guides/xxx.md (optional)
 ---
-正文（Markdown）
+body (Markdown)
 ` + "```" + `
 `
 
@@ -41,8 +41,8 @@ path: 建议路径，例如 guides/xxx.md（可选）
 func UsageRule() domain.RuleDefinition {
 	return domain.RuleDefinition{
 		ID:          domain.KnowledgeUsageRuleID,
-		Name:        "知识库使用规范",
-		Description: "先检索团队知识库再动手，引用附出处，新知识写入 knowledge.md 待审核沉淀",
+		Name:        "Knowledge base usage",
+		Description: "Search the team knowledge base before acting, cite sources, and write new knowledge to knowledge.md for review",
 		Content:     usageRuleContent,
 		Priority:    50,
 	}
@@ -54,9 +54,9 @@ func UsageRule() domain.RuleDefinition {
 func MCPServerDefinition(baseURL, proxyToken string) domain.MCPServerDefinition {
 	return domain.MCPServerDefinition{
 		ID:          domain.KnowledgeMCPServerID,
-		Name:        "团队知识库",
+		Name:        "Team knowledge base",
 		Scope:       "project",
-		Description: "团队知识库只读检索：kb_search / kb_fetch / kb_list_sources / kb_get_source",
+		Description: "Read-only team knowledge search: kb_search / kb_fetch / kb_list_sources / kb_get_source",
 		Transport:   "http",
 		URL:         strings.TrimRight(baseURL, "/") + ProxyPath,
 		Headers:     map[string]string{"Authorization": "Bearer " + proxyToken},

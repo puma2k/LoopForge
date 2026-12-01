@@ -105,7 +105,7 @@ func (r *AnalyticsRepo) analyticsDashboard(filter domain.AnalyticsFilter, runs [
 			key := run.WorkflowID + "/" + nodeID
 			name := nodeID
 			if name == "" {
-				name = "运行级决策"
+				name = "Run-level decision"
 			}
 			workflow := run.WorkflowSnapshot
 			if len(workflow.Nodes) == 0 {

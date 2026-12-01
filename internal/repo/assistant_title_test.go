@@ -56,7 +56,7 @@ func TestAssistantSessionListBackfillsBlankTitles(t *testing.T) {
 	}{
 		prefix + "-first-user": {[]domain.AssistantMessage{{Role: "assistant", Content: "欢迎"}, {Role: "user", Content: "  最近有哪些需求在推进？\n"}}, "最近有哪些需求在推进？"},
 		prefix + "-long":       {[]domain.AssistantMessage{{Role: "user", Content: long}}, strings.Repeat("长", 36) + "…"},
-		prefix + "-empty":      {nil, "新对话"},
+		prefix + "-empty":      {nil, "New chat"},
 	}
 	updated := map[string]time.Time{}
 	for id, tc := range cases {

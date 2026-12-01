@@ -16,14 +16,14 @@ import (
 func (h *mcpHandlers) editableMCP(c *gin.Context, id string) (domain.MCPServerDefinition, bool) {
 	server, ok := h.repo.MCPServer(id)
 	if !ok {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "MCP 不存在"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "MCP does not exist"})
 		return server, false
 	}
 	if !h.allowMCPServerWrite(c, server) {
 		return server, false
 	}
 	if server.MarketID != "" {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "市场 MCP 不能上传自定义程序"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Market MCP Unable to upload custom programs"})
 		return server, false
 	}
 	return server, true
@@ -37,18 +37,18 @@ func (h *mcpHandlers) mcpFiles(c *gin.Context) {
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, skillUploadBodyLimit)
 	if err := c.Request.ParseMultipartForm(32 << 20); err != nil {
-		c.JSON(400, map[string]string{"error": "上传内容无效或超过 65MB 请求上限"})
+		c.JSON(400, map[string]string{"error": "The upload content is invalid or exceeds the 65MB request limit"})
 		return
 	}
 	form, _ := c.MultipartForm()
 	headers := form.File["files"]
 	if len(headers) == 0 {
-		c.JSON(400, map[string]string{"error": "缺少名为 files 的上传文件"})
+		c.JSON(400, map[string]string{"error": "Missing upload file named files"})
 		return
 	}
 	logical := form.Value["paths"]
 	if len(logical) > 0 && len(logical) != len(headers) {
-		c.JSON(400, map[string]string{"error": "paths 与 files 数量不一致"})
+		c.JSON(400, map[string]string{"error": "The number of paths is inconsistent with the number of files"})
 		return
 	}
 	type plainPart struct {
@@ -93,7 +93,7 @@ func (h *mcpHandlers) mcpFiles(c *gin.Context) {
 	}
 	for _, part := range plain {
 		if seen[part.path] {
-			c.JSON(409, map[string]string{"error": fmt.Sprintf("上传中存在重复路径 %s", part.path)})
+			c.JSON(409, map[string]string{"error": fmt.Sprintf("Duplicate path exists in upload %s", part.path)})
 			return
 		}
 		seen[part.path] = true
@@ -109,7 +109,7 @@ func (h *mcpHandlers) mcpFiles(c *gin.Context) {
 		total += int64(len(item.Content))
 	}
 	if len(inputs) > domain.MCPMaxFileCount || total > domain.MCPTotalMaxBytes {
-		c.JSON(400, map[string]string{"error": "MCP 文件数量或总量超过限制"})
+		c.JSON(400, map[string]string{"error": "MCP The number or total number of files exceeds the limit"})
 		return
 	}
 	if err := h.repo.PutMCPFiles(id, inputs); err != nil {

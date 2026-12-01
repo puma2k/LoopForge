@@ -106,23 +106,23 @@ func applyGateResult(result *domain.GateResult, rejectTarget string) (error, str
 
 func appendSubmitGateInstruction(prompt, rejectTarget string, retry bool) string {
 	if retry {
-		return "刚才没有收到有效的节点终态。不要重复执行任务，也不要只输出文字；请立刻调用 submit_gate_result，提交 pass、rework、fail 或 human 之一以及具体 reason。选择 human 时还必须填写 actionRequired，明确需要人工确认什么。只有工具调用成功才算完成本节点。"
+		return "No valid node terminal state was received. Do not re-run the task or reply with text only; call submit_gate_result immediately with one of pass, rework, fail, or human plus a concrete reason. When choosing human you must also set actionRequired, stating clearly what needs human confirmation. Only a successful tool call completes this node."
 	}
-	reworkInstruction := "- rework：存在应由上游节点返工的问题；平台会自动打回该节点；"
+	reworkInstruction := "- rework: there are issues the upstream node should fix; the platform will automatically send the work back to that node;"
 	if strings.TrimSpace(rejectTarget) == "" {
-		reworkInstruction = "- rework：本节点没有配置返工目标，不可选择；需要直接终止时请选择 fail；"
+		reworkInstruction = "- rework: this node has no reject target configured, so rework is not allowed; choose fail to terminate directly;"
 	} else {
-		reworkInstruction = fmt.Sprintf("- rework：存在应由上游节点「%s」返工的问题；平台会自动打回；", rejectTarget)
+		reworkInstruction = fmt.Sprintf("- rework: there are issues upstream node %q should fix; the platform will automatically send the work back;", rejectTarget)
 	}
 	return strings.TrimRight(prompt, "\n") + fmt.Sprintf(`
 
-# 必须提交节点终态
+# Node terminal state is required
 
-完成任务后必须调用 MCP 工具 submit_gate_result，提交唯一终态：
-- pass：任务正常完成；平台会自动流转到下游节点；
+When the task is done you must call the MCP tool submit_gate_result with exactly one terminal state:
+- pass: the task completed normally; the platform advances to downstream nodes;
 %s
-- fail：本节点无法完成或出现不可恢复错误；平台会直接标记失败，不打回上游；
-- human：无法可靠自动判断，或必须由人决策；平台会暂停并等待人工确认，此时 actionRequired 必填，必须明确说明需要人确认或决定什么。
+- fail: this node cannot complete or hit an unrecoverable error; the platform marks failure directly without rejecting upstream;
+- human: you cannot judge reliably, or a person must decide; the platform pauses and awaits human confirmation; actionRequired is required and must state clearly what the human must confirm or decide.
 
-必须根据当前真实情况选择，不要把 fail 当成 rework，也不要用 human 掩盖明确失败。reason 必须解释作出该终态的事实依据；rework 可用 actionRequired 写清返工要求；可附带 findings 和 evidence。不要用报告文本或最终回复代替工具调用。只有该工具调用成功，本节点才算完成。`, reworkInstruction)
+Choose based on the real situation: do not treat fail as rework, and do not use human to hide a clear failure. reason must explain the factual basis for the terminal state; for rework, actionRequired may spell out the rework requirements; findings and evidence are optional. Do not replace the tool call with a report or final reply. Only a successful tool call completes this node.`, reworkInstruction)
 }

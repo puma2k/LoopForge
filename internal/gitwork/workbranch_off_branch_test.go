@@ -17,7 +17,7 @@ func TestVerifyOffWorkBranch(t *testing.T) {
 	t.Run("strict rejects missing remote", func(t *testing.T) {
 		_, checkout := workBranchFixture(t)
 		err := verifyOffWorkBranch(ctx, checkout, "feature/missing", true)
-		if err == nil || !strings.Contains(err.Error(), "无法读取已有远端分支 feature/missing") {
+		if err == nil || !strings.Contains(err.Error(), "Could not read existing remote branch feature/missing") {
 			t.Fatalf("err=%v", err)
 		}
 	})
@@ -25,7 +25,7 @@ func TestVerifyOffWorkBranch(t *testing.T) {
 		_, checkout := workBranchFixture(t)
 		workBranchGit(t, checkout, "checkout", "-q", "main")
 		err := verifyOffWorkBranch(ctx, checkout, "feature/existing", true)
-		if err == nil || err.Error() != "工作区未检出已有工作分支 feature/existing" {
+		if err == nil || err.Error() != "Workspace has not checked out existing work branch feature/existing" {
 			t.Fatalf("err=%v", err)
 		}
 	})
@@ -43,7 +43,7 @@ func TestWorkBranchSyncOffBranchParity(t *testing.T) {
 	ctx := context.Background()
 	_, checkout := workBranchFixture(t)
 	workBranchGit(t, checkout, "checkout", "-q", "main")
-	want := "工作区未检出已有工作分支 feature/existing"
+	want := "Workspace has not checked out existing work branch feature/existing"
 	if _, err := PushExistingWorkBranch(ctx, checkout, "feature/existing", "must fail"); err == nil || err.Error() != want {
 		t.Fatalf("strict push err=%v", err)
 	}

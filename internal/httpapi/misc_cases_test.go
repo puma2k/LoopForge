@@ -467,7 +467,7 @@ func TestMiscRoomAuthorizationRosterAndSuccessHTTP(t *testing.T) {
 	if !h.roomAccess(c, project.ID, true) {
 		t.Fatal("local anonymous access denied")
 	}
-	if id, name := h.roomActor(c); id != 0 || name != "群成员" {
+	if id, name := h.roomActor(c); id != 0 || name != "group members" {
 		t.Fatalf("anonymous actor = %d, %q", id, name)
 	}
 	if got := newChatID("cvb"); !strings.HasPrefix(got, "cvb-") {

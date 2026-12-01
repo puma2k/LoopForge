@@ -10,7 +10,7 @@ import (
 // template cards cannot mix drop-downs with several buttons: a card with
 // drop-downs is a multiple_interaction card (at most three drop-downs of
 // at most ten options, one submit button), so the repository, the LOOP and
-// what to do ("确认执行 / 确认并启动 LOOP / 取消") are three drop-downs sent
+// what to do ("Confirm / Confirm and start LOOP / Cancel") are three drop-downs sent
 // together; other cards are button_interaction cards. Clicks arrive as
 // template_card_event callbacks on the long connection: the task ID starts
 // with the draft or clarification session (and, for clarification cards,
@@ -87,23 +87,23 @@ func wecomCard(c *PushCard, taskID string) map[string]any {
 		}
 		if len(c.Actions) > 0 {
 			// What to do on submit, as the last drop-down.
-			op := map[string]any{"question_key": draftOpKey, "title": "提交后", "selected_id": c.Actions[0].Key}
+			op := map[string]any{"question_key": draftOpKey, "title": "After submit", "selected_id": c.Actions[0].Key}
 			options := []map[string]string{}
 			for _, a := range c.Actions {
 				text := a.Text
 				if a.Key == DraftActionCancel {
-					text = "取消，不执行"
+					text = "Cancel; do not run"
 				}
 				options = append(options, map[string]string{"id": a.Key, "text": text})
 			}
 			op["option_list"] = options
 			selects = append(selects, op)
 		}
-		desc := "选好后点“提交”"
+		desc := "Choose options, then tap Submit"
 		if truncated {
-			desc = "选项未列全时，请用上方链接在平台确认"
+			desc = "If options are incomplete, use the link above to confirm on the platform"
 		}
-		card := map[string]any{"card_type": "multiple_interaction", "task_id": taskID, "main_title": map[string]string{"title": title, "desc": desc}, "submit_button": map[string]string{"text": "提交", "key": DraftActionSubmit}}
+		card := map[string]any{"card_type": "multiple_interaction", "task_id": taskID, "main_title": map[string]string{"title": title, "desc": desc}, "submit_button": map[string]string{"text": "Submit", "key": DraftActionSubmit}}
 		if c.Status != "" {
 			// Handled: the drop-downs are locked and the button greyed.
 			card["main_title"] = map[string]string{"title": title, "desc": cardText(c.Status, 44)}
@@ -117,7 +117,7 @@ func wecomCard(c *PushCard, taskID string) map[string]any {
 	}
 	body := strings.TrimSpace(c.Body)
 	if c.Reason != "" {
-		body = strings.TrimSpace(body + "\n原因：" + c.Reason)
+		body = strings.TrimSpace(body + "\nReason: " + c.Reason)
 	}
 	if c.Required != "" {
 		body = strings.TrimSpace(body + "\n" + c.Required)
@@ -155,7 +155,7 @@ func wecomCard(c *PushCard, taskID string) map[string]any {
 	if c.DetailsURL != "" {
 		label := c.DetailsLabel
 		if label == "" {
-			label = "查看详情"
+			label = "View details"
 		}
 		card["jump_list"] = []map[string]any{{"type": 1, "title": label, "url": c.DetailsURL}}
 	}

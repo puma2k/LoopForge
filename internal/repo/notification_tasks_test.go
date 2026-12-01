@@ -130,7 +130,7 @@ func TestWorkflowScopeAndIssueTitle(t *testing.T) {
 	binding := &run.WorkflowSnapshot.Nodes[0].Notifications[0]
 	binding.Scope = "run"
 	binding.Events = []string{"succeeded"}
-	binding.Template = "需求 {{issue.title}} 的流程已完成"
+	binding.Template = "Requirement {{issue.title}} LOOP completed"
 	if err = s.PutRun(run); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestWorkflowScopeAndIssueTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	items, _ = s.NotificationDeliveries(bot.ProjectID)
-	if len(items) != 1 || items[0].NodeID != "" || items[0].Content != "需求 登录优化 的流程已完成" {
+	if len(items) != 1 || items[0].NodeID != "" || items[0].Content != "Requirement 登录优化 LOOP completed" {
 		t.Fatalf("wrong workflow notification %+v", items)
 	}
 }

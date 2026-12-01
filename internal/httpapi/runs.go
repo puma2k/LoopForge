@@ -57,7 +57,7 @@ func (h *runsHandlers) analytics(c *gin.Context) {
 		filter.To = value
 	}
 	if filter.Origin != "" && filter.Origin != "all" && filter.Origin != "internal" && filter.Origin != "external" {
-		c.JSON(400, gin.H{"error": "origin 必须为 all、internal 或 external"})
+		c.JSON(400, gin.H{"error": "origin must be all, internal or external"})
 		return
 	}
 	snap := h.repo.Analytics(filter)
@@ -79,7 +79,7 @@ func (h *runsHandlers) runs(c *gin.Context) {
 		if c.Query("responsible") == "me" {
 			user, ok := h.requestUser(r, true)
 			if !ok {
-				c.JSON(401, gin.H{"error": "请先登录"})
+				c.JSON(401, gin.H{"error": "Please log in first"})
 				return
 			}
 			filter.UserID = fmt.Sprint(user.ID)
@@ -141,7 +141,7 @@ func (h *runsHandlers) runs(c *gin.Context) {
 			executionContext.WorkspaceRunID = dispatchConversationWorkspace(h.deps, r, current.ID, req.ProjectID)
 		}
 		if executionContext.ResponsibleUserID == 0 {
-			c.JSON(http.StatusConflict, map[string]string{"error": "手动运行需要登录用户或已配置 Owner 的项目"})
+			c.JSON(http.StatusConflict, map[string]string{"error": "Manually run projects that require a logged in user or a configured Owner"})
 			return
 		}
 		var repositories []domain.RepositoryContext
@@ -149,7 +149,7 @@ func (h *runsHandlers) runs(c *gin.Context) {
 			repositoryID := strings.TrimSpace(project.DefaultRepositoryID)
 			repoDef, found := h.repo.Repository(repositoryID)
 			if !found || repoDef.ProjectID != req.ProjectID {
-				c.JSON(http.StatusConflict, map[string]string{"error": "项目默认代码仓库无效，请重新绑定", "code": "repository_required"})
+				c.JSON(http.StatusConflict, map[string]string{"error": "The project's default code repository is invalid, please rebind it.", "code": "repository_required"})
 				return
 			}
 			repositories = []domain.RepositoryContext{repositoryRunContext(repoDef)}

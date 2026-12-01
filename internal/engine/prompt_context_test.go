@@ -7,7 +7,7 @@ import (
 )
 
 // A role node's brief comes from the role prompt alone: the node's taskPrompt
-// (an approval node's 「需要确认什么」) never reaches it, while the run input
+// (an approval node's "what needs confirmation") never reaches it, while the run input
 // and upstream output always do, exactly once.
 func TestRunContextReachesRolesAndNodeTaskPromptDoesNot(t *testing.T) {
 	t.Parallel()

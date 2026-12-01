@@ -36,7 +36,7 @@ func (d *Daemon) cliUpdateRuntime(provider string) (domain.RunnerRuntime, bool) 
 // browser disconnect does not interrupt a CLI update or the Runner restart.
 func (d *Daemon) maintenanceResponse(ctx, daemonCtx context.Context, request *domain.RunnerMaintenanceRequest) (domain.RunnerWorkspaceResponse, func()) {
 	if request == nil {
-		return domain.RunnerWorkspaceResponse{Status: http.StatusBadRequest, Error: "缺少更新请求"}, nil
+		return domain.RunnerWorkspaceResponse{Status: http.StatusBadRequest, Error: "Missing update request"}, nil
 	}
 	provider := request.Provider
 	key, version := runnerMaintenanceKey, runnerVersion
@@ -67,20 +67,20 @@ func (d *Daemon) maintenanceResponse(ctx, daemonCtx context.Context, request *do
 	}
 
 	if provider == "" && d.cfg.DisableAutoUpdate {
-		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "此 Runner 已关闭平台更新，请在执行机器上更新"}, nil
+		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "This Runner has platform updates disabled; update on the runner machine"}, nil
 	}
 	d.updateMu.RLock()
 	defer d.updateMu.RUnlock()
 	d.maintenance.mu.Lock()
 	defer d.maintenance.mu.Unlock()
 	if d.updateReady.Load() {
-		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "Runner 正在重启，请稍后重试"}, nil
+		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "Runner is restarting; retry later"}, nil
 	}
 	if d.maintenance.active != "" {
 		if d.maintenance.active == key {
 			return runnerWorkspacePayload(d.maintenance.results[key]), nil
 		}
-		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "此机器正在更新，请稍后重试"}, nil
+		return domain.RunnerWorkspaceResponse{Status: http.StatusConflict, Error: "This machine is updating; retry later"}, nil
 	}
 	if d.maintenance.results == nil {
 		d.maintenance.results = make(map[string]domain.RunnerMaintenanceResult)
@@ -103,7 +103,7 @@ func (d *Daemon) inspectRunnerUpdate(ctx context.Context) domain.RunnerMaintenan
 			if !strings.EqualFold(local, expected) {
 				result.Status, result.CanUpdate = "available", !d.cfg.DisableAutoUpdate
 				if !result.CanUpdate {
-					result.Message = "此 Runner 已关闭平台更新，请在执行机器上更新"
+					result.Message = "This Runner has platform updates disabled; update on the runner machine"
 				}
 			}
 			return result
@@ -112,7 +112,7 @@ func (d *Daemon) inspectRunnerUpdate(ctx context.Context) domain.RunnerMaintenan
 	if ctx.Err() == nil {
 		log.Printf("runner maintenance check: %v", err)
 	}
-	return domain.RunnerMaintenanceResult{Status: "failed", Current: runnerVersion, Message: "无法检查平台提供的 Runner 构建"}
+	return domain.RunnerMaintenanceResult{Status: "failed", Current: runnerVersion, Message: "Could not check the platform-provided Runner build"}
 }
 
 func (d *Daemon) runMaintenance(ctx context.Context, key, provider, version string) {
@@ -165,10 +165,10 @@ func (d *Daemon) applyRunnerUpdate(ctx context.Context) domain.RunnerMaintenance
 		}
 	}
 	if errors.Is(err, errRunnerUpdateBusy) {
-		return domain.RunnerMaintenanceResult{Status: "failed", Message: "机器上有运行中的工作，请空闲后重试"}
+		return domain.RunnerMaintenanceResult{Status: "failed", Message: "The machine has running work; retry when idle"}
 	}
 	log.Printf("manual runner update: %v", err)
-	return domain.RunnerMaintenanceResult{Status: "failed", Message: "Runner 下载、校验或安装失败，请查看执行机器日志"}
+	return domain.RunnerMaintenanceResult{Status: "failed", Message: "Runner download, verification, or install failed; check the runner machine logs"}
 }
 
 func (d *Daemon) applyManagedCLIUpdate(ctx context.Context, provider string) domain.RunnerMaintenanceResult {
@@ -189,10 +189,10 @@ func (d *Daemon) applyManagedCLIUpdate(ctx context.Context, provider string) dom
 			case "unchanged":
 				return domain.RunnerMaintenanceResult{Status: "current", Version: result.From}
 			case "skipped":
-				return domain.RunnerMaintenanceResult{Status: "skipped", Message: "当前没有可安装的托管版本"}
+				return domain.RunnerMaintenanceResult{Status: "skipped", Message: "No managed version is available to install"}
 			}
 		}
 	}
 	log.Printf("manual CLI update (%s): %v", provider, err)
-	return domain.RunnerMaintenanceResult{Status: "failed", Message: "CLI 更新失败，请查看执行机器日志"}
+	return domain.RunnerMaintenanceResult{Status: "failed", Message: "CLI update failed; check the runner machine logs"}
 }

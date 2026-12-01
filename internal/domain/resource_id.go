@@ -20,14 +20,14 @@ const resourceIDReserved = `/\?#%`
 // Existing records are not re-validated, so older ids stay editable.
 func ValidateResourceID(id string) error {
 	if id == "" {
-		return errors.New("标识不能为空")
+		return errors.New("Id cannot be empty")
 	}
 	if utf8.RuneCountInString(id) > MaxResourceIDLength {
-		return errors.New("标识不能超过 64 个字符")
+		return errors.New("Id cannot exceed 64 characters")
 	}
 	for _, r := range id {
 		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(resourceIDReserved, r) {
-			return errors.New("标识不能包含空格或 / \\ ? # % 字符")
+			return errors.New("Id cannot contain spaces or / \\ ? # % characters")
 		}
 	}
 	return nil

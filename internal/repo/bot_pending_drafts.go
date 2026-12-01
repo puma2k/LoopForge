@@ -37,7 +37,7 @@ const (
 
 var (
 	ErrBotDraftNotPending = errors.New("bot_draft_not_pending")
-	ErrBotDraftTampered   = errors.New("草稿参数校验失败，已停止执行")
+	ErrBotDraftTampered   = errors.New("Draft parameter validation failed; execution stopped")
 )
 
 type botPendingDraftRow struct {
@@ -153,11 +153,11 @@ func (r *AssistantRepo) BotPendingDraft(id string, now time.Time) (domain.BotPen
 	}
 	switch {
 	case row.Status == BotDraftPending && !now.Before(row.ExpiresAt):
-		r.DB.Model(&botPendingDraftRow{}).Where("id = ? AND status = ?", id, BotDraftPending).Updates(map[string]any{"status": BotDraftExpired, "reason": "草稿已过期", "updated_at": now})
-		row.Status, row.Reason = BotDraftExpired, "草稿已过期"
+		r.DB.Model(&botPendingDraftRow{}).Where("id = ? AND status = ?", id, BotDraftPending).Updates(map[string]any{"status": BotDraftExpired, "reason": "Draft expired", "updated_at": now})
+		row.Status, row.Reason = BotDraftExpired, "Draft expired"
 	case row.Status == BotDraftExecuting && now.Sub(row.UpdatedAt) > botDraftExecutingStale:
-		r.DB.Model(&botPendingDraftRow{}).Where("id = ? AND status = ?", id, BotDraftExecuting).Updates(map[string]any{"status": BotDraftNeedsReview, "reason": "执行过程中断，结果待核对；平台不会自动重新执行", "updated_at": now})
-		row.Status, row.Reason = BotDraftNeedsReview, "执行过程中断，结果待核对；平台不会自动重新执行"
+		r.DB.Model(&botPendingDraftRow{}).Where("id = ? AND status = ?", id, BotDraftExecuting).Updates(map[string]any{"status": BotDraftNeedsReview, "reason": "Execution interrupted; result needs review; the platform will not auto-retry", "updated_at": now})
+		row.Status, row.Reason = BotDraftNeedsReview, "Execution interrupted; result needs review; the platform will not auto-retry"
 	}
 	return row.draft(), nil
 }
@@ -194,7 +194,7 @@ func (r *AssistantRepo) BeginBotPendingDraft(id string, userID int64, now time.T
 			return ErrBotDraftNotPending
 		}
 		if !now.Before(row.ExpiresAt) {
-			out.Status, out.Reason = BotDraftExpired, "草稿已过期"
+			out.Status, out.Reason = BotDraftExpired, "Draft expired"
 			if err := tx.Model(&botPendingDraftRow{}).Where("id = ?", id).Updates(map[string]any{"status": BotDraftExpired, "reason": out.Reason, "updated_at": now}).Error; err != nil {
 				return err
 			}

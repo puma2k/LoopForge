@@ -14,16 +14,16 @@ func (e *Engine) ResolveRunProjectCredentialEnv(ctx context.Context, run domain.
 	}
 	projectID := run.ExecutionContext.ProjectID
 	if wf.Generic || projectID == "" || projectID != wf.ProjectID {
-		return nil, fmt.Errorf("请将 LOOP 复制到当前项目后重新绑定凭据")
+		return nil, fmt.Errorf("Copy the LOOP into the current project and rebind credentials")
 	}
 	project, found := e.repo.Project(projectID)
 	user, signedIn := e.repo.User(run.ExecutionContext.ResponsibleUserID)
 	if !found || project.ID != projectID || !signedIn {
-		return nil, fmt.Errorf("运行责任人无权使用项目凭据")
+		return nil, fmt.Errorf("Run owner is not allowed to use project credentials")
 	}
 	use, _ := domain.ProjectCredentialAccess(project, user.ID, e.repo.IsPlatformAdmin(user.LoginName))
 	if !use {
-		return nil, fmt.Errorf("运行责任人无权使用项目凭据")
+		return nil, fmt.Errorf("Run owner is not allowed to use project credentials")
 	}
 	return e.repo.ResolveProjectCredentialEnv(ctx, projectID, wf.ProjectCredentialIDs)
 }
@@ -34,7 +34,7 @@ func (e *Engine) requireProjectCredentialRunner(workflow domain.WorkflowDefiniti
 	}
 	runner, ok := e.repo.Runner(runnerID)
 	if !ok || !runner.SupportsProjectCredentials() {
-		return fmt.Errorf("执行机器需升级至 %s 才能使用项目凭据", domain.RunnerVersionProjectCredentials)
+		return fmt.Errorf("Executor machine must be upgraded to %s to use project credentials", domain.RunnerVersionProjectCredentials)
 	}
 	return nil
 }

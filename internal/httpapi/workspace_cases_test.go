@@ -479,7 +479,7 @@ func TestWorkspaceDeletedFileCancelledSearchAndTimeout(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/runs/"+remote.ID+"/workspace", nil).WithContext(expired)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "超时") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Remote workspace read timeout") {
 		t.Fatalf("remote timeout = %d: %s", rec.Code, rec.Body.String())
 	}
 

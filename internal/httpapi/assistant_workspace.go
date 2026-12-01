@@ -81,17 +81,17 @@ func (h *agentToolGateway) callMainBotWorkspace(ctx context.Context, s *AgentToo
 	}
 	if name == "workbench_platform_mode" {
 		s.requestMode(domain.AssistantModePlatform)
-		raw, _ := json.Marshal(map[string]any{"mode": "platform", "handoff": true, "notice": "工作区保留，准备切回平台模式。" + assistantHandoffNotice})
+		raw, _ := json.Marshal(map[string]any{"mode": "platform", "handoff": true, "notice": "Workspace kept; preparing to return to platform mode." + assistantHandoffNotice})
 		return string(raw), nil
 	}
 	if name == "workbench_workspace_open" {
 		if s.RuntimeMode == domain.AssistantModeWorkspace {
-			return "", fmt.Errorf("切换工作区前先调用 workbench_platform_mode，等待原生进程退出后再打开工作区")
+			return "", fmt.Errorf("Before switching workspaces, call workbench_platform_mode and wait for the native process to exit, then open the workspace")
 		}
 		// Only Main Bot picks the workspace. A subagent calls through the same
 		// gateway, so while any dispatch runs the binding stays as it is.
 		if s.dispatchRunning() {
-			return "", fmt.Errorf("子 Agent 运行期间不能打开或切换工作区：子 Agent 只在当前工作区里工作。需要别的工作区时在汇报里说明，由 Main Bot 在子 Agent 结束后打开")
+			return "", fmt.Errorf("Sub-agents cannot open or switch workspaces while running: they only work in the current workspace. If another workspace is needed, say so in the report so Main Bot can open it after the sub-agent finishes")
 		}
 		return h.openConversationWorkspace(ctx, s, args)
 	}
@@ -99,17 +99,17 @@ func (h *agentToolGateway) callMainBotWorkspace(ctx context.Context, s *AgentToo
 	defer releaseTurn()
 	runID := s.workspaceRun()
 	if expected := mainBotWorkspaceRun(ctx); expected != "" && expected != runID {
-		return "", fmt.Errorf("工作区已切换，请重新调用工具")
+		return "", fmt.Errorf("Workspace switched; call the tool again")
 	}
 	if runID == "" {
-		return "", fmt.Errorf("本对话还没有工作区：先调用 workbench_workspace_open 打开一个")
+		return "", fmt.Errorf("This conversation has no workspace yet: call workbench_workspace_open first")
 	}
 	run, ok := h.repo.RunState(runID)
 	if !ok || !h.mayUseWorkspace(s, run) {
 		return "", errAgentToolForbidden
 	}
 	if engine.WorkspaceRunID(run) != run.ID {
-		return "", fmt.Errorf("子 LOOP 共享父任务工作区，请从父任务操作")
+		return "", fmt.Errorf("Child LOOPs share the parent task workspace; operate from the parent task")
 	}
 	wasReclaimed := !run.WorkspaceCleanedAt.IsZero()
 	var restoredArtifacts []string
@@ -123,11 +123,11 @@ func (h *agentToolGateway) callMainBotWorkspace(ctx context.Context, s *AgentToo
 		if json.Unmarshal([]byte(result), &payload) == nil && payload != nil {
 			if wasReclaimed {
 				payload["workspaceRestored"] = true
-				payload["workspaceNotice"] = "原工作区已回收；本次已恢复保存的文件快照。命令执行前会检查并准备当前运行环境，空闲 1 小时后再次回收。"
+				payload["workspaceNotice"] = "The original workspace was reclaimed; the saved file snapshot has been restored. The runtime is checked and prepared before commands; it reclaims again after 1 hour idle."
 			}
 			if len(restoredArtifacts) > 0 {
 				payload["restoredArtifacts"] = restoredArtifacts
-				payload["workspaceNotice"] = "当前目录已补回缺失的归档产物，已有文件未覆盖；这是产物重建，不是完整历史工作区快照恢复。"
+				payload["workspaceNotice"] = "Missing archived artifacts were restored into the current directory without overwriting existing files; this rebuilds artifacts, not a full historical workspace snapshot."
 			}
 
 			raw, err := json.Marshal(payload)
@@ -175,7 +175,7 @@ func (h *agentToolGateway) mainBotWorkspaceLease(ctx context.Context, s *AgentTo
 		return ctx, restored, release, err
 	}
 	if err := h.engine.MaterializeConversationWorkspace(ctx, runID); err != nil {
-		return ctx, nil, release, fmt.Errorf("准备工作区失败：%w", err)
+		return ctx, nil, release, fmt.Errorf("Failed to prepare workspace: %w", err)
 	}
 	// The generation's lease only covers the task of a task conversation.
 	token := ""
@@ -255,7 +255,7 @@ func (h *agentToolGateway) attachWorkspaceFile(ctx context.Context, s *AgentTool
 	name := pathpkg.Base(strings.ReplaceAll(rel, "\\", "/"))
 	mimeType := workspaceAttachmentTypes[strings.ToLower(pathpkg.Ext(name))]
 	if mimeType == "" {
-		return "", fmt.Errorf("path 只能是文本文件（html、md、txt、log、py、csv、yaml、json、xml）；要给用户看页面效果，用 workbench_browser_screenshot 截图")
+		return "", fmt.Errorf("path must be a text file (html, md, txt, log, py, csv, yaml, json, xml); to show the user a page, take a screenshot with workbench_browser_screenshot")
 	}
 	result, err := (mcpserver.LocalInvoker{Handler: h.api}).Invoke(ctx, application.Operation{Method: "GET", Path: "/api/runs/{id}/workspace/file"}, mcpserver.ToolInput{Path: map[string]string{"id": runID}, Query: map[string]string{"path": rel}})
 	if err != nil {
@@ -276,6 +276,6 @@ func (h *agentToolGateway) attachWorkspaceFile(ctx context.Context, s *AgentTool
 	if err := s.addReplyFile(name, mimeType, []byte(content), !deliverable); err != nil {
 		return "", err
 	}
-	out, _ := json.Marshal(map[string]any{"attached": name, "notice": "已附在本轮回复里，用户可在对话和产物栏打开；回复里提文件名即可，不要再给路径。"})
+	out, _ := json.Marshal(map[string]any{"attached": name, "notice": "Attached to this turn's reply; the user can open it in the conversation and artifacts panel—mention the filename in the reply, not a path."})
 	return string(out), nil
 }

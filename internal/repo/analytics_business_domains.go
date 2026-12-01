@@ -8,9 +8,9 @@ import (
 // BusinessDomainReport reuses the underlying samples for rates and percentiles.
 // It returns aggregates only; domain access does not grant run/log/user detail access.
 func (r *AnalyticsRepo) BusinessDomainReport(filter domain.AnalyticsFilter, projects []domain.Project, domains []domain.BusinessDomain) (domain.BusinessDomainReport, error) {
-	// 概览聚合与交付指标都基于同一批 run/issue。这里只取一次全量 run 摘要
-	//（不按时间窗裁剪），交给下面两条路径共用，避免同一份数据被完整扫描两遍。
-	// 时间窗仍由各路径在 Go 侧过滤，口径与各自取数时完全一致。
+	// Overview aggregates and delivery metrics share the same run/issue set. Load the full run summary once
+	//(without time-window clipping) and share it across both paths below so the same data is not fully scanned twice.
+	// Each path still filters the time window in Go, matching its own fetch semantics exactly.
 	var prefetchedRuns []domain.Run
 	var prefetchedEvents map[string][]domain.RunEvent
 	if len(filter.ProjectIDs) > 0 && filter.ProjectID == "" && filter.WorkflowID == "" {
@@ -63,7 +63,7 @@ func (r *AnalyticsRepo) BusinessDomainReport(filter domain.AnalyticsFilter, proj
 }
 
 // newBusinessDomainGroups builds one usage group per business domain in the
-// given order, followed by the "未分类" group (empty ID) for projects without a
+// given order, followed by the "Uncategorized" group (empty ID) for projects without a
 // domain. The returned order is the output order of the report.
 func newBusinessDomainGroups(domains []domain.BusinessDomain) (map[string]*domain.BusinessDomainUsage, []string) {
 	groups := map[string]*domain.BusinessDomainUsage{}
@@ -72,7 +72,7 @@ func newBusinessDomainGroups(domains []domain.BusinessDomain) (map[string]*domai
 		groups[d.ID] = &domain.BusinessDomainUsage{ID: d.ID, Name: d.Name, Active: d.Active, CostKnown: true}
 		order = append(order, d.ID)
 	}
-	groups[""] = &domain.BusinessDomainUsage{ID: "", Name: "未分类", Active: true, CostKnown: true}
+	groups[""] = &domain.BusinessDomainUsage{ID: "", Name: "Uncategorized", Active: true, CostKnown: true}
 	order = append(order, "")
 	return groups, order
 }

@@ -12,10 +12,10 @@ func TestValidateNotificationTemplate(t *testing.T) {
 		{"empty", "", ""},
 		{"plain text", "流程已结束", ""},
 		{"all supported variables", "{{project}} {{ workflow }} {{node}} {{status}} {{url}} {{issue.title}} {{issue.id}} {{input}} {{result}} {{error}} {{task.name}} {{ai.summary}} {{ai.title}} {{ai.body}}", ""},
-		{"unknown variable", "{{status}} {{secret}}", "通知模板包含不支持的变量：secret"},
-		{"unfinished placeholder", "{{unfinished", "通知模板的变量格式无效"},
-		{"stray closing braces", "done }}", "通知模板的变量格式无效"},
-		{"invalid variable name", "{{ 1abc }}", "通知模板的变量格式无效"},
+		{"unknown variable", "{{status}} {{secret}}", "Notification template contains unsupported variable: secret"},
+		{"unfinished placeholder", "{{unfinished", "Notification template variable syntax is invalid"},
+		{"stray closing braces", "done }}", "Notification template variable syntax is invalid"},
+		{"invalid variable name", "{{ 1abc }}", "Notification template variable syntax is invalid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assertNotificationError(t, validateNotificationTemplate(tc.template), tc.want)
@@ -33,11 +33,11 @@ func TestValidateNotificationEvents(t *testing.T) {
 		{"single node event", []string{"succeeded"}, "", ""},
 		{"all node events", []string{"succeeded", "failed", "waiting"}, "node", ""},
 		{"run without waiting", []string{"succeeded", "failed"}, "run", ""},
-		{"empty", nil, "", "请选择通知触发条件"},
-		{"more than three", []string{"succeeded", "failed", "waiting", "succeeded"}, "", "请选择通知触发条件"},
-		{"duplicate", []string{"failed", "failed"}, "", "不支持的通知触发条件"},
-		{"unknown", []string{"started"}, "", "不支持的通知触发条件"},
-		{"run waiting", []string{"succeeded", "waiting"}, "run", "不支持的通知触发条件"},
+		{"empty", nil, "", "Select a notification trigger"},
+		{"more than three", []string{"succeeded", "failed", "waiting", "succeeded"}, "", "Select a notification trigger"},
+		{"duplicate", []string{"failed", "failed"}, "", "Unsupported notification trigger"},
+		{"unknown", []string{"started"}, "", "Unsupported notification trigger"},
+		{"run waiting", []string{"succeeded", "waiting"}, "run", "Unsupported notification trigger"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assertNotificationError(t, validateNotificationEvents(tc.events, tc.scope), tc.want)
@@ -52,11 +52,11 @@ func TestValidateNotificationBindingCheckOrder(t *testing.T) {
 		want    string
 	}{
 		{"valid", NotificationBinding{Events: []string{"succeeded"}, Template: "{{status}}"}, ""},
-		{"scope before template", NotificationBinding{Scope: "bad", Template: "{{secret}}"}, "通知触发范围无效"},
-		{"template length before variables", NotificationBinding{Template: strings.Repeat("{{secret}}", 1201)}, "通知模板不能超过 12000 字节"},
-		{"instruction length before variables", NotificationBinding{AIInstruction: strings.Repeat("x", 4001), Template: "{{secret}}"}, "AI 通知编写要求不能超过 4000 字节"},
-		{"template before events", NotificationBinding{Template: "{{secret}}"}, "通知模板包含不支持的变量：secret"},
-		{"events last", NotificationBinding{Template: "{{status}}", Scope: "run", Events: []string{"waiting"}}, "不支持的通知触发条件"},
+		{"scope before template", NotificationBinding{Scope: "bad", Template: "{{secret}}"}, "Invalid notification trigger scope"},
+		{"template length before variables", NotificationBinding{Template: strings.Repeat("{{secret}}", 1201)}, "Notification template cannot exceed 12000 bytes"},
+		{"instruction length before variables", NotificationBinding{AIInstruction: strings.Repeat("x", 4001), Template: "{{secret}}"}, "AI notification writing instructions cannot exceed 4000 bytes"},
+		{"template before events", NotificationBinding{Template: "{{secret}}"}, "Notification template contains unsupported variable: secret"},
+		{"events last", NotificationBinding{Template: "{{status}}", Scope: "run", Events: []string{"waiting"}}, "Unsupported notification trigger"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assertNotificationError(t, ValidateNotificationBinding(tc.binding), tc.want)

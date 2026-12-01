@@ -168,12 +168,12 @@ func TestInstallOnDemandCLIRejectsUnknownEngineAndEmptyDirectory(t *testing.T) {
 	if OnDemandInstallable("not-a-cli") {
 		t.Fatal("unknown engine must not be installable")
 	}
-	if _, err := InstallOnDemandCLI(context.Background(), "not-a-cli"); err == nil || !strings.Contains(err.Error(), "不能从对话安装") {
+	if _, err := InstallOnDemandCLI(context.Background(), "not-a-cli"); err == nil || !strings.Contains(err.Error(), "Cannot install") {
 		t.Fatalf("error %v", err)
 	}
 	t.Setenv("AGENTFLOW_RUNTIME_CLI_DIR", "")
 	useFakeCommands(t, map[string]string{"npm": genericFakeNPM})
-	if _, err := InstallOnDemandCLI(context.Background(), "pi"); err == nil || !strings.Contains(err.Error(), "没有配置 CLI 安装目录") {
+	if _, err := InstallOnDemandCLI(context.Background(), "pi"); err == nil || !strings.Contains(err.Error(), "No CLI install directory configured") {
 		t.Fatalf("error %v", err)
 	}
 }

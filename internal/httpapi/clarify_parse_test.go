@@ -78,7 +78,7 @@ func TestClarifyModelUserFacingOK(t *testing.T) {
 	}
 	got := parseClarifyModel(map[string]any{
 		"summary":   "还缺验收",
-		"questions": []any{map[string]any{"question": "怎么验收？", "options": []any{"接口回归", "手工验收"}}},
+		"questions": []any{map[string]any{"question": "怎么验收？", "options": []any{"Interface regression", "Manual acceptance"}}},
 		"ready":     false,
 	}, "")
 	if err := got.userFacingOK(); err != nil {
@@ -133,7 +133,7 @@ func TestParseClarifyModelParsesStringifiedOptionArray(t *testing.T) {
 		"questions": []any{
 			map[string]any{
 				"question": "怎么验收？",
-				"options":  `["接口回归","手工验收"]`,
+				"options":  `["Interface regression","Manual acceptance"]`,
 			},
 		},
 	}
@@ -142,7 +142,7 @@ func TestParseClarifyModelParsesStringifiedOptionArray(t *testing.T) {
 		t.Fatalf("questions=%+v", got.Questions)
 	}
 	opts := got.Questions[0].Options
-	if len(opts) != 2 || opts[0] != "接口回归" || opts[1] != "手工验收" {
+	if len(opts) != 2 || opts[0] != "Interface regression" || opts[1] != "Manual acceptance" {
 		t.Fatalf("options=%v", opts)
 	}
 }

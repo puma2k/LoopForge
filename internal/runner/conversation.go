@@ -39,7 +39,7 @@ func (d *Daemon) conversationProcess(ctx context.Context, request domain.RunnerW
 			return response
 		}
 		if request.Sandbox == nil || !domain.ConversationSandboxDriver(request.Sandbox.Profile.Driver) {
-			return domain.RunnerWorkspaceResponse{Status: 400, Code: domain.WorkspaceErrorConversationSetup, Error: "对话工作区只支持 Docker 或 native 沙箱"}
+			return domain.RunnerWorkspaceResponse{Status: 400, Code: domain.WorkspaceErrorConversationSetup, Error: "Conversation workspaces only support Docker or native sandboxes"}
 		}
 	}
 	d.conversationMu.Lock()
@@ -78,7 +78,7 @@ func (d *Daemon) conversationProcess(ctx context.Context, request domain.RunnerW
 			}
 			if binary == "" {
 				release()
-				return nil, nil, fmt.Errorf("执行机器未安装 CLI %s", provider)
+				return nil, nil, fmt.Errorf("Runner does not have CLI %s installed", provider)
 			}
 			req.Command.Argv[0] = binary
 			return nil, release, nil

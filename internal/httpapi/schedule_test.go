@@ -35,7 +35,7 @@ func TestScheduleJobCRUD(t *testing.T) {
 		"projectId": "platform", "workflowId": "scheduled-wf",
 		"useIssueWorkflow": true, "intervalSec": 3600, "enabled": true,
 	}, http.StatusOK)
-	if created.ID == "" || created.Name != "触发配置" || created.IntervalSec != 3600 || created.Cron != "" || !created.Enabled || created.SkipDispatch || !created.UseIssueWorkflow || created.AssistantPrompt != "" {
+	if created.ID == "" || created.Name != "Trigger config" || created.IntervalSec != 3600 || created.Cron != "" || !created.Enabled || created.SkipDispatch || !created.UseIssueWorkflow || created.AssistantPrompt != "" {
 		t.Fatalf("unexpected dispatch job: %+v", created)
 	}
 	if got := strings.Join(created.IssueStatuses, ","); got != "backlog,todo" {
@@ -188,7 +188,7 @@ func TestAIScheduleReferencesPersistIdentityAndRefreshDisplayData(t *testing.T) 
 			"intervalSec": 3600, "assistantPrompt": "读取资产",
 			"references": []map[string]any{{"type": typ, "id": "legacy-reference"}},
 		}, http.StatusBadRequest)
-		if !strings.Contains(response["error"], "无效") {
+		if !strings.Contains(response["error"], "Invalid") {
 			t.Fatalf("unsupported type %s: %+v", typ, response)
 		}
 	}
@@ -395,7 +395,7 @@ func TestScheduledJobWaitsWhenIntegrateConflictsWithDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("conflict must wait, not fail the job: %v", err)
 	}
-	if job.LastStatus != "waiting" || !strings.Contains(job.LastError, "存在冲突") || job.LastDispatched != 0 {
+	if job.LastStatus != "waiting" || !strings.Contains(job.LastError, "conflicts with") || job.LastDispatched != 0 {
 		t.Fatalf("expected waiting baseline gate, got %+v", job)
 	}
 	if st.IssueHasTask(issue.ID) {
@@ -459,7 +459,7 @@ func TestEnsureBaselineAlignWorkflowUsesPlatformAgentNotProjectFixer(t *testing.
 		t.Fatal(err)
 	}
 	if err := st.PutWorkflow(domain.WorkflowDefinition{
-		ID: engine.BaselineAlignWorkflowID, Name: "对齐默认分支到基线", ProjectID: "skillhub",
+		ID: engine.BaselineAlignWorkflowID, Name: "Align default branch to baseline", ProjectID: "skillhub",
 		Version: 3, Status: "published", SandboxProfileID: "test-native",
 		Nodes: []domain.WorkflowNode{{ID: "resolve", Type: "agent", AgentID: "issue-fix-engineer"}},
 	}); err != nil {
@@ -499,11 +499,11 @@ func TestEnsureBaselineAlignWorkflowUpgradesExistingRevision(t *testing.T) {
 	}
 	t.Cleanup(st.Close)
 	if err := st.PutWorkflow(domain.WorkflowDefinition{
-		ID: engine.BaselineAlignWorkflowID, Name: "对齐默认分支到基线", ProjectID: "platform",
+		ID: engine.BaselineAlignWorkflowID, Name: "Align default branch to baseline", ProjectID: "platform",
 		Version: 1, Status: "published", SandboxProfileID: "test-native",
 		Nodes: []domain.WorkflowNode{
-			{ID: "resolve", Name: "解决冲突", Type: "agent", AgentID: "developer"},
-			{ID: "confirm", Name: "确认对齐", Type: "approval"},
+			{ID: "resolve", Name: "Resolve conflicts", Type: "agent", AgentID: "developer"},
+			{ID: "confirm", Name: "Confirm alignment", Type: "approval"},
 		},
 	}); err != nil {
 		t.Fatal(err)

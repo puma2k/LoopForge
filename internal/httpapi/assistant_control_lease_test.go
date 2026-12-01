@@ -31,7 +31,7 @@ func mainBotControlFixture(t *testing.T, saved bool, operation string) (http.Han
 		run.Status = "waiting"
 		run.PauseRequested = true
 		run.Nodes["step"].Status = "waiting_approval"
-		run.Nodes["step"].Activity = "已由用户暂停，继续后脚本将从头执行"
+		run.Nodes["step"].Activity = "Paused by the user; the script will restart from the beginning on continue"
 	}
 	if err := a.repo.PutRun(run); err != nil {
 		t.Fatal(err)

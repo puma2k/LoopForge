@@ -180,7 +180,7 @@ func TestCheckoutRepositoryStrictMissingOrTagNeverCreatesBranch(t *testing.T) {
 			}
 			workspace := t.TempDir()
 			repository := &domain.RunnerRepository{CloneURL: remote, Ref: "master", WorkBranch: "feature/missing", RequireExistingWorkBranch: true}
-			if err := checkoutRepository(context.Background(), workspace, repository); err == nil || !strings.Contains(err.Error(), "已有远端分支") {
+			if err := checkoutRepository(context.Background(), workspace, repository); err == nil || !strings.Contains(err.Error(), "Existing remote branch") {
 				t.Fatalf("expected missing remote head error, got %v", err)
 			}
 			if out := runGitT(t, workspace, "for-each-ref", "--format=%(refname)", "refs/heads/feature/missing"); out != "" {

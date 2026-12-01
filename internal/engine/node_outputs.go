@@ -16,9 +16,9 @@ import (
 
 var (
 	errOutputNotRegular     = errors.New("is not a regular file")
-	errOutputTooLarge       = fmt.Errorf("超过产物大小上限 %d MiB", domain.MaxSOPArtifactBytes>>20)
-	errLegacyOutputTooLarge = fmt.Errorf("超过旧版执行机器的 %d MiB 单文件回传限制，请将执行机器升级到 %s", domain.MaxInlineRunnerArtifactBytes>>20, domain.RunnerVersionArtifactTransfer)
-	errArtifactTransfer     = errors.New("产物交接失败")
+	errOutputTooLarge       = fmt.Errorf("Exceeds artifact size limit of %d MiB", domain.MaxSOPArtifactBytes>>20)
+	errLegacyOutputTooLarge = fmt.Errorf("Exceeds the legacy executor single-file return limit of %d MiB; upgrade the executor machine to %s", domain.MaxInlineRunnerArtifactBytes>>20, domain.RunnerVersionArtifactTransfer)
+	errArtifactTransfer     = errors.New("Artifact handoff failed")
 )
 
 // nodeOutputs is where the engine reads what a node produced: the

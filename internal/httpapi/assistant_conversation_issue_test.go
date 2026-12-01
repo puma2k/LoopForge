@@ -327,7 +327,7 @@ func TestTurnEndRegistersWorkspacePullRequests(t *testing.T) {
 	}
 	s.rememberGitCredential("github.com", domain.GitPlatformGitHub, domain.GitTokenHTTPUser, "gh-token")
 	note := h.registerTurnDeliveries(context.Background(), s)
-	if !strings.Contains(note, "PR #9") || strings.Contains(note, "#8") || strings.Contains(note, "#7") || strings.Contains(note, "#5") || !strings.Contains(note, "新建需求") {
+	if !strings.Contains(note, "PR #9") || strings.Contains(note, "#8") || strings.Contains(note, "#7") || strings.Contains(note, "#5") || !strings.Contains(note, "Created issue") {
 		t.Fatalf("note = %q", note)
 	}
 	stored, _ := st.RunState("ws-1")

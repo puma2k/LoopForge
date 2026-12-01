@@ -67,7 +67,7 @@ func conversationDockerAccess(ctx context.Context) (string, string, error) {
 		}
 	}
 	if ip == "" {
-		return "", "", fmt.Errorf("无法确定工作区可访问的容器网络，请设置 AGENTFLOW_CONVERSATION_RELAY_HOST 和 AGENTFLOW_CONVERSATION_DOCKER_NETWORK")
+		return "", "", fmt.Errorf("Cannot determine a container network reachable from the workspace; set AGENTFLOW_CONVERSATION_RELAY_HOST and AGENTFLOW_CONVERSATION_DOCKER_NETWORK")
 	}
 	if host == "" {
 		host = ip

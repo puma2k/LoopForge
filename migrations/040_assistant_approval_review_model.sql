@@ -1,5 +1,5 @@
 -- Optional manual additive DDL. Startup AutoMigrate also adds these columns.
--- Stores optional "帮我批准" AI review configuration:
+-- Stores optional "help me approve" AI review configuration:
 --   - approval_review_mode: "follow" (default), "cli", or "api"
 --   - approval_review_model: "<cli>:<modelID>" when mode is "cli"
 --   - approval_review_api_json: standalone HTTP API config (protocol, baseUrl, model, apiKey) when mode is "api"

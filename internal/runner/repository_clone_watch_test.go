@@ -44,7 +44,7 @@ func TestRunnerCloneStopsAStalledTransferAndKeepsItsLastOutput(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > 6*time.Second {
 		t.Fatalf("stalled clone held preparation for %s", elapsed)
 	}
-	if !procwatch.Stopped(err) || !strings.Contains(err.Error(), "克隆仓库 web 已 2s 没有任何输出") || !strings.Contains(err.Error(), gitwork.CloneStallEnv) {
+	if !procwatch.Stopped(err) || !strings.Contains(err.Error(), "Clone repository web produced no output for 2s") || !strings.Contains(err.Error(), gitwork.CloneStallEnv) {
 		t.Fatalf("stall not explained: %v", err)
 	}
 	if !strings.Contains(err.Error(), "Receiving objects:  27%") {
@@ -56,13 +56,13 @@ func TestRunnerCloneStopsAStalledTransferAndKeepsItsLastOutput(t *testing.T) {
 }
 
 func TestRunnerCloneKeepsItsTotalLimitConfigurable(t *testing.T) {
-	if got := runnerCloneWatch(&domain.RunnerRepository{CloneURL: "https://github.com/Tencent/LoopForge.git"}); got.Timeout != 10*time.Minute || got.Stall != 5*time.Minute || got.Label != "克隆仓库 LoopForge" {
+	if got := runnerCloneWatch(&domain.RunnerRepository{CloneURL: "https://github.com/Tencent/LoopForge.git"}); got.Timeout != 10*time.Minute || got.Stall != 5*time.Minute || got.Label != "Clone repository LoopForge" {
 		t.Fatalf("defaults = %+v", got)
 	}
 	t.Setenv(gitwork.CloneTimeoutEnv, "500ms")
 	installFakeRunnerClone(t, `    while :; do echo "Receiving objects: 1%" >&2; sleep 0.05; done`)
 	err := cloneRepository(context.Background(), t.TempDir(), &domain.RunnerRepository{Name: "web", CloneURL: "https://git.example.invalid/team/web.git"})
-	if !procwatch.Stopped(err) || !strings.Contains(err.Error(), "超过 500ms 仍未完成") || !strings.Contains(err.Error(), gitwork.CloneTimeoutEnv) {
+	if !procwatch.Stopped(err) || !strings.Contains(err.Error(), "exceeded 500ms without finishing") || !strings.Contains(err.Error(), gitwork.CloneTimeoutEnv) {
 		t.Fatalf("err = %v", err)
 	}
 }

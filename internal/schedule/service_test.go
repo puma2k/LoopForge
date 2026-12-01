@@ -103,9 +103,9 @@ func TestRunJobDispatchLimitCountsOnlySuccessfulDispatches(t *testing.T) {
 	svc := New(st, tracker.NewService(), func(_ domain.ScheduleJob, issue domain.Issue, _ string) error {
 		switch issue.ID {
 		case "duplicate":
-			return errors.New("已经跑过")
+			return errors.New("already ran")
 		case "unclarified":
-			return errors.New("澄清未达标")
+			return errors.New("clarification not met")
 		}
 		dispatched = append(dispatched, issue.ID)
 		return nil
@@ -217,13 +217,13 @@ func TestRunJobWaitsWhenBaselineGuardBlocksRepo(t *testing.T) {
 		return nil
 	})
 	svc.SetBaselineGuard(func(domain.ScheduleJob, []domain.Issue) (map[string]domain.ScheduleJobBlocker, error) {
-		return map[string]domain.ScheduleJobBlocker{"repo": {Reason: "集成分支 agentflow/integration 与默认分支 master 存在冲突（same.txt）"}}, nil
+		return map[string]domain.ScheduleJobBlocker{"repo": {Reason: "Integration branch agentflow/integration conflicts with default branch master (same.txt)"}}, nil
 	})
 	result, err := svc.RunJob(job.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dispatched) != 0 || result.LastStatus != "waiting" || !strings.Contains(result.LastError, "存在冲突") {
+	if len(dispatched) != 0 || result.LastStatus != "waiting" || !strings.Contains(result.LastError, "conflicts with") {
 		t.Fatalf("blocked repo must wait: dispatched=%v result=%+v", dispatched, result)
 	}
 	if len(result.Blockers) != 1 || result.Blockers[0].RepositoryID != "repo" || result.Blockers[0].Reason == "" {
@@ -710,7 +710,7 @@ func TestRecoverInterruptedJobs(t *testing.T) {
 	svc := New(st, tracker.NewService(), nil)
 	svc.recoverInterruptedJobs()
 	got, ok := st.ScheduleJob(job.ID)
-	if !ok || got.LastStatus != "failed" || !strings.Contains(got.LastError, "服务重启") {
+	if !ok || got.LastStatus != "failed" || !strings.Contains(got.LastError, "service restart") {
 		t.Fatalf("stale running job: %+v", got)
 	}
 }

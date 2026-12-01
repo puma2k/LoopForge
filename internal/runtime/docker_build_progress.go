@@ -42,13 +42,13 @@ func dockerBuildStep(line string) string {
 	}
 	switch {
 	case strings.HasPrefix(line, "[internal] load build definition "):
-		return "读取 Dockerfile"
+		return "Read Dockerfile"
 	case strings.HasPrefix(line, "[internal] load metadata for "):
-		return "读取基础镜像信息"
+		return "Read base image information"
 	case strings.HasPrefix(line, "[internal] load build context"):
-		return "传输构建上下文"
+		return "Transfer build context"
 	case strings.HasPrefix(line, "exporting to "):
-		return "导出镜像"
+		return "Export image"
 	}
 	return ""
 }
@@ -56,12 +56,12 @@ func dockerBuildStep(line string) string {
 func dockerInstructionStep(stage, step, instruction string) string {
 	if stage != "" {
 		if instruction == "FROM" {
-			return fmt.Sprintf("准备 Dockerfile 阶段 %s 的基础镜像", stage)
+			return fmt.Sprintf("Prepare base image for Dockerfile stage %s", stage)
 		}
-		return fmt.Sprintf("执行 Dockerfile 阶段 %s 的第 %s 步", stage, step)
+		return fmt.Sprintf("Run step %s of Dockerfile stage %s", step, stage)
 	}
 	if instruction == "FROM" {
-		return "准备基础镜像"
+		return "Prepare base image"
 	}
-	return fmt.Sprintf("执行 Dockerfile 第 %s 步", step)
+	return fmt.Sprintf("Run Dockerfile step %s", step)
 }

@@ -68,7 +68,7 @@ func (r *CatalogRepo) PutMCPFiles(mcpID string, files []SkillFileInput) error {
 				return err
 			}
 			if int64(len(file.Content)) > domain.MCPFileMaxBytes {
-				return fmt.Errorf("MCP 文件 %s 超过 1MB 限制", file.Path)
+				return fmt.Errorf("MCP file %s exceeds the 1MB limit", file.Path)
 			}
 			sum := sha256.Sum256(file.Content)
 			if err := upsert(tx, "mcp_files", map[string]any{

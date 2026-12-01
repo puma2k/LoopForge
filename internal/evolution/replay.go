@@ -107,36 +107,36 @@ func Summarize(replays []domain.EvoReplay) domain.EvoReplaySummary {
 		}
 	}
 	if s.Total == 0 {
-		s.Verdict = "没有可回放的样本"
+		s.Verdict = "no replayable samples"
 		return s
 	}
 	if s.Finished < s.Total {
-		s.Verdict = fmt.Sprintf("回放进行中 %d/%d", s.Finished, s.Total)
+		s.Verdict = fmt.Sprintf("replay in progress %d/%d", s.Finished, s.Total)
 		return s
 	}
 	judged := s.Total - s.Blocked
 	same := s.Unchanged + s.Changed
 	switch {
 	case judged == 0:
-		s.Verdict = "全部回放被人工节点或异常阻塞，无法判定"
+		s.Verdict = "all replays blocked by human nodes or errors; cannot judge"
 	case fixable == 0 && s.Regressed == 0 && s.Changed > 0:
 		s.Passed = true
-		s.Verdict = fmt.Sprintf("通过（反馈类问题）：%d 个回放按新正文改变了结论，%d 个结论不变，均未退化；请查看回放产出确认是否符合反馈后再发布", s.Changed, s.Unchanged)
+		s.Verdict = fmt.Sprintf("passed (feedback issue): %d replay(s) changed conclusion under the new body, %d unchanged, none regressed; review replay output before publishing", s.Changed, s.Unchanged)
 	case fixable == 0 && s.Regressed == 0:
 		s.Passed = true
-		s.Verdict = fmt.Sprintf("通过（反馈类问题）：%d 个回放均未退化，但结论也没有变化；请对比回放产出确认反馈已解决后再发布", judged)
+		s.Verdict = fmt.Sprintf("passed (feedback issue): %d replay(s) did not regress, but conclusions also did not change; compare replay output to confirm feedback is resolved before publishing", judged)
 	case fixable == 0:
-		s.Verdict = fmt.Sprintf("未通过：反馈类问题的回放出现 %d 个退化", s.Regressed)
+		s.Verdict = fmt.Sprintf("failed: feedback-issue replays had %d regression(s)", s.Regressed)
 	case s.Fixed >= 1 && s.Regressed <= 1 && s.Fixed > s.Regressed:
 		s.Passed = true
-		s.Verdict = fmt.Sprintf("通过：修好 %d，回归 %d，持平 %d", s.Fixed, s.Regressed, same)
+		s.Verdict = fmt.Sprintf("passed: fixed %d, regressed %d, same %d", s.Fixed, s.Regressed, same)
 	case s.Fixed == 0:
-		s.Verdict = fmt.Sprintf("未通过：没有修好任何失败样本（回归 %d，持平 %d）", s.Regressed, same)
+		s.Verdict = fmt.Sprintf("failed: fixed no failing samples (regressed %d, same %d)", s.Regressed, same)
 	default:
-		s.Verdict = fmt.Sprintf("未通过：修好 %d，回归 %d", s.Fixed, s.Regressed)
+		s.Verdict = fmt.Sprintf("failed: fixed %d, regressed %d", s.Fixed, s.Regressed)
 	}
 	if s.Blocked > 0 {
-		s.Verdict += fmt.Sprintf("；%d 个样本被阻塞", s.Blocked)
+		s.Verdict += fmt.Sprintf("; %d sample(s) blocked", s.Blocked)
 	}
 	return s
 }

@@ -38,7 +38,7 @@ func SSHHostScope(raw string) (string, error) {
 			return remote.Endpoint(), nil
 		}
 	}
-	return "", fmt.Errorf("请输入 SSH 主机名，可附带端口，例如 gitlab.com 或 git.example.org:2222")
+	return "", fmt.Errorf("Enter an SSH hostname, optionally with a port, for example gitlab.com or git.example.org:2222")
 }
 
 var (
@@ -72,7 +72,7 @@ func trimCloneReference(raw string) string {
 // credentials, shell metacharacters or implicit use of the host account.
 func ParseSSHRemote(raw string) (SSHRemote, error) {
 	s := trimCloneReference(raw)
-	invalid := fmt.Errorf("请使用 Git SSH 地址，例如 git@gitlab.com:group/repo.git 或 ssh://git@git.example.org:2222/group/repo.git")
+	invalid := fmt.Errorf("Enter a Git SSH URL, for example git@gitlab.com:group/repo.git or ssh://git@git.example.org:2222/group/repo.git")
 	if len(s) > 2048 || strings.ContainsAny(s, " \t\r\n%?#\\") {
 		return SSHRemote{}, invalid
 	}

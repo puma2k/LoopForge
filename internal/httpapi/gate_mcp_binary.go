@@ -38,21 +38,21 @@ func serveGateMCPBinary(c *gin.Context) {
 	defer gateMCPBinaryMu.Unlock()
 	root := runnerSourceRoot()
 	if root == "" || !dirExists(filepath.Join(root, "cmd", "agentflow-gate-mcp")) {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "此平台未配置 Gate MCP 二进制分发：请设置 AGENTFLOW_GATE_MCP_BINARY（预编译产物）或 AGENTFLOW_SOURCE_ROOT（源码目录）后重启服务"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "Gate MCP binary distribution is not configured on this platform: please set AGENTFLOW_GATE_MCP_BINARY (precompiled product) or AGENTFLOW_SOURCE_ROOT (source code directory) and restart the service"})
 		return
 	}
 	// Keep the download cache separate from runtime materialization: both
 	// paths may build concurrently and use different in-process locks.
 	sourceHash, err := runnerSourceDigest(root)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("计算 Gate MCP 源码摘要失败：%v", err)})
+		c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Failed to calculate Gate MCP source code summary: %v", err)})
 		return
 	}
 	cache := filepath.Join(os.TempDir(), fmt.Sprintf("agentflow-gate-mcp-download-%s-%s-%s", targetOS, targetArch, sourceHash[:16]))
 	if info, err := os.Stat(cache); err != nil || info.IsDir() || info.Size() == 0 {
 		tmp, err := os.CreateTemp(os.TempDir(), ".agentflow-gate-mcp-build-*")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("创建 Gate MCP 构建文件失败：%v", err)})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Failed to create Gate MCP build file: %v", err)})
 			return
 		}
 		tmp.Close()
@@ -62,11 +62,11 @@ func serveGateMCPBinary(c *gin.Context) {
 		build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+targetOS, "GOARCH="+targetArch)
 		out, err := build.CombinedOutput()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("构建 Gate MCP 二进制失败：%v：%s", err, clipBuildOutput(out))})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Building Gate MCP Binary failed: %v: %s", err, clipBuildOutput(out))})
 			return
 		}
 		if err := os.Rename(tmp.Name(), cache); err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("保存 Gate MCP 二进制失败：%v", err)})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Saving Gate MCP Binary failed: %v", err)})
 			return
 		}
 		log.Printf("built gate MCP binary %s/%s at %s", targetOS, targetArch, cache)

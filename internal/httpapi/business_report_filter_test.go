@@ -56,13 +56,13 @@ func TestBusinessReportFilterRejectsInvalidInput(t *testing.T) {
 		query url.Values
 		want  string
 	}{
-		{"unknown time zone", url.Values{"timeZone": {"invalid"}}, "timeZone 须为有效的 IANA 时区"},
-		{"local time zone", url.Values{"timeZone": {"Local"}}, "timeZone 须为有效的 IANA 时区"},
-		{"time zone checked before grain", url.Values{"timeZone": {"invalid"}, "grain": {"year"}}, "timeZone 须为有效的 IANA 时区"},
-		{"unknown grain", url.Values{"grain": {"year"}}, "grain 必须为 day、week 或 month"},
-		{"bad from", url.Values{"from": {"2026-01-01"}}, "时间须使用 RFC3339 格式"},
-		{"bad to", url.Values{"to": {"yesterday"}}, "时间须使用 RFC3339 格式"},
-		{"from after to", url.Values{"from": {"2026-02-01T00:00:00Z"}, "to": {"2026-01-01T00:00:00Z"}}, "开始时间不能晚于结束时间"},
+		{"unknown time zone", url.Values{"timeZone": {"invalid"}}, "timeZone must be a valid IANA time zone"},
+		{"local time zone", url.Values{"timeZone": {"Local"}}, "timeZone must be a valid IANA time zone"},
+		{"time zone checked before grain", url.Values{"timeZone": {"invalid"}, "grain": {"year"}}, "timeZone must be a valid IANA time zone"},
+		{"unknown grain", url.Values{"grain": {"year"}}, "grain must be day, week, or month"},
+		{"bad from", url.Values{"from": {"2026-01-01"}}, "Time must be in RFC3339 format"},
+		{"bad to", url.Values{"to": {"yesterday"}}, "Time must be in RFC3339 format"},
+		{"from after to", url.Values{"from": {"2026-02-01T00:00:00Z"}, "to": {"2026-01-01T00:00:00Z"}}, "Start time cannot be later than end time"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

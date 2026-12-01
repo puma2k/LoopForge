@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrSharedScheduleVersionConflict = errors.New("共享任务已有新版本，请刷新后再发布")
+var ErrSharedScheduleVersionConflict = errors.New("Shared job already has a newer version; refresh before publishing")
 
 func (r *CatalogRepo) SharedScheduleVersions(id string) ([]domain.SharedScheduleVersion, error) {
 	var rows []sharedScheduleVersionRow
@@ -67,7 +67,7 @@ func (r *CatalogRepo) PublishSharedSchedule(jobID, projectID string, v domain.Sh
 			return err
 		}
 		if !job.SkipDispatch || job.SharedTaskID != "" || job.ProjectID != projectID {
-			return fmt.Errorf("只能从当前项目的独立 AI 定时任务发布共享版本")
+			return fmt.Errorf("Shared versions can only be published from this project's standalone AI scheduled jobs")
 		}
 		// Read the direct references from the same transaction as the locked
 		// source job, never from publish JSON. Nested dependencies remain owned
@@ -102,7 +102,7 @@ func (r *CatalogRepo) PublishSharedSchedule(jobID, projectID string, v domain.Sh
 		for _, asset := range assets {
 			ref, shared, ok := catalog.sharedScheduleReference(domain.AssistantReference{Type: asset.Type, ID: asset.ID})
 			if !ok || !shared || ref.ProjectID != asset.ProjectID {
-				return fmt.Errorf("%w：%s/%s 的权限或归属已变更", ErrSharedScheduleReferences, asset.Type, asset.ID)
+				return fmt.Errorf("%w: permissions or ownership of %s/%s changed", ErrSharedScheduleReferences, asset.Type, asset.ID)
 			}
 			v.References = append(v.References, ref)
 		}

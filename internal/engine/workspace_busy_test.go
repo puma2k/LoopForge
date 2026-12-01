@@ -59,7 +59,7 @@ func TestPrepareNodeWorkspaceBusyWaitIsBoundedAndTerminalFailsFast(t *testing.T)
 	e.WorkspaceCheckpointTransport = func(context.Context, domain.Run, domain.RunnerWorkspaceRequest) (domain.RunnerWorkspaceResponse, error) {
 		return domain.RunnerWorkspaceResponse{Status: 409, Code: domain.WorkspaceErrorBusy, Error: "workspace is still in use"}, nil
 	}
-	if _, err := e.PrepareNodeWorkspace(context.Background(), run, nil); err == nil || !errors.Is(err, repo.ErrWorkspaceInUse) || !strings.Contains(err.Error(), "超时") {
+	if _, err := e.PrepareNodeWorkspace(context.Background(), run, nil); err == nil || !errors.Is(err, repo.ErrWorkspaceInUse) || !strings.Contains(err.Error(), "Timed out waiting for workspace idle") {
 		t.Fatalf("endless busy wait not bounded: %v", err)
 	}
 

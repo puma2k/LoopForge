@@ -47,7 +47,7 @@ func (f *failingNativeStore) FinishBotNativeSession(string, string, string) (str
 
 func TestBotNativeTrackerFailureStopsTheTurn(t *testing.T) {
 	tracker := &botNativeTracker{store: &failingNativeStore{}}
-	if err := tracker.start(); err == nil || !strings.Contains(err.Error(), "本轮未启动") {
+	if err := tracker.start(); err == nil || !strings.Contains(err.Error(), "this turn did not start") {
 		t.Fatalf("start = %v", err)
 	}
 }

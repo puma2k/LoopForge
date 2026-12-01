@@ -59,7 +59,7 @@ func TestActivateNPMStageMissingBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := activateNPMStage(parent, stage, "tool")
-	if err == nil || !strings.Contains(err.Error(), "安装后没有找到可执行文件 tool") {
+	if err == nil || !strings.Contains(err.Error(), "Executable tool not found after install") {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(parent, "current")); !os.IsNotExist(err) {

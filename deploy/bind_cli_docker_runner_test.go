@@ -312,23 +312,23 @@ func TestBindCLIInstallsDockerRunnerHelper(t *testing.T) {
 				}
 				out, err := cmd.CombinedOutput()
 				if tc.helperAliasesRunner {
-					if err == nil || !strings.Contains(string(out), "helper 路径与 macOS Runner 相同") {
+					if err == nil || !strings.Contains(string(out), "helper path matches the macOS Runner") {
 						t.Fatalf("installer did not reject the conflicting path: %v\n%s", err, out)
 					}
 				} else if tc.sharedTemplateDir {
-					if err == nil || !strings.Contains(string(out), "两种架构的 Linux Git/MCP helper 路径相同") {
+					if err == nil || !strings.Contains(string(out), "Linux Git/MCP helper paths collide across architectures") {
 						t.Fatalf("installer did not reject the shared template path: %v\n%s", err, out)
 					}
 				} else if tc.templateMissingArch {
-					if err == nil || !strings.Contains(string(out), "请在 AGENTFLOW_RUNNER_BINARY 中添加 {arch}") {
+					if err == nil || !strings.Contains(string(out), "include {arch} in AGENTFLOW_RUNNER_BINARY") {
 						t.Fatalf("installer did not reject the old single-architecture template: %v\n%s", err, out)
 					}
 				} else if tc.missingRequiredGate {
-					if err == nil || !strings.Contains(string(out), "平台未提供 Gate MCP darwin/arm64") {
+					if err == nil || !strings.Contains(string(out), "Platform did not provide a Gate MCP darwin/arm64") {
 						t.Fatalf("installer did not report the missing required Gate helper: %v\n%s", err, out)
 					}
 				} else if tc.missingReplacementHelper {
-					if err == nil || !strings.Contains(string(out), "缺少升级所需的 Linux/arm64 Git/MCP helper") {
+					if err == nil || !strings.Contains(string(out), "Missing the Linux/arm64 Git/MCP helper required for upgrade") {
 						t.Fatalf("installer did not preserve the working runner: %v\n%s", err, out)
 					}
 				} else if err != nil {

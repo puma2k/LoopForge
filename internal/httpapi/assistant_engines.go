@@ -51,7 +51,7 @@ func assistantModelEngine(id string) (engine, model string) {
 }
 
 // assistantEngineOption is one entry of the chat composer's CLI switch.
-// Credential names the 个人配置 field that enables it.
+// Credential names the personal-settings field that enables it.
 type assistantEngineOption struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
@@ -63,7 +63,7 @@ type assistantEngineOption struct {
 	ServerInstallable bool `json:"serverInstallable,omitempty"`
 }
 
-// assistantEngineCredentialField is the 个人配置 field that enables a CLI.
+// assistantEngineCredentialField is the personal-settings field that enables a CLI.
 func assistantEngineCredentialField(engine string) string {
 	switch engine {
 	case assistantEngineCodeBuddy:
@@ -249,11 +249,11 @@ func assistantEngineSwitchRefusal(locked, model string) string {
 	if locked == "" || locked == engine {
 		return ""
 	}
-	return fmt.Sprintf("这个对话由 %s 回复，不能中途切换 CLI；请新建对话后使用 %s", assistantEngineLabel(locked), assistantEngineLabel(engine))
+	return fmt.Sprintf("This conversation is answered by %s and cannot switch CLI mid-way; open a new conversation to use %s", assistantEngineLabel(locked), assistantEngineLabel(engine))
 }
 
 func assistantEngineMissingKey(engine string) string {
-	return fmt.Sprintf("请先在个人配置中配置 %s API Key 后再使用 %s 模型", assistantEngineLabel(engine), assistantEngineLabel(engine))
+	return fmt.Sprintf("Configure a %s API Key in personal settings before using model %s", assistantEngineLabel(engine), assistantEngineLabel(engine))
 }
 
 // assistantTurnUser checks personal credentials or the chosen runner login.
@@ -264,7 +264,7 @@ func (h *assistantHandlers) assistantTurnUser(stored domain.User, model string, 
 			id = assistantDefaultModel
 		}
 		if !assistantValidEngineModel(id) {
-			return stored, "", "模型 ID 无效"
+			return stored, "", "Invalid model ID"
 		}
 		if key, _ := assistantEngineCredential(stored, engine); !runnerLogin && key == "" {
 			return stored, "", assistantEngineMissingKey(engine)
@@ -273,7 +273,7 @@ func (h *assistantHandlers) assistantTurnUser(stored domain.User, model string, 
 	}
 	user, shared, ok := h.assistantChatUser(stored)
 	if !ok {
-		return stored, "", "请先在个人配置中配置自己的 CodeBuddy API Key"
+		return stored, "", "Configure your own CodeBuddy API Key in personal settings first"
 	}
 	if len(shared) > 0 {
 		forced, allowed := assistantSponsoredModelFor(shared, id)
@@ -308,7 +308,7 @@ func assistantTurnCatalogModel(requested string, catalog assistantModelCatalog, 
 	if exact && !useDefault {
 		selectedEngine, selectedID := assistantModelEngine(model)
 		if selectedEngine != engine || selectedID != id {
-			return "", fmt.Errorf("模型 %s 已不在当前目录，请重新选择模型", id)
+			return "", fmt.Errorf("Model %s is no longer in the current catalog; pick a model again", id)
 		}
 	}
 	return model, nil
@@ -576,7 +576,7 @@ func discoverAssistantEngineModelsWithClient(ctx context.Context, client *http.C
 		endpoint += "/models"
 	}
 	if !strings.HasPrefix(endpoint, "https://") && !strings.HasPrefix(endpoint, "http://") {
-		return nil, fmt.Errorf("Base URL 必须以 http:// 或 https:// 开头")
+		return nil, fmt.Errorf("Base URL must start with http:// or https://")
 	}
 	schemes := []string{"bearer"}
 	if anthropic {
@@ -606,11 +606,11 @@ func discoverAssistantEngineModelsWithClient(ctx context.Context, client *http.C
 			if errors.As(err, &urlErr) {
 				err = urlErr.Err
 			}
-			return nil, fmt.Errorf("无法连接 %s：%w", endpoint, err)
+			return nil, fmt.Errorf("Cannot connect to %s: %w", endpoint, err)
 		}
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			resp.Body.Close()
-			return nil, fmt.Errorf("%s 返回重定向 HTTP %d，已拒绝跟随跳转", endpoint, resp.StatusCode)
+			return nil, fmt.Errorf("%s returned redirect HTTP %d; refusing to follow", endpoint, resp.StatusCode)
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		resp.Body.Close()
@@ -618,11 +618,11 @@ func discoverAssistantEngineModelsWithClient(ctx context.Context, client *http.C
 			return nil, err
 		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			lastErr = fmt.Errorf("%s 拒绝了 API Key（HTTP %d）", endpoint, resp.StatusCode)
+			lastErr = fmt.Errorf("%s rejected the API Key (HTTP %d)", endpoint, resp.StatusCode)
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("%s 返回 HTTP %d", endpoint, resp.StatusCode)
+			return nil, fmt.Errorf("%s returned HTTP %d", endpoint, resp.StatusCode)
 		}
 		var payload struct {
 			Data []struct {
@@ -634,7 +634,7 @@ func discoverAssistantEngineModelsWithClient(ctx context.Context, client *http.C
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(body, &payload); err != nil {
-			return nil, fmt.Errorf("%s 返回的不是模型列表", endpoint)
+			return nil, fmt.Errorf("%s did not return a model list", endpoint)
 		}
 		var out []assistantDiscoveredModel
 		seen := map[string]bool{}
@@ -682,7 +682,7 @@ func discoverApprovalReviewAPIModels(ctx context.Context, protocol, apiKey, base
 		}
 		return discoverGeminiModelsWithClient(ctx, client, apiKey, baseURL)
 	default:
-		return nil, fmt.Errorf("不支持的接口协议：%s", protocol)
+		return nil, fmt.Errorf("Unsupported API protocol: %s", protocol)
 	}
 }
 

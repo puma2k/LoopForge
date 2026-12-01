@@ -105,28 +105,28 @@ var assistantCredentialRules = []struct {
 	steps        []string
 }{
 	{"codexApiKey", "Codex API Key", regexp.MustCompile(`(?i)Codex[^。\n]{0,16}API Key`), "", []string{
-		"到 LoopForge「个人配置 → Codex API Key」填写 Key（及 Base URL）并保存，或把执行机器的认证方式切回本机登录",
-		"回到运行重试失败节点",
+		"In LoopForge Personal settings → Codex API Key, enter the Key (and Base URL) and save, or switch the execution machine auth back to local login",
+		"Return to the run to retry failed nodes",
 	}},
 	{"claudeCodeApiKey", "Claude Code API Key", regexp.MustCompile(`(?i)Claude Code[^。\n]{0,16}API Key`), "", []string{
-		"到 LoopForge「个人配置 → Claude Code API Key」填写 Key（及 Base URL）并保存，或把执行机器的认证方式切回本机登录",
-		"回到运行重试失败节点",
+		"In LoopForge Personal settings → Claude Code API Key, enter the Key (and Base URL) and save, or switch the execution machine auth back to local login",
+		"Return to the run to retry failed nodes",
 	}},
-	{"codeBuddyApiKey", "CodeBuddy API Key", regexp.MustCompile(`(?i)CodeBuddy[^。\n]{0,20}(API Key|Key|凭据)|拒绝了你的 API Key`), "https://www.codebuddy.ai/profile/keys", []string{
-		"确认 CodeBuddy 账号所在站点并在该站点创建 API Key：国际站 https://www.codebuddy.ai/profile/keys ，国内站 https://copilot.tencent.com/profile/ ，iOA https://tencent.sso.copilot.tencent.com/profile/keys",
-		"到 LoopForge「个人配置 → CodeBuddy API Key」选择同一网络环境，粘贴 Key 并保存；DeepSeek、OpenAI 等第三方模型的 Key 不能用作 CodeBuddy Key",
-		"回到运行重试失败节点",
+	{"codeBuddyApiKey", "CodeBuddy API Key", regexp.MustCompile(`(?i)CodeBuddy[^.\n]{0,20}(API Key|Key|credential)|rejected your API Key`), "https://www.codebuddy.ai/profile/keys", []string{
+		"Confirm which CodeBuddy site the account uses and create an API Key there: international https://www.codebuddy.ai/profile/keys , China https://copilot.tencent.com/profile/ , iOA https://tencent.sso.copilot.tencent.com/profile/keys",
+		"In LoopForge Personal settings → CodeBuddy API Key, pick the same network environment, paste the Key, and save; DeepSeek, OpenAI, and other third-party model keys cannot be used as a CodeBuddy Key",
+		"Return to the run to retry failed nodes",
 	}},
-	{"gitSshKey", "Git SSH 密钥", regexp.MustCompile(`Git SSH (密钥|私钥)`), "", []string{
-		"把公钥添加到代码托管账号，并按需授予仓库写权限",
-		"到 LoopForge「个人配置 → Git SSH 密钥」为该主机添加无口令私钥，同一主机的仓库自动共用",
-		"请管理员信任仓库的 SSH 主机，然后重试",
+	{"gitSshKey", "Git SSH key", regexp.MustCompile(`Git SSH (key|private key)`), "", []string{
+		"Add the public key to the code-host account and grant repo write access as needed",
+		"In LoopForge Personal settings → Git SSH keys, add a passphrase-less private key for that host; repos on the same host share it automatically",
+		"Ask an admin to trust the repo SSH host, then retry",
 	}},
-	{"gitToken", "GitHub Git Token", regexp.MustCompile(`(?i)Git Token|工蜂[^。\n]{0,12}令牌|could not read Username|Authentication failed|HTTP Basic: Access denied|terminal prompts disabled|requested URL returned error: 40[13]`), "https://github.com/settings/tokens", []string{
-		"打开 GitHub「Settings → Developer settings → Personal access tokens」新建令牌",
-		"为目标仓库授予 Contents 和 Pull requests 的读写权限，创建后立即复制 token",
-		"到 LoopForge「个人配置 → GitHub Git Token」粘贴，点「校验」，通过后自动保存",
-		"回到运行重试失败节点",
+	{"gitToken", "GitHub Git Token", regexp.MustCompile(`(?i)Git Token|Gongfeng[^.\n]{0,12}token|could not read Username|Authentication failed|HTTP Basic: Access denied|terminal prompts disabled|requested URL returned error: 40[13]`), "https://github.com/settings/tokens", []string{
+		"Open GitHub Settings → Developer settings → Personal access tokens and create a token",
+		"Grant the target repo Contents and Pull requests read/write, then copy the token immediately after creating it",
+		"In LoopForge Personal settings → GitHub Git Token, paste it, click Verify, and it saves automatically when verification passes",
+		"Return to the run to retry failed nodes",
 	}},
 }
 
@@ -137,7 +137,7 @@ func assistantCredentialProblem(text, owner string) *assistantCredentialFix {
 	}
 	for _, item := range assistantCredentialRules {
 		if item.rule.MatchString(text) {
-			return &assistantCredentialFix{Field: item.field, Label: item.label, Owner: owner, Settings: "个人配置 → " + item.label, HelpURL: item.help, Steps: item.steps}
+			return &assistantCredentialFix{Field: item.field, Label: item.label, Owner: owner, Settings: "Personal settings → " + item.label, HelpURL: item.help, Steps: item.steps}
 		}
 	}
 	return nil
@@ -183,7 +183,7 @@ func (h *assistantHandlers) assistantRunResult(op string, body []byte) []byte {
 			"total": len(runs),
 			"shown": len(items),
 			"runs":  items,
-			"note":  "按更新时间倒序的摘要；problems 是失败或等待确认的节点及原因。要看某条运行的完整诊断（节点错误、门禁原因、凭证修复步骤）请调用 runs_get。",
+			"note":  "Summaries newest-first by update time; problems lists failed or waiting-for-confirmation nodes and reasons. For full diagnostics of a run (node errors, gate reasons, credential fix steps), call runs_get.",
 		})
 		if err == nil {
 			return out
@@ -209,7 +209,7 @@ func (h *assistantHandlers) assistantRunDetail(run domain.Run) assistantRunView 
 		ArtifactCount:    run.ArtifactCount,
 		CreatedAt:        run.CreatedAt,
 		UpdatedAt:        run.UpdatedAt,
-		Note:             "已省略 workflowSnapshot 等大字段。problems 列出失败 / 等待人工确认的节点与原因；credential 表示需要运行责任人本人配置的个人凭证及步骤。节点执行日志用 runs_logs_list，遥测用 runs_telemetry_list。",
+		Note:             "Large fields such as workflowSnapshot were omitted. problems lists failed / waiting-for-human nodes and reasons; credential means personal credentials and steps the run owner must configure. Use runs_logs_list for node execution logs and runs_telemetry_list for telemetry.",
 	}
 	for _, rc := range run.RepositoryContexts() {
 		view.Repositories = append(view.Repositories, assistantRunRepository{Name: rc.Name, CloneURL: rc.CloneURL, BaseBranch: repositoryBaseBranchName(rc), WorkBranch: rc.WorkBranch})
@@ -281,7 +281,7 @@ func (h *assistantHandlers) assistantRunBrief(run domain.Run) assistantRunBrief 
 			if name == "" {
 				name = id
 			}
-			brief.Active = append(brief.Active, name+"（"+node.Status+"）")
+			brief.Active = append(brief.Active, name+" ("+node.Status+")")
 		}
 	}
 	brief.Progress = strconv.Itoa(done) + "/" + strconv.Itoa(len(order))
@@ -312,13 +312,13 @@ func assistantRunProblems(run domain.Run, owner string, limit int) []assistantRu
 				reason = strings.TrimSpace(node.GateResult.Reason)
 			}
 			if reason == "" {
-				reason = "节点失败但没有记录错误，请用 runs_logs_list 查看执行日志"
+				reason = "The node failed without a recorded error; inspect execution logs with runs_logs_list"
 			}
 			out = append(out, assistantRunProblem{NodeID: id, NodeName: name, Kind: "failed", Reason: truncateRunes(reason, limit), Credential: assistantCredentialProblem(reason, owner)})
 		case "waiting_approval":
 			reason := ""
 			if gate := node.GateResult; gate != nil {
-				reason = strings.TrimSpace(strings.Join(nonEmpty(gate.Reason, gate.ActionRequired), "；需要处理："))
+				reason = strings.TrimSpace(strings.Join(nonEmpty(gate.Reason, gate.ActionRequired), "; needs attention: "))
 			}
 			if reason == "" {
 				reason = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(node.Error), "agent requested human confirmation:"))
@@ -327,7 +327,7 @@ func assistantRunProblems(run domain.Run, owner string, limit int) []assistantRu
 				reason = domain.ApprovalWaitReason(run, id)
 			}
 			if reason == "" {
-				reason = "等待人工确认"
+				reason = "waiting for human confirmation"
 			}
 			out = append(out, assistantRunProblem{NodeID: id, NodeName: name, Kind: "waiting_approval", Reason: truncateRunes(reason, limit), Credential: assistantCredentialProblem(reason, owner)})
 		}
@@ -336,7 +336,7 @@ func assistantRunProblems(run domain.Run, owner string, limit int) []assistantRu
 		out = append(out, workspacePreparationProblems(run, owner, limit)...)
 	}
 	if len(out) == 0 && run.Status == "failed" {
-		reason := "运行失败，但没有节点记录错误"
+		reason := "Run failed without a node error record"
 		for i := len(run.Events) - 1; i >= 0; i-- {
 			if msg := strings.TrimSpace(run.Events[i].Message); msg != "" {
 				reason = msg
@@ -352,9 +352,9 @@ func assistantRunProblems(run domain.Run, owner string, limit int) []assistantRu
 // workspace.<stage>.<started|progress|completed|failed> events, in the order
 // they run.
 var workspacePreparationStages = []struct{ key, name string }{
-	{"clone", "克隆仓库"},
-	{"image", "构建沙箱镜像"},
-	{"preparation", "工作区准备脚本"},
+	{"clone", "clone repository"},
+	{"image", "build sandbox image"},
+	{"preparation", "workspace prepare script"},
 }
 
 // workspacePreparationProblems reports each preparation stage whose latest
@@ -386,7 +386,7 @@ func workspacePreparationProblems(run domain.Run, owner string, limit int) []ass
 			continue
 		}
 		if reason == "" {
-			reason = stage.name + "失败"
+			reason = stage.name + " failed"
 		}
 		out = append(out, assistantRunProblem{NodeName: stage.name, Kind: "failed", Reason: truncateRunes(reason, limit), Credential: assistantCredentialProblem(reason, owner)})
 	}

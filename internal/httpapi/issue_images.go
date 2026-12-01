@@ -38,15 +38,15 @@ func decodeIssueWrite(c *gin.Context, req *issueWriteRequest) ([]*multipart.File
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var limit *http.MaxBytesError
 		if errors.As(err, &limit) || errors.Is(err, multipart.ErrMessageTooLarge) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "需求图片总大小不能超过 20 MB"})
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "The total size of required images cannot exceed 20 MB"})
 		} else {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "无法读取需求和图片"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Unable to read requirements and pictures"})
 		}
 		return nil, false
 	}
 	fields := r.MultipartForm.Value["issue"]
 	if len(fields) != 1 || len(fields[0]) > 2<<20 || json.Unmarshal([]byte(fields[0]), req) != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "无法读取需求内容"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Unable to read required content"})
 		return nil, false
 	}
 	return r.MultipartForm.File["images"], true
@@ -54,7 +54,7 @@ func decodeIssueWrite(c *gin.Context, req *issueWriteRequest) ([]*multipart.File
 
 func readIssueImages(c *gin.Context, files []*multipart.FileHeader) ([]repo.IssueImage, bool) {
 	if len(files) > issueImageCountLimit {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "每条需求最多添加 8 张图片"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Add up to 8 pictures per request"})
 		return nil, false
 	}
 	images := make([]repo.IssueImage, 0, len(files))
@@ -62,25 +62,25 @@ func readIssueImages(c *gin.Context, files []*multipart.FileHeader) ([]repo.Issu
 	for _, header := range files {
 		total += header.Size
 		if header.Size > issueImageLimit || total > issueImageTotalLimit {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "单张图片最多 10 MB，合计最多 20 MB"})
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Maximum 10 MB for a single image, 20 MB combined"})
 			return nil, false
 		}
 		file, err := header.Open()
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "无法打开需求图片"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Unable to open requested image"})
 			return nil, false
 		}
 		data, err := io.ReadAll(io.LimitReader(file, issueImageLimit+1))
 		_ = file.Close()
 		if err != nil || len(data) > issueImageLimit {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "无法读取需求图片"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Unable to read required image"})
 			return nil, false
 		}
 		mediaType := http.DetectContentType(data)
 		switch mediaType {
 		case "image/png", "image/jpeg", "image/webp", "image/gif":
 		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": "图片格式须为 PNG、JPEG、WebP 或 GIF"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Image format must be PNG, JPEG, WebP or GIF"})
 			return nil, false
 		}
 		name := []rune(strings.TrimSpace(header.Filename))
@@ -92,7 +92,7 @@ func readIssueImages(c *gin.Context, files []*multipart.FileHeader) ([]repo.Issu
 func (h issuesHandlers) issueImage(c *gin.Context, issue domain.Issue) {
 	image, err := h.repo.IssueImage(issue.ID, c.Param("imageId"))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "未找到需求图片"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Required picture not found"})
 		return
 	}
 	if err != nil {

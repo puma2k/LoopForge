@@ -65,7 +65,7 @@ func outcomeFor(result SendResult) repo.BotSendOutcome {
 		out.Outcome = "unknown"
 	}
 	if out.Detail == "" {
-		out.Detail = "回复发送结果：" + out.Outcome
+		out.Detail = "reply send result: " + out.Outcome
 	}
 	return out
 }

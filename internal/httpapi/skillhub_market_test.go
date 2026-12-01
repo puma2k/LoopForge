@@ -365,7 +365,7 @@ func TestSkillhubClientTimeoutMapsTo504(t *testing.T) {
 	client.timeout = 50 * time.Millisecond
 	_, err := client.categoryList(context.Background(), "")
 	se, ok := err.(*skillhubError)
-	if !ok || se.Status != http.StatusGatewayTimeout || !strings.Contains(se.Message, "超时") {
+	if !ok || se.Status != http.StatusGatewayTimeout || !strings.Contains(se.Message, "timed out") {
 		t.Fatalf("timeout error = %#v", err)
 	}
 }
@@ -538,7 +538,7 @@ func TestSkillhubInstallConflicts(t *testing.T) {
 	if rec := installSkillhub(t, h, map[string]any{"slug": "pdf-tools", "namespace": "team", "projectId": "platform"}); rec.Code != http.StatusCreated {
 		t.Fatalf("first install %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := installSkillhub(t, h, map[string]any{"slug": "pdf-tools", "namespace": "team", "projectId": "platform", "id": "pdf-again"}); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "已安装") {
+	if rec := installSkillhub(t, h, map[string]any{"slug": "pdf-tools", "namespace": "team", "projectId": "platform", "id": "pdf-again"}); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "installed") {
 		t.Fatalf("same slug twice in a project: %d %s", rec.Code, rec.Body.String())
 	}
 	for _, body := range []map[string]any{
@@ -692,7 +692,7 @@ func TestSkillhubSourcedSkillIsReadOnlyAndSourceTamperProof(t *testing.T) {
 	rec := requestMultipart(t, h, http.MethodPost, "/api/skills/pdf-tools/files", func(w *multipart.Writer) {
 		addFilePartWithPath(w, "SKILL.md", []byte("# hacked"))
 	})
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "只读") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "read-only") {
 		t.Fatalf("upload to sourced skill %d: %s", rec.Code, rec.Body.String())
 	}
 	rec = skillhubRequest(t, h, http.MethodDelete, "/api/skills/pdf-tools/files/SKILL.md", nil)

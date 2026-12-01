@@ -46,7 +46,7 @@ func (h *tokenHandlers) userAccessAuth() gin.HandlerFunc {
 		// Always attach the signed-in actor when present. LocalInvoker and
 		// background generation hops reuse this request context; without the
 		// key, login-gated tools (runs_cancel, etc.) see an anonymous
-		// call and return 请先登录 even though the outer /mcp or generation
+		// call and return Please log in first even though the outer /mcp or generation
 		// request was authenticated via cookie.
 		user, ok := h.requestUser(c.Request, true)
 		if authRequired() && protectedAccessPath(c.Request.URL.Path) && !ok {
@@ -94,7 +94,7 @@ func protectedAccessPath(path string) bool {
 	}
 }
 
-// requestUser 挂 deps（token 鉴权与多个领域共用）。It resolves a signed
+// requestUser hangs deps (token authentication is shared with multiple domains). It resolves a signed
 // browser session or a user API token. Gateway identity headers are resolved
 // by authCurrent, which exchanges them for the signed HttpOnly browser cookie.
 func (d deps) requestUser(r *http.Request, allowBearer bool) (*auth.User, bool) {
@@ -201,18 +201,18 @@ func (d deps) isPlatformAdmin(r *http.Request) bool {
 	return repo.IsAllowlistedPlatformAdmin(user.LoginName)
 }
 
-// 路由: g.GET("/api/auth/tokens", h.authTokens)
+// Route: g.GET("/api/auth/tokens", h.authTokens)
 //
 //	g.POST("/api/auth/tokens", h.authTokens)
 func (h *tokenHandlers) authTokens(c *gin.Context) {
 	user, ok := h.interactiveTokenOwner(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, map[string]string{"error": "请先登录后管理个人 Token"})
+		c.JSON(http.StatusUnauthorized, map[string]string{"error": "Please log in first and then manage your personal Token"})
 		return
 	}
 	if user.ID <= 0 {
 		if err := h.repo.PutUser(user.ToDomain()); err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": "保存登录用户失败"})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to save logged in user"})
 			return
 		}
 		if stored, exists := h.repo.UserByLoginName(user.LoginName); exists {
@@ -233,11 +233,11 @@ func (h *tokenHandlers) authTokens(c *gin.Context) {
 		}
 		name := strings.TrimSpace(input.Name)
 		if name == "" {
-			c.JSON(http.StatusBadRequest, map[string]string{"error": "Token 名称不能为空"})
+			c.JSON(http.StatusBadRequest, map[string]string{"error": "Token name cannot be empty"})
 			return
 		}
 		if len([]rune(name)) > 128 {
-			c.JSON(http.StatusBadRequest, map[string]string{"error": "Token 名称不能超过 128 个字符"})
+			c.JSON(http.StatusBadRequest, map[string]string{"error": "Token name cannot exceed 128 characters"})
 			return
 		}
 		days := input.ExpiresInDays
@@ -245,12 +245,12 @@ func (h *tokenHandlers) authTokens(c *gin.Context) {
 			days = 90
 		}
 		if days < 1 || days > 365 {
-			c.JSON(http.StatusBadRequest, map[string]string{"error": "有效期必须在 1 到 365 天之间"})
+			c.JSON(http.StatusBadRequest, map[string]string{"error": "Validity must be between 1 and 365 days"})
 			return
 		}
 		plain, err := newAPIToken()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": "生成 Token 失败"})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to generate Token"})
 			return
 		}
 		now := time.Now().UTC()
@@ -266,27 +266,27 @@ func (h *tokenHandlers) authTokens(c *gin.Context) {
 			CreatedAt: now,
 		}
 		if err := h.repo.PutAPIToken(token); err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": "保存 Token 失败"})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to save Token"})
 			return
 		}
 		c.JSON(http.StatusCreated, map[string]any{"token": plain, "metadata": token})
 	}
 }
 
-// 路由: g.DELETE("/api/auth/tokens/:id", h.authToken)
+// Route: g.DELETE("/api/auth/tokens/:id", h.authToken)
 func (h *tokenHandlers) authToken(c *gin.Context) {
 	user, ok := h.interactiveTokenOwner(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, map[string]string{"error": "请先登录后管理个人 Token"})
+		c.JSON(http.StatusUnauthorized, map[string]string{"error": "Please log in first and then manage your personal Token"})
 		return
 	}
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "Token ID 不能为空"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Token ID cannot be empty"})
 		return
 	}
 	if !h.repo.RevokeAPIToken(id, user.ID, time.Now().UTC()) {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "Token 不存在或已撤销"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "Token does not exist or has been revoked"})
 		return
 	}
 	c.JSON(http.StatusOK, map[string]bool{"ok": true})

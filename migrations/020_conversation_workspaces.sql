@@ -44,7 +44,7 @@ WHERE COALESCE(r.kind, '') <> 'workspace'
 UPDATE run_nodes AS n
 JOIN runs AS r ON r.id = n.run_id
 SET n.status = 'cancelled',
-    n.payload = JSON_SET(n.payload, '$.status', 'cancelled', '$.error', '', '$.activity', '旧角色协作已退出，自动取消',
+    n.payload = JSON_SET(n.payload, '$.status', 'cancelled', '$.error', '', '$.activity', 'Legacy role collaboration exited; cancelled automatically',
       '$.finishedAt', DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%dT%H:%i:%sZ'))
 WHERE COALESCE(r.kind, '') <> 'workspace'
   AND JSON_UNQUOTE(JSON_EXTRACT(r.snapshot, '$.collaborationMode')) = 'group'

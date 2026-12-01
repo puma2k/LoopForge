@@ -89,11 +89,11 @@ func TestMaterializeConversationWorkspaceReportsSlowCloneProgress(t *testing.T) 
 	}
 	events := <-during
 	if len(events) < 2 || events[0].Type != "workspace.clone.started" || events[1].Type != "workspace.clone.progress" ||
-		!strings.Contains(events[1].Message, "克隆仓库 web：Receiving objects") || !strings.Contains(events[1].Message, "KiB/s") {
+		!strings.Contains(events[1].Message, "Clone repository web: Receiving objects") || !strings.Contains(events[1].Message, "KiB/s") {
 		t.Fatalf("no visible progress while cloning: %+v", events)
 	}
 	after := runEvents(e, run.ID, "workspace.clone.")
-	if last := after[len(after)-1]; last.Type != "workspace.clone.failed" || !strings.Contains(last.Message, "克隆仓库 web 失败") {
+	if last := after[len(after)-1]; last.Type != "workspace.clone.failed" || !strings.Contains(last.Message, "Clone repository web failed") {
 		t.Fatalf("failure not recorded on the run: %+v", last)
 	}
 	// Redrawn counters collapse to the newest, so the error stays one line of
@@ -116,7 +116,7 @@ func TestMaterializeConversationWorkspaceStopsAStalledClone(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > 3500*time.Millisecond {
 		t.Fatalf("stalled clone held the open for %s", elapsed)
 	}
-	if err == nil || !strings.Contains(err.Error(), "没有任何输出") || !strings.Contains(err.Error(), gitwork.CloneStallEnv) {
+	if err == nil || !strings.Contains(err.Error(), "produced no output") || !strings.Contains(err.Error(), gitwork.CloneStallEnv) {
 		t.Fatalf("stall not explained: %v", err)
 	}
 	events := runEvents(e, run.ID, "workspace.clone.failed")

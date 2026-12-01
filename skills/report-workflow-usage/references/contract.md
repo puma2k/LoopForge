@@ -1,17 +1,17 @@
-# 执行汇总契约
+# Execution summary contract
 
-`POST {AGENTFLOW_URL}/api/insights/v1/ingest`，以环境变量中的数据源 Token 设置 Bearer Authorization。使用随包脚本发送，不手工展开 Token。
+`POST {AGENTFLOW_URL}/api/insights/v1/ingest` with Bearer Authorization from the data-source token in the environment. Send via the bundled script; do not expand the token by hand.
 
-## 文件结构
+## File shape
 
-以下是格式示例，不是真实用量。执行 ID、时间及计量值须由宿主提供：
+Format example only—not real usage. Execution ID, timestamps, and meters must come from the host:
 
 ```json
 {
   "id": "build-123:completed",
   "type": "workflow_execution",
   "externalExecutionId": "build-123",
-  "workflow": {"id": "code-review", "name": "代码评审"},
+  "workflow": {"id": "code-review", "name": "Code review"},
   "externalUserId": "zhangsan",
   "url": "https://ci.example.com/build/123",
   "startedAt": "2026-10-09T02:00:00Z",
@@ -32,15 +32,15 @@
 }
 ```
 
-- `id/externalExecutionId/workflow.id/workflow.name`：必填，每项最多 256 UTF-8 字节；一次重跑使用新的执行 ID，上报重试复用原 ID。
-- `type` 固定 `workflow_execution`。`status` 仅支持 `succeeded/failed/cancelled`。
-- 时间使用带时区 RFC3339，开始不早于 2000 年，结束不早于开始、不超过当前时间 5 分钟。按完成时间统计，接收时间由服务端生成。
-- `externalUserId` 可选（最多 128 字节），必须已在数据源中映射到项目成员；无责任人就省略。
-- `url` 可选（最多 2048 字节），为不含用户名/密码的 HTTP(S) 原系统执行链接。
-- `executionDurationMs` 可选，非负整数，最大 315360000000，是活跃节点耗时之和；未知时省略，不用墙钟时长代替。
-- `usage` 必须有 1–64 项，每个 provider/model 仅一项。来源和真实模型名称必填，各不超过 128 字节。同模型多次调用先汇总，避免累加供应商的累计快照。
-- 输入/输出 Token 必须有真实计量，非负整数，每项不超过 10^12。输入**包含**缓存读写，输出**包含**推理；总计由服务器计算为输入加输出。供应商输入若不含缓存，应先加回缓存；若已经包含，不能再加。缓存读写之和不得超过输入，推理不得超过输出。
-- 缓存/推理细分可省略，代表未提供，不影响真实输入/输出总量。金额统一 USD；`reported/estimated` 需真实上报或可追溯估算的非负金额，最高 10^9；`unknown` 使用 `costUsd: null`。费用不能通过缺失值假定为零。
-- 禁止填写 `projectId/sourceId/responsibleUserId/totalTokens`，归属与合计由服务器确定；不发送提示词、源码或完整日志。
+- `id/externalExecutionId/workflow.id/workflow.name`: required, each at most 256 UTF-8 bytes; a rerun uses a new execution ID, while report retries reuse the original ID.
+- `type` is always `workflow_execution`. `status` only allows `succeeded/failed/cancelled`.
+- Timestamps are timezone-aware RFC3339; start no earlier than year 2000; finish no earlier than start and no more than 5 minutes ahead of now. Stats use finish time; receive time is set by the server.
+- `externalUserId` optional (max 128 bytes); must already map to a project member in the data source; omit when there is no owner.
+- `url` optional (max 2048 bytes); HTTP(S) link to the original system execution without username/password.
+- `executionDurationMs` optional non-negative integer, max 315360000000; sum of active node time—omit when unknown, do not substitute wall-clock duration.
+- `usage` must have 1–64 entries, one per provider/model. Provider and real model name are required, each ≤ 128 bytes. Roll up repeated calls for the same model first; do not sum vendor cumulative snapshots.
+- Input/output tokens must be real meters, non-negative integers ≤ 10^12 each. Input **includes** cache read/write; output **includes** reasoning; the server totals input+output. If a vendor's input excludes cache, add cache back first; if it already includes cache, do not add again. Cache read+write must not exceed input; reasoning must not exceed output.
+- Cache/reasoning breakdowns may be omitted (meaning not provided) without affecting real input/output totals. Money is USD; `reported/estimated` need a real or traceable non-negative amount up to 10^9; `unknown` uses `costUsd: null`. Do not assume missing cost is zero.
+- Do not send `projectId/sourceId/responsibleUserId/totalTokens`; ownership and totals are server-side. Do not send prompts, source code, or full logs.
 
-文件最多 1 MiB。服务端按来源分别约束记录 ID 和执行 ID，已接收记录不可覆盖：201 accepted、200 duplicate 都成功；409 表示已有事实冲突，修正需人工核对，本版无覆盖 API。HTTP 4xx 不自动重试（429 除外）。
+File max 1 MiB. The server scopes record ID and execution ID per source; accepted records are immutable: 201 accepted and 200 duplicate both succeed; 409 means an existing fact conflict—fix needs human review; this version has no overwrite API. HTTP 4xx are not auto-retried (except 429).

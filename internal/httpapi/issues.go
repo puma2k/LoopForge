@@ -32,7 +32,7 @@ type issueListPage struct {
 	HasMore bool                `json:"hasMore"`
 }
 
-// issuesHandlers 依赖 tasks（列表/详情触发任务状态同步）与 stream（发起 clarify）。
+// issuesHandlers rely on tasks (list/details trigger task status synchronization) and stream (initiate clarification).
 type issuesHandlers struct {
 	*deps
 	tasks  *tasksHandlers
@@ -66,7 +66,7 @@ func (h issuesHandlers) importTAPD(c *gin.Context) {
 	}
 	ids := tapdImportRepositoryIDs(req.RepositoryID, req.RepositoryIDs)
 	if len(ids) == 0 {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "请至少选择一个代码仓库"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Please select at least one code repository"})
 		return
 	}
 	probe := domain.Issue{ProjectID: req.ProjectID, RepositoryIDs: ids, RepositoryID: ids[0], RepositoryBranches: req.RepositoryBranches}
@@ -78,7 +78,7 @@ func (h issuesHandlers) importTAPD(c *gin.Context) {
 		return
 	}
 	if h.sync == nil {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "TAPD 同步未配置"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "TAPD Synchronization not configured"})
 		return
 	}
 	h.configureSync(h.repo.SyncConfig())
@@ -170,7 +170,7 @@ func (h issuesHandlers) issues(c *gin.Context) {
 		}
 		limit, err := parseIssueListInt(c.Query("limit"), issueListDefaultLimit)
 		if err != nil {
-			c.JSON(400, gin.H{"error": "limit 必须是整数"})
+			c.JSON(400, gin.H{"error": "limit must be an integer"})
 			return
 		}
 		if limit < 1 {
@@ -183,7 +183,7 @@ func (h issuesHandlers) issues(c *gin.Context) {
 		if raw, exists := c.GetQuery("offset"); exists && strings.TrimSpace(raw) != "" {
 			offset, err = parseIssueListInt(raw, 0)
 			if err != nil || offset < 0 {
-				c.JSON(400, gin.H{"error": "offset 必须是非负整数"})
+				c.JSON(400, gin.H{"error": "offset must be a non-negative integer"})
 				return
 			}
 		}
@@ -227,7 +227,7 @@ func (h issuesHandlers) issues(c *gin.Context) {
 			v.ConversationSessionID = existing.ConversationSessionID
 		}
 		if !v.Clarification.StartedAt.IsZero() && v.Clarification.StartedAt.After(time.Now().UTC().Add(time.Minute)) {
-			c.JSON(http.StatusBadRequest, map[string]string{"error": "澄清开始时间不能晚于当前时间"})
+			c.JSON(http.StatusBadRequest, map[string]string{"error": "Clarify that the start time cannot be later than the current time"})
 			return
 		}
 		if req.TapdID != nil {
@@ -244,7 +244,7 @@ func (h issuesHandlers) issues(c *gin.Context) {
 			return
 		}
 		if len(files) > 0 && (v.ID != "" || (req.SyncTarget != "" && !strings.EqualFold(req.SyncTarget, "local"))) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "图片只能随新需求一起保存到平台"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Images can only be saved to the platform along with new requirements"})
 			return
 		}
 		// Clients such as the AI assistant echo a fetched issue back. Resending
@@ -327,7 +327,7 @@ func (h issuesHandlers) issues(c *gin.Context) {
 				}
 				stored, _ := h.repo.Issue(created.ID)
 				if stored.ID != "" {
-					h.recordIssueOperation(c, &stored, "create", "创建需求")
+					h.recordIssueOperation(c, &stored, "create", "Create requirements")
 					if err := h.repo.PutIssue(stored); err != nil {
 						respond(c, err)
 						return
@@ -343,7 +343,7 @@ func (h issuesHandlers) issues(c *gin.Context) {
 				v.Source = "local"
 				v.ExternalRef = nil
 			default:
-				c.JSON(400, map[string]string{"error": "syncTarget 只能是 local、gongfeng 或 tapd"})
+				c.JSON(400, map[string]string{"error": "syncTarget can only be local, gongfeng or tapd"})
 				return
 			}
 		}
@@ -351,7 +351,7 @@ func (h issuesHandlers) issues(c *gin.Context) {
 			v.ID = fmt.Sprintf("issue-%d", time.Now().UnixNano())
 		}
 		if !found {
-			h.recordIssueOperation(c, &v, "create", "创建需求")
+			h.recordIssueOperation(c, &v, "create", "Create requirements")
 		} else if detail := issueChangeDetail(existing, v); detail != "" {
 			h.recordIssueOperation(c, &v, "update", detail)
 		}
@@ -439,11 +439,11 @@ func validateManualTapdID(v domain.Issue, syncTarget string) error {
 		return nil
 	}
 	if v.ExternalRef != nil || strings.EqualFold(v.Source, "tapd") || strings.EqualFold(v.Source, "gongfeng") || strings.EqualFold(syncTarget, "tapd") || strings.EqualFold(syncTarget, "gongfeng") {
-		return HTTPError{Status: http.StatusBadRequest, Message: "手动 TAPD ID 仅用于平台需求；同步单请使用原始外部 ID"}
+		return HTTPError{Status: http.StatusBadRequest, Message: "Manual TAPD ID is only used for platform requirements; please use the original external ID for synchronization orders"}
 	}
 	for _, digit := range v.TapdID {
 		if digit < '0' || digit > '9' {
-			return HTTPError{Status: http.StatusBadRequest, Message: "TAPD ID 只能包含数字"}
+			return HTTPError{Status: http.StatusBadRequest, Message: "TAPD ID can only contain numbers"}
 		}
 	}
 	return nil
@@ -565,24 +565,24 @@ func (h issuesHandlers) appendStoredOperation(c *gin.Context, issueID, action, d
 func issueStatusName(status string) string {
 	switch status {
 	case "backlog":
-		return "待规划"
+		return "To be planned"
 	case "todo":
-		return "待处理"
+		return "Pending"
 	case "in_progress":
-		return "进行中"
+		return "in progress"
 	case "in_review":
-		return "评审中"
+		return "Under review"
 	case "done":
-		return "已完成"
+		return "succeeded"
 	case "closed":
-		return "已关闭"
+		return "Closed"
 	case "blocked":
-		return "已阻塞"
+		return "blocked"
 	case "cancelled":
-		return "已取消"
+		return "cancelled"
 	default:
 		if strings.TrimSpace(status) == "" {
-			return "未设置"
+			return "not set"
 		}
 		return status
 	}
@@ -591,45 +591,45 @@ func issueStatusName(status string) string {
 func issueChangeDetail(before, after domain.Issue) string {
 	var parts []string
 	if before.Status != after.Status && after.Status != "" {
-		parts = append(parts, "状态 "+issueStatusName(before.Status)+" → "+issueStatusName(after.Status))
+		parts = append(parts, "state"+issueStatusName(before.Status)+" → "+issueStatusName(after.Status))
 	}
 	if strings.TrimSpace(before.Title) != strings.TrimSpace(after.Title) && strings.TrimSpace(after.Title) != "" {
-		parts = append(parts, "标题")
+		parts = append(parts, "title")
 	}
 	if strings.TrimSpace(before.Description) != strings.TrimSpace(after.Description) {
-		parts = append(parts, "描述")
+		parts = append(parts, "describe")
 	}
 	if before.AssigneeUserID != after.AssigneeUserID || before.AssigneeID != after.AssigneeID {
-		parts = append(parts, "责任人")
+		parts = append(parts, "Responsible person")
 	}
 	if before.WorkflowID != after.WorkflowID && after.WorkflowID != "" {
-		parts = append(parts, "关联 LOOP")
+		parts = append(parts, "Associated LOOP")
 	}
 	if before.TapdID != after.TapdID {
 		if after.TapdID == "" {
-			parts = append(parts, "清除统计关联 TAPD ID")
+			parts = append(parts, "Clear statistical association TAPD ID")
 		} else {
-			parts = append(parts, "统计关联 TAPD ID "+after.TapdID)
+			parts = append(parts, "Statistical Correlation TAPD ID"+after.TapdID)
 		}
 	}
 	if before.BaseBranch != after.BaseBranch {
 		if after.BaseBranch == "" {
-			parts = append(parts, "工作分支改为自动新建")
+			parts = append(parts, "Working branches are automatically created")
 		} else {
-			parts = append(parts, "继续已有工作分支 "+after.BaseBranch)
+			parts = append(parts, "Continue an existing work branch"+after.BaseBranch)
 		}
 	}
 	if !maps.Equal(before.RepositoryBranches, after.RepositoryBranches) {
-		parts = append(parts, "各仓库继续开发分支")
+		parts = append(parts, "Each repository continues to develop branches")
 	}
 	if before.Priority != after.Priority && after.Priority != "" {
-		parts = append(parts, "优先级")
+		parts = append(parts, "priority")
 	}
 	return strings.Join(parts, "、")
 }
 
-// promoteClarifiedIssueTodo 澄清完成后，把尚未进入业务流转的需求归入「待处理」（todo）。
-// 已在执行链路中的状态（todo/in_progress/in_review/blocked/done/closed 等）不做降级改写。
+// promoteClarifiedIssueTodo After the clarification is completed, the requirements that have not yet entered the business flow are classified as "todo".
+// The status already in the execution link (todo/in_progress/in_review/blocked/done/closed, etc.) will not be downgraded and rewritten.
 func promoteClarifiedIssueTodo(issue *domain.Issue) {
 	switch strings.ToLower(strings.TrimSpace(issue.Status)) {
 	case "", "backlog":
@@ -638,8 +638,8 @@ func promoteClarifiedIssueTodo(issue *domain.Issue) {
 }
 
 const (
-	clarificationHeading       = "## LoopForge 澄清结论"
-	legacyClarificationHeading = "## AgentFlow 澄清结论"
+	clarificationHeading       = "## LoopForge Clarify conclusion"
+	legacyClarificationHeading = "## AgentFlow Clarification Conclusion"
 )
 
 func appendClarificationDescription(description, summary string) string {
@@ -663,13 +663,13 @@ func appendClarificationDescription(description, summary string) string {
 }
 
 func clarificationComment(issue domain.Issue, summary string) string {
-	source := "工作项"
+	source := "work item"
 	if issue.Source == "gongfeng" {
-		source = "工蜂 Issue"
+		source = "Gongfeng Issue"
 	} else if issue.Source == "tapd" {
-		source = "TAPD 需求"
+		source = "TAPD Requirements"
 	}
-	return fmt.Sprintf("%s\n\n%s\n\n---\n来源：%s `%s`，由 LoopForge 基于当前描述和用户回答生成。", clarificationHeading, strings.TrimSpace(summary), source, issue.ID)
+	return fmt.Sprintf("%s\n\n%s\n\n---\nSource: %s `%s`, generated by LoopForge based on current description and user responses.", clarificationHeading, strings.TrimSpace(summary), source, issue.ID)
 }
 
 func (h issuesHandlers) bindIssueRepositories(v *domain.Issue) error {
@@ -825,15 +825,15 @@ func normalizeSOPBindings(store *repo.Store, projectID string, in []domain.Issue
 	bindings := domain.NormalizeSOPBindings(in)
 	for i, binding := range bindings {
 		if !knownWorkflow(store, binding.WorkflowID) {
-			return nil, fmt.Errorf("LOOP %s 不存在", binding.WorkflowID)
+			return nil, fmt.Errorf("LOOP %s does not exist", binding.WorkflowID)
 		}
 		if binding.AssigneeUserID > 0 {
 			if _, ok := store.User(binding.AssigneeUserID); !ok {
-				return nil, fmt.Errorf("步骤责任人必须是有效用户")
+				return nil, fmt.Errorf("The step owner must be a valid user")
 			}
 		}
 		if wf, ok := store.Workflow(binding.WorkflowID); ok && strings.TrimSpace(wf.ProjectID) != "" && wf.ProjectID != projectID && !wf.Shared && !wf.Generic {
-			return nil, fmt.Errorf("LOOP %s 不属于当前项目", binding.WorkflowID)
+			return nil, fmt.Errorf("LOOP %s does not belong to the current project", binding.WorkflowID)
 		}
 		bindings[i] = binding
 	}
@@ -908,7 +908,7 @@ func (h issuesHandlers) createIssueOnTracker(v domain.Issue, target string) (dom
 	switch target {
 	case "gongfeng":
 		if v.RepositoryID == "" {
-			return v, fmt.Errorf("同步到工蜂 Issue 需要先绑定代码仓库")
+			return v, fmt.Errorf("Synchronizing to Gongfeng Issue requires binding the code repository first")
 		}
 		return h.sync.CreateGongfengIssue(h.repo, v)
 	case "tapd":

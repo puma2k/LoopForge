@@ -23,7 +23,7 @@ const (
 	nativeAssistantUnlimitedTurns = "9007199254740991"
 	nativeTerminalMaxRetries      = 2
 	agentToolSessionMCPServerID   = "agentflow_session"
-	// The session gateway lists upstream TAPD/工蜂 tools before it
+	// The session gateway lists upstream TAPD/Gongfeng tools before it
 	// answers tools/list, which can exceed CodeBuddy's ~2s headless MCP wait.
 	// The tools pinned with defer_loading=false below would then be absent
 	// from the first model request and, being non-deferred, unreachable via
@@ -125,7 +125,7 @@ func nativeToolSettings() map[string]any {
 func applyNativeToolSafety(argv []string, mode AgentToolMode) []string {
 	_ = mode
 	// --tools is a built-in allowlist. CodeBuddy also applies it to MCP tools,
-	// so listing Read/Grep/Glob or mcp__* globs hides submit_* and TAPD/工蜂.
+	// so listing Read/Grep/Glob or mcp__* globs hides submit_* and TAPD/Gongfeng.
 	argv = dropNativeArg(argv, "--tools")
 	if !slices.Contains(argv, "--disallowedTools") {
 		argv = appendNativeArgs(argv, "--disallowedTools", nativeDisallowedTools)
@@ -260,7 +260,7 @@ func nativeShouldRetryTerminal(ctx context.Context, err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	switch {
-	case strings.Contains(msg, "api key"), strings.Contains(msg, "凭据"), strings.Contains(msg, "未找到"), strings.Contains(msg, "unauthorized"), strings.Contains(msg, "401"):
+	case strings.Contains(msg, "api key"), strings.Contains(msg, "Credentials"), strings.Contains(msg, "not found"), strings.Contains(msg, "unauthorized"), strings.Contains(msg, "401"):
 		return false
 	default:
 		return true

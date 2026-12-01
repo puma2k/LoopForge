@@ -21,7 +21,7 @@ import (
 const knowledgeActivityLimit = 200
 
 // knowledgeActivity is one proxied agent tool call, kept in memory so the
-// 知识库 page can show which roles are actually using the knowledge base.
+// The knowledge base page can show which roles are actually using the knowledge base.
 type knowledgeActivity struct {
 	At        time.Time `json:"at"`
 	Tool      string    `json:"tool"`
@@ -60,7 +60,7 @@ func (l *knowledgeActivityLog) recent() []knowledgeActivity {
 	return out
 }
 
-// 路由: g.POST(knowledge.ProxyPath, h.proxyMCP)
+// Routing: g.POST(knowledge.ProxyPath, h.proxyMCP)
 //
 // Stateless Streamable HTTP MCP for agents. Only the read-only upstream tools
 // are listed or callable, and every call is narrowed to the project's sources.
@@ -113,7 +113,7 @@ func (h *knowledgeHandlers) handleProxyRPC(ctx context.Context, settings domain.
 			"protocolVersion": agentToolProtocolVersion(request.Params),
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]string{"name": domain.KnowledgeMCPServerID, "version": "1.0.0"},
-			"instructions":    "团队知识库（只读）。先 kb_search 检索，再用 kb_fetch 读原文；引用时附上 citation。",
+			"instructions":    "Team knowledge base (read-only). First search with kb_search, then use kb_fetch to read the original text; attach a citation when citing.",
 		})
 	case "ping":
 		return reply(map[string]any{})
@@ -136,7 +136,7 @@ func (h *knowledgeHandlers) handleProxyRPC(ctx context.Context, settings domain.
 			name = name[i+2:]
 		}
 		if !knowledge.IsReadOnlyTool(name) {
-			return fail(-32602, fmt.Sprintf("知识库工具 %s 不可用：Agent 只能只读检索，新知识请写入 knowledge.md 等待审核", params.Name))
+			return fail(-32602, fmt.Sprintf("Knowledge base tool %s Unavailable: Agent can only be retrieved read-only. Please write new knowledge to knowledge.md pending review", params.Name))
 		}
 		started := time.Now()
 		text, hits, err := h.callScoped(ctx, settings, claims.ProjectID, name, params.Arguments)
@@ -166,7 +166,7 @@ func (h *knowledgeHandlers) proxyTools(ctx context.Context, settings domain.Know
 	}
 	upstream, err := client.Tools(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("知识库不可达：%w", err)
+		return nil, fmt.Errorf("The knowledge base is unreachable: %w", err)
 	}
 	out := make([]map[string]any, 0, len(knowledge.ReadOnlyTools))
 	for _, tool := range upstream {
@@ -202,7 +202,7 @@ func (h *knowledgeHandlers) callScoped(ctx context.Context, settings domain.Know
 	case knowledge.ToolFetch, knowledge.ToolGetSource:
 		source := strings.TrimSpace(fmt.Sprint(valueOr(args["source"], "")))
 		if !knowledge.SourceAllowed(allowed, source) {
-			return "", 0, fmt.Errorf("知识库来源 %q 不在当前项目的授权范围", source)
+			return "", 0, fmt.Errorf("Knowledge base source %q is not within the scope of authorization of the current project", source)
 		}
 	}
 	client, err := knowledge.NewClient(settings)
@@ -230,7 +230,7 @@ func filterSourcesText(text string, allowed []string) (string, int, error) {
 		Sources []json.RawMessage `json:"sources"`
 	}
 	if err := json.Unmarshal([]byte(text), &payload); err != nil {
-		return "", 0, errors.New("知识库来源列表无法解析")
+		return "", 0, errors.New("Knowledge base source list cannot be parsed")
 	}
 	kept := make([]json.RawMessage, 0, len(payload.Sources))
 	for _, raw := range payload.Sources {

@@ -28,17 +28,17 @@ var fieldSpecs = [5]struct {
 	name     string
 	min, max int
 }{
-	{"分钟", 0, 59},
-	{"小时", 0, 23},
-	{"日", 1, 31},
-	{"月", 1, 12},
-	{"周", 0, 7},
+	{"minute", 0, 59},
+	{"hour", 0, 23},
+	{"day", 1, 31},
+	{"month", 1, 12},
+	{"weekday", 0, 7},
 }
 
 func Parse(expr string) (Schedule, error) {
 	fields := strings.Fields(strings.TrimSpace(expr))
 	if len(fields) != len(fieldSpecs) {
-		return Schedule{}, fmt.Errorf("cron 需为 5 段（分 时 日 月 周），例如 0 * * * *")
+		return Schedule{}, fmt.Errorf("cron must have 5 fields (minute hour day month weekday), e.g. 0 * * * *")
 	}
 	var bits [len(fieldSpecs)]uint64
 	for i, spec := range fieldSpecs {
@@ -62,13 +62,13 @@ func Parse(expr string) (Schedule, error) {
 func parseField(raw string, min, max int) (uint64, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return 0, fmt.Errorf("为空")
+		return 0, fmt.Errorf("empty")
 	}
 	var bits uint64
 	for _, part := range strings.Split(raw, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
-			return 0, fmt.Errorf("无效分段")
+			return 0, fmt.Errorf("invalid field")
 		}
 		step := 1
 		rangePart := part
@@ -76,7 +76,7 @@ func parseField(raw string, min, max int) (uint64, error) {
 			rangePart = part[:i]
 			n, err := strconv.Atoi(part[i+1:])
 			if err != nil || n <= 0 {
-				return 0, fmt.Errorf("步长无效")
+				return 0, fmt.Errorf("invalid step")
 			}
 			step = n
 		}
@@ -86,29 +86,29 @@ func parseField(raw string, min, max int) (uint64, error) {
 			if len(bounds) == 1 {
 				n, err := strconv.Atoi(bounds[0])
 				if err != nil {
-					return 0, fmt.Errorf("不是数字")
+					return 0, fmt.Errorf("not a number")
 				}
 				start, end = n, n
 			} else if len(bounds) == 2 {
 				a, err1 := strconv.Atoi(bounds[0])
 				b, err2 := strconv.Atoi(bounds[1])
 				if err1 != nil || err2 != nil {
-					return 0, fmt.Errorf("范围无效")
+					return 0, fmt.Errorf("invalid range")
 				}
 				start, end = a, b
 			} else {
-				return 0, fmt.Errorf("范围无效")
+				return 0, fmt.Errorf("invalid range")
 			}
 		}
 		if start < min || end > max || start > end {
-			return 0, fmt.Errorf("超出 %d-%d", min, max)
+			return 0, fmt.Errorf("out of range %d-%d", min, max)
 		}
 		for n := start; n <= end; n += step {
 			bits |= 1 << uint(n)
 		}
 	}
 	if bits == 0 {
-		return 0, fmt.Errorf("没有有效取值")
+		return 0, fmt.Errorf("no valid values")
 	}
 	return bits, nil
 }
@@ -144,5 +144,5 @@ func Next(expr string, after time.Time) (time.Time, error) {
 			return t.UTC(), nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("cron 在一年内没有下次执行时间")
+	return time.Time{}, fmt.Errorf("cron has no next run within one year")
 }

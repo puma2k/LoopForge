@@ -60,14 +60,14 @@ func TestWorkspaceControlConfigurationErrorsAreSpecific(t *testing.T) {
 	for _, tc := range []struct{ name, base, token, operation, want string }{
 		{"missing token", "http://127.0.0.1:1", "", domain.RunnerWorkspaceOperationPrepare, "AGENTFLOW_CONTROL_TOKEN"},
 		{"missing internal address", "", "configured", domain.RunnerWorkspaceOperationPrepare, "AGENTFLOW_API_URL"},
-		{"save operation", "http://127.0.0.1:1", "", domain.RunnerWorkspaceOperationCheckpoint, "保存工作区快照"},
-		{"restore operation", "http://127.0.0.1:1", "", domain.RunnerWorkspaceOperationRestore, "恢复工作区快照"},
+		{"save operation", "http://127.0.0.1:1", "", domain.RunnerWorkspaceOperationCheckpoint, "Save workspace snapshot"},
+		{"restore operation", "http://127.0.0.1:1", "", domain.RunnerWorkspaceOperationRestore, "Restore workspace snapshot"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e.ConfigureControl(ControlConfig{APIURL: tc.base, Token: tc.token})
 			e.ConfigurePlatformMCP("http://sandbox-only.invalid", "mcp-token")
 			_, err := e.requestWorkspaceCheckpoint(context.Background(), run, domain.RunnerWorkspaceRequest{Operation: tc.operation})
-			if !errors.Is(err, ErrWorkspaceControlConfiguration) || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "暂缓回收") {
+			if !errors.Is(err, ErrWorkspaceControlConfiguration) || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "deferred reclaim") {
 				t.Fatal(err)
 			}
 		})
@@ -78,7 +78,7 @@ func TestWorkspaceControlConfigurationErrorsAreSpecific(t *testing.T) {
 			defer server.Close()
 			e.ConfigureControl(ControlConfig{APIURL: server.URL, Token: "configured"})
 			_, err := e.requestWorkspaceCheckpoint(context.Background(), run, domain.RunnerWorkspaceRequest{Operation: domain.RunnerWorkspaceOperationPrepare})
-			if !errors.Is(err, ErrWorkspaceControlConfiguration) || !strings.Contains(err.Error(), "认证失败") {
+			if !errors.Is(err, ErrWorkspaceControlConfiguration) || !strings.Contains(err.Error(), "authentication failed") {
 				t.Fatal(err)
 			}
 		})

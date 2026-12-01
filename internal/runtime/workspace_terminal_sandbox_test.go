@@ -101,7 +101,7 @@ func TestWorkspaceTerminalRejectsUnknownDriverWithoutReleasingCaller(t *testing.
 	var pool TerminalPool
 	var released atomic.Int32
 	_, err := pool.HandleSandbox(context.Background(), unsupportedTerminalSandbox{t.TempDir()}, "run:1", domain.WorkspaceTerminalRequest{Operation: "open"}, func() { released.Add(1) })
-	if err == nil || !strings.Contains(err.Error(), "不能降级") {
+	if err == nil || !strings.Contains(err.Error(), "cannot fall back") {
 		t.Fatalf("unexpected error %v", err)
 	}
 	if released.Load() != 0 || pool.HasScope("run:1") {

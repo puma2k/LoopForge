@@ -238,7 +238,7 @@ func TestConversationWorkspaceRunnerReusesSurvivingDirectory(t *testing.T) {
 			err := controller.RestoreConversationWorkspaceIfNeeded(context.Background(), id)
 			blocked := scenario == "leased-cleanup" || scenario == "running-cleanup"
 			if blocked || scenario == "corrupt-snapshot" {
-				if err == nil || blocked && !strings.Contains(err.Error(), "尚在回收") || !blocked && !strings.Contains(err.Error(), "校验失败") {
+				if err == nil || blocked && !strings.Contains(err.Error(), "still being reclaimed") || !blocked && !strings.Contains(err.Error(), "validation failed") {
 					t.Fatalf("unsafe workspace was reused: %v", err)
 				}
 			} else if err != nil {

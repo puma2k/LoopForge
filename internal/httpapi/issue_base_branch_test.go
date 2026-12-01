@@ -72,7 +72,7 @@ func TestIssueBaseBranchCreateEditAndDefault(t *testing.T) {
 	if reset.Clarification.SessionID != "" || reset.Clarification.SessionUserID != 0 || reset.Clarification.Summary != "保留业务范围" || len(reset.Clarification.History) != 1 {
 		t.Fatalf("branch changes must discard the code session and preserve business answers: %+v", reset.Clarification)
 	}
-	if len(reset.Operations) == 0 || !strings.Contains(reset.Operations[len(reset.Operations)-1].Detail, "工作分支改为自动新建") {
+	if len(reset.Operations) == 0 || !strings.Contains(reset.Operations[len(reset.Operations)-1].Detail, "Working branches are automatically created") {
 		t.Fatalf("base branch change missing from audit log: %+v", reset.Operations)
 	}
 	requestJSON[map[string]any](t, h, http.MethodPost, "/api/issues", map[string]any{
@@ -99,7 +99,7 @@ func TestIssueBaseBranchRejectsMultiRepoCustomAndKeepsLegacyDefault(t *testing.T
 	}
 	h := &issuesHandlers{deps: &deps{repo: st}}
 	issue := domain.Issue{ProjectID: "platform", RepositoryIDs: []string{"branch-primary", "branch-secondary"}, BaseBranch: "feature/continue-work"}
-	if err := h.bindIssueRepositories(&issue); err == nil || !strings.Contains(err.Error(), "仅支持单个") {
+	if err := h.bindIssueRepositories(&issue); err == nil || !strings.Contains(err.Error(), "only supports a single") {
 		t.Fatalf("multi-repo custom branch must not be ignored: %v", err)
 	}
 	issue.BaseBranch = "main"
@@ -277,9 +277,9 @@ func TestImportTAPDRejectsInvalidLinksBeforeMCP(t *testing.T) {
 	}
 	h := New(st, engine.New(st, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	for _, tc := range []struct{ text, errorPart string }{
-		{"只有标题，没有链接", "无法识别"},
+		{"只有标题，没有链接", "unrecognized"},
 		{"https://example.test/tapd_fe/10000000/story/detail/1010000000100001332", "www.tapd.cn"},
-		{"【两个工作项】\nhttps://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100001332\nhttps://tapd.example.com/tapd_fe/10000000/task/detail/1010000000100001443", "多个不同"},
+		{"【两个工作项】\nhttps://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100001332\nhttps://tapd.example.com/tapd_fe/10000000/task/detail/1010000000100001443", "multiple different"},
 	} {
 		response := requestJSON[map[string]string](t, h, http.MethodPost, "/api/issues/import-tapd", map[string]any{
 			"projectId": "platform", "repositoryId": repoID, "url": tc.text,
@@ -344,7 +344,7 @@ func TestIssueRejectsExplicitSharedWorkBranchesAndNormalizesLegacyEdits(t *testi
 		response := requestJSON[map[string]string](t, h, http.MethodPost, "/api/issues", map[string]any{
 			"projectId": "platform", "title": "不可直接处理共享分支", "repositoryId": repository.ID, "baseBranch": branch,
 		}, http.StatusBadRequest)
-		if !strings.Contains(response["error"], "共享分支") {
+		if !strings.Contains(response["error"], "shared branch") {
 			t.Fatalf("shared branch must produce an actionable validation error: %+v", response)
 		}
 	}

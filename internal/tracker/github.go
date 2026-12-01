@@ -57,11 +57,11 @@ func (s *Service) githubClientForRun(project, localProjectID, gitToken string) (
 	}
 	if token := strings.TrimSpace(gitToken); token != "" {
 		g.token = token
-		return g, "本轮责任人的 Git Token", nil
+		return g, "Git token of this round's owner", nil
 	}
 	local := strings.TrimSpace(localProjectID)
 	if s.projectAuth == nil || local == "" {
-		return g, "首个绑定该仓库的项目 Owner 的 Git Token", nil
+		return g, "Git token of the first project Owner bound to this repository", nil
 	}
 	for _, repo := range s.projectAuth.Repositories() {
 		if repo.Provider != "github" || repo.GongfengProjectID != project || repo.ProjectID != local {
@@ -71,9 +71,9 @@ func (s *Service) githubClientForRun(project, localProjectID, gitToken string) (
 		if p, found := s.projectAuth.Project(local); found {
 			g.token = s.githubTokenForUser(p.OwnerID)
 		}
-		return g, "项目 " + local + " Owner 的 Git Token", nil
+		return g, "Git token of project " + local + " Owner", nil
 	}
-	return g, "首个绑定该仓库的项目 Owner 的 Git Token", nil
+	return g, "Git token of the first project Owner bound to this repository", nil
 }
 
 func (s *Service) githubTokenForUser(userID int64) string {

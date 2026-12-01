@@ -31,7 +31,7 @@ var (
 // failed because it was missing. The body selects an engine id, not a package.
 func (h *assistantHandlers) installCLI(c *gin.Context) {
 	if _, ok := h.requestUser(c.Request, true); !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后再安装 CLI"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Sign in before installing the CLI"})
 		return
 	}
 	var body struct {
@@ -47,7 +47,7 @@ func (h *assistantHandlers) installCLI(c *gin.Context) {
 // or reloaded. The button reads this instead of remembering the click locally.
 func (h *assistantHandlers) cliInstallStatus(c *gin.Context) {
 	if _, ok := h.requestUser(c.Request, true); !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后再安装 CLI"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Sign in before installing the CLI"})
 		return
 	}
 	h.answerCLIInstall(c, c.Query("engine"), false)
@@ -56,7 +56,7 @@ func (h *assistantHandlers) cliInstallStatus(c *gin.Context) {
 func (h *assistantHandlers) answerCLIInstall(c *gin.Context, raw string, start bool) {
 	engine := assistantInstallEngine(raw)
 	if !runtime.OnDemandInstallable(engine) && (start || engine != runtime.AgentCLIZCode) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "这个 CLI 不能从对话里安装"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "This CLI cannot be installed from chat"})
 		return
 	}
 	if !start {
@@ -156,7 +156,7 @@ func (h *assistantHandlers) noteCLIInstalled(engine string) {
 }
 
 func assistantCLIInstalledNotice(engine string) string {
-	return assistantEngineLabel(engine) + " 已安装，请重新发送。"
+	return assistantEngineLabel(engine) + " installed; please resend."
 }
 
 func assistantInstallEngine(id string) string {

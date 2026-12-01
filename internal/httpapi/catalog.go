@@ -29,7 +29,7 @@ func (h *catalogHandlers) canManageProjectRepositories(c *gin.Context, projectID
 	}
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return false
 	}
 	if h.isPlatformAdmin(c.Request) {
@@ -38,7 +38,7 @@ func (h *catalogHandlers) canManageProjectRepositories(c *gin.Context, projectID
 	if project, ok := h.repo.Project(projectID); ok && project.OwnerID == user.ID {
 		return true
 	}
-	c.JSON(403, gin.H{"error": "只有项目 Owner 或平台管理员可以管理项目仓库"})
+	c.JSON(403, gin.H{"error": "Only the project Owner or a platform admin can manage project repositories"})
 	return false
 }
 
@@ -60,7 +60,7 @@ func (h *catalogHandlers) repositories(c *gin.Context) {
 			respond(c, err)
 			return
 		}
-		// 清除引用了该仓库的项目默认仓库设置
+		// Clear project default-repository settings that referenced this repository
 		for _, p := range h.repo.Projects() {
 			if p.DefaultRepositoryID == id {
 				p.DefaultRepositoryID = ""
@@ -138,12 +138,12 @@ func (h *catalogHandlers) repositories(c *gin.Context) {
 		// Git operations validate the user's key and the pinned host keys.
 		if body.RepoURL != "" && body.URL != "" {
 			if other, err := gitwork.ParseSSHRemote(body.URL); err != nil || other.URL != remote.URL {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "repoUrl 与 url 指向不同仓库"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "repoUrl and url point to different repositories"})
 				return
 			}
 		}
 		if !validCLIBaseURL(v.WebURL) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "仓库网页地址必须是无凭据的 HTTP(S) 地址"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "The repository web URL must be an HTTP(S) address without credentials"})
 			return
 		}
 		v.Provider, v.CloneURL, v.GongfengProjectID = domain.RepositoryProviderSSH, remote.URL, ""
@@ -175,17 +175,17 @@ func (h *catalogHandlers) repositories(c *gin.Context) {
 			}
 			other, _, err := gitwork.GitHTTPRepositoryURL(candidate)
 			if err != nil || other != remote {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "仓库地址与 cloneUrl 不一致"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Repository URL does not match cloneUrl"})
 				return
 			}
 		}
 		if !validCLIBaseURL(v.WebURL) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "仓库网页地址必须是不含凭据的 HTTP(S) 地址"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "The repository web URL must be an HTTP(S) address without credentials"})
 			return
 		}
 		endpoint, _ := gitwork.GitHTTPRemoteEndpoint(remote)
 		if (v.Provider == domain.RepositoryProviderHTTPS || v.Provider == domain.RepositoryProviderHTTP) && v.Provider != endpoint.Scheme {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "仓库地址与所选 HTTP(S) 协议不一致"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Repository URL does not match the selected HTTP(S) protocol"})
 			return
 		}
 		v.Provider, v.CloneURL, v.GongfengProjectID = endpoint.Scheme, remote, ""
@@ -216,13 +216,13 @@ func (h *catalogHandlers) repositories(c *gin.Context) {
 	if primary != "" {
 		info, ok := domain.ParseRepositoryURL(primary)
 		if !ok {
-			c.JSON(400, gin.H{"error": "请填写完整的 GitHub、HTTP(S) 或 Git SSH 仓库地址"})
+			c.JSON(400, gin.H{"error": "Provide a complete GitHub, HTTP(S), or Git SSH repository URL"})
 			return
 		}
 		if body.RepoURL != "" && body.URL != "" {
 			other, ok := domain.ParseRepositoryURL(body.URL)
 			if !ok || other.Project != info.Project {
-				c.JSON(400, gin.H{"error": "repoUrl 与 url 指向不同仓库"})
+				c.JSON(400, gin.H{"error": "repoUrl and url point to different repositories"})
 				return
 			}
 		}
@@ -244,7 +244,7 @@ func (h *catalogHandlers) repositories(c *gin.Context) {
 				parsed, parsedOK = info, true
 			}
 		} else if !strings.HasPrefix(v.GongfengProjectID, "github:") && !domain.IsSafeGongfengProjectID(v.GongfengProjectID) {
-			c.JSON(400, map[string]string{"error": "仓库链接无法识别：请提供有效的 GitHub 仓库地址"})
+			c.JSON(400, map[string]string{"error": "Unrecognized repository link: provide a valid GitHub repository URL"})
 			return
 		}
 	}
@@ -274,7 +274,7 @@ func (h *catalogHandlers) repositories(c *gin.Context) {
 		}
 	}
 	if v.ProjectID == "" || v.Name == "" || v.GongfengProjectID == "" {
-		c.JSON(400, map[string]string{"error": "请提供 projectId 和 GitHub 仓库地址 repoUrl，名称和仓库标识会自动识别"})
+		c.JSON(400, map[string]string{"error": "Provide projectId and GitHub repository URL repoUrl; name and repository id are detected automatically"})
 		return
 	}
 	if strings.HasPrefix(v.GongfengProjectID, "github:") {
@@ -294,16 +294,16 @@ func (h *catalogHandlers) repositories(c *gin.Context) {
 		v.DefaultBranch = "master"
 	}
 	if domain.URLHasCredentials(v.WebURL) {
-		c.JSON(400, map[string]string{"error": "webUrl 不能包含账号、密码或 Token，请去掉 @ 前的部分"})
+		c.JSON(400, map[string]string{"error": "webUrl must not include username, password, or token; remove the part before @"})
 		return
 	}
 	if v.CloneURL != "" {
 		if domain.URLHasCredentials(v.CloneURL) {
-			c.JSON(400, map[string]string{"error": "cloneUrl 不能包含账号、密码或 Token，请去掉 @ 前的部分，并在个人配置中填写 Git Token"})
+			c.JSON(400, map[string]string{"error": "cloneUrl must not include username, password, or token; remove the part before @ and set a Git token in personal settings"})
 			return
 		}
 		if err := gitwork.ValidateRemoteURL(v.CloneURL, !authRequired() || h.isPlatformAdmin(c.Request)); err != nil {
-			c.JSON(400, map[string]string{"error": "cloneUrl 无效：" + err.Error()})
+			c.JSON(400, map[string]string{"error": "Invalid cloneUrl: " + err.Error()})
 			return
 		}
 	}
@@ -356,15 +356,15 @@ func (h *catalogHandlers) agents(c *gin.Context) {
 					v.ProjectID = strings.TrimSpace(existing.ProjectID)
 				}
 				if existing.ProjectID != "" && existing.ProjectID != v.ProjectID {
-					c.JSON(http.StatusConflict, map[string]string{"error": "角色标识已被其他项目使用"})
+					c.JSON(http.StatusConflict, map[string]string{"error": "Role id is already used by another project"})
 					return
 				}
 			} else if err := domain.ValidateResourceID(v.ID); err != nil {
-				c.JSON(http.StatusBadRequest, map[string]string{"error": "角色" + err.Error()})
+				c.JSON(http.StatusBadRequest, map[string]string{"error": "Role " + err.Error()})
 				return
 			}
 			if v.ProjectID == "" {
-				c.JSON(http.StatusBadRequest, map[string]string{"error": "角色需要 projectId"})
+				c.JSON(http.StatusBadRequest, map[string]string{"error": "Role requires projectId"})
 				return
 			}
 			if _, ok := h.repo.Project(v.ProjectID); !ok {
@@ -384,7 +384,7 @@ func (h *catalogHandlers) agents(c *gin.Context) {
 			}
 			existing, hadExisting := h.repo.Agent(v.ID)
 			if hadExisting && existing.Shared && !v.Shared && h.sharedScheduleReferences("agent", v.ID) {
-				c.JSON(http.StatusConflict, map[string]string{"error": "该角色仍被共享任务引用，不能取消共享"})
+				c.JSON(http.StatusConflict, map[string]string{"error": "This role is still referenced by shared jobs and cannot be unshared"})
 				return
 			}
 			if v.Version == 0 {
@@ -432,7 +432,7 @@ func validateCatalogAgentExecutor(agent *domain.AgentDefinition) error {
 	}
 	executor, ok := repo.BuiltInExecutor(agent.ExecutorID)
 	if !ok {
-		return fmt.Errorf("不支持的 CLI：%s", agent.ExecutorID)
+		return fmt.Errorf("Unsupported CLI: %s", agent.ExecutorID)
 	}
 	return domain.ValidateAgentEffort(agent.Effort, executor.Kind)
 }
@@ -467,11 +467,11 @@ func (h *catalogHandlers) agent(c *gin.Context) {
 		if c.Request.Method == http.MethodDelete {
 			v, _ := h.repo.Agent(id)
 			if v.Shared {
-				c.JSON(http.StatusConflict, map[string]string{"error": "共享状态的角色不能删除，请先取消共享"})
+				c.JSON(http.StatusConflict, map[string]string{"error": "A shared role cannot be deleted; unshare it first"})
 				return
 			}
 			if referencing := h.repo.WorkflowNamesUsingAgent(v); len(referencing) > 0 {
-				c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("角色仍被 %d 个流程引用（%s），请先解除引用", len(referencing), strings.Join(referencing, ", "))})
+				c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("Role is still referenced by %d workflows (%s); remove the references first", len(referencing), strings.Join(referencing, ", "))})
 				return
 			}
 			if err := h.repo.DeleteAgent(id); err != nil {
@@ -504,7 +504,7 @@ func (h *catalogHandlers) agent(c *gin.Context) {
 			return
 		}
 		if current.Shared && !restored.Shared && h.sharedScheduleReferences("agent", id) {
-			c.JSON(http.StatusConflict, map[string]string{"error": "该角色仍被共享任务引用，不能取消共享"})
+			c.JSON(http.StatusConflict, map[string]string{"error": "This role is still referenced by shared jobs and cannot be unshared"})
 			return
 		}
 		stored, err := h.repo.RestoreAgentRevision(c.Param("rev"))
@@ -528,7 +528,7 @@ func (h *catalogHandlers) agent(c *gin.Context) {
 		}
 		if _, exists := h.repo.Agent(req.ID); !exists {
 			if err := domain.ValidateResourceID(req.ID); err != nil {
-				c.JSON(http.StatusBadRequest, map[string]string{"error": "角色" + err.Error()})
+				c.JSON(http.StatusBadRequest, map[string]string{"error": "Role " + err.Error()})
 				return
 			}
 		}
@@ -554,7 +554,7 @@ func (h *catalogHandlers) agent(c *gin.Context) {
 			if !ok || userID <= 0 || !slices.ContainsFunc(project.Members, func(member domain.ProjectMember) bool {
 				return member.UserID == userID
 			}) {
-				c.JSON(http.StatusForbidden, gin.H{"error": "无权复制源项目中未共享的角色"})
+				c.JSON(http.StatusForbidden, gin.H{"error": "Not allowed to copy an unshared role from the source project"})
 				return
 			}
 		}
@@ -597,7 +597,7 @@ func (h *catalogHandlers) shareAgentAssets(agent domain.AgentDefinition) error {
 	return h.repo.ShareAgentAssets(agent)
 }
 
-var errPersonalMCPCloneRequiresLogin = errors.New("复制包含个人 MCP 的角色前请先登录")
+var errPersonalMCPCloneRequiresLogin = errors.New("Sign in before copying a role that includes personal MCP servers")
 
 func (h *catalogHandlers) cloneAgentMCPServers(ids []string, projectID string, userID int64, canCopyProject func(string) bool) ([]string, error) {
 	out := make([]string, 0, len(ids))
@@ -689,10 +689,10 @@ func normalizeGlobalRule(st *repo.Store, v *domain.RuleDefinition) error {
 		}
 		wf, ok := st.Workflow(id)
 		if !ok {
-			return fmt.Errorf("LOOP %q 不存在", id)
+			return fmt.Errorf("LOOP %q does not exist", id)
 		}
 		if !wf.Generic && wf.ProjectID != v.ProjectID && !wf.Shared {
-			return fmt.Errorf("LOOP %q 不属于当前项目", id)
+			return fmt.Errorf("LOOP %q does not belong to the current project", id)
 		}
 		seen[id] = struct{}{}
 		ids = append(ids, id)
@@ -711,10 +711,10 @@ func (h *catalogHandlers) rules(c *gin.Context) {
 		return
 	}
 	if c.Request.Method == http.MethodDelete {
-		h.deleteCatalogAsset(c, "规则", "rule not found", func(id string) (bool, bool) {
+		h.deleteCatalogAsset(c, "rule", "rule not found", func(id string) (bool, bool) {
 			item, ok := h.repo.Rule(id)
 			return item.Shared, ok
-		}, func(id string) []string { return h.agentNamesReferencing("rule", id) }, "角色", h.repo.DeleteRule)
+		}, func(id string) []string { return h.agentNamesReferencing("rule", id) }, "role", h.repo.DeleteRule)
 		return
 	}
 	if c.Request.Method == http.MethodPut {
@@ -734,7 +734,7 @@ func (h *catalogHandlers) rules(c *gin.Context) {
 				c.JSON(409, map[string]string{"error": "rule id is already used by another project"})
 				return
 			} else if hadExisting && existing.Shared && !v.Shared && h.sharedAgentReferences("rule", v.ID) {
-				c.JSON(409, map[string]string{"error": "该规则仍被共享角色引用，不能取消共享"})
+				c.JSON(409, map[string]string{"error": "This rule is still referenced by shared roles and cannot be unshared"})
 				return
 			}
 			if err := normalizeGlobalRule(h.repo, &v); err != nil {
@@ -767,10 +767,10 @@ func (h *catalogHandlers) skills(c *gin.Context) {
 		return
 	}
 	if c.Request.Method == http.MethodDelete {
-		h.deleteCatalogAsset(c, "技能", "skill not found", func(id string) (bool, bool) {
+		h.deleteCatalogAsset(c, "skill", "skill not found", func(id string) (bool, bool) {
 			item, ok := h.repo.Skill(id)
 			return item.Shared, ok
-		}, func(id string) []string { return h.agentNamesReferencing("skill", id) }, "角色", h.repo.DeleteSkill)
+		}, func(id string) []string { return h.agentNamesReferencing("skill", id) }, "role", h.repo.DeleteSkill)
 		return
 	}
 	if c.Request.Method == http.MethodPut {
@@ -790,7 +790,7 @@ func (h *catalogHandlers) skills(c *gin.Context) {
 				c.JSON(409, map[string]string{"error": "skill id is already used by another project"})
 				return
 			} else if ok && existing.Shared && !v.Shared && (h.sharedAgentReferences("skill", v.ID) || h.sharedScheduleReferences("skill", v.ID)) {
-				c.JSON(409, map[string]string{"error": "该技能仍被共享角色或共享任务引用，不能取消共享"})
+				c.JSON(409, map[string]string{"error": "This skill is still referenced by shared roles or shared jobs and cannot be unshared"})
 				return
 			}
 			// Metadata updates preserve stored files and their source.
@@ -860,16 +860,16 @@ func (h *catalogHandlers) deleteCatalogAsset(c *gin.Context, kind, notFound stri
 		c.JSON(http.StatusNotFound, map[string]string{"error": notFound})
 		return
 	}
-	if kind == "沙箱" && (id == "local" || id == repo.GenericDockerSandboxID) {
-		c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("内置沙箱 %s 不能删除", id)})
+	if kind == "sandbox" && (id == "local" || id == repo.GenericDockerSandboxID) {
+		c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("Built-in sandbox %s cannot be deleted", id)})
 		return
 	}
 	if shared {
-		c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("共享状态的%s不能删除，请先取消共享", kind)})
+		c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("A shared %s cannot be deleted; unshare it first", kind)})
 		return
 	}
 	if names := refs(id); len(names) > 0 {
-		c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("%s仍被 %d 个%s引用（%s），请先解除引用", kind, len(names), refKind, strings.Join(names, ", "))})
+		c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("%s is still referenced by %d %s (%s); remove the references first", kind, len(names), refKind, strings.Join(names, ", "))})
 		return
 	}
 	if err := del(id); err != nil {
@@ -919,10 +919,10 @@ func (h *catalogHandlers) sandboxes(c *gin.Context) {
 		return
 	}
 	if c.Request.Method == http.MethodDelete {
-		h.deleteCatalogAsset(c, "沙箱", "sandbox not found", func(id string) (bool, bool) {
+		h.deleteCatalogAsset(c, "sandbox", "sandbox not found", func(id string) (bool, bool) {
 			item, ok := h.repo.Sandbox(id)
 			return item.Shared, ok
-		}, func(id string) []string { return h.workflowNamesReferencingSandbox(id) }, "流程", h.repo.DeleteSandbox)
+		}, func(id string) []string { return h.workflowNamesReferencingSandbox(id) }, "workflow", h.repo.DeleteSandbox)
 		return
 	}
 	if c.Request.Method == http.MethodPut {
@@ -940,16 +940,16 @@ func (h *catalogHandlers) sandboxes(c *gin.Context) {
 				if v.ProjectID == "" {
 					v.ProjectID = existing.ProjectID
 				}
-			} else if err := h.validateEnvironmentAsset(v.ID, v.Name, v.ProjectID, "沙箱"); err != nil {
+			} else if err := h.validateEnvironmentAsset(v.ID, v.Name, v.ProjectID, "sandbox"); err != nil {
 				respond(c, err)
 				return
 			}
 			if exists && existing.ProjectID != "" && existing.ProjectID != v.ProjectID {
-				c.JSON(http.StatusConflict, map[string]string{"error": "沙箱标识已被其他项目使用"})
+				c.JSON(http.StatusConflict, map[string]string{"error": "Sandbox id is already used by another project"})
 				return
 			}
 			if !v.Shared && (reserved || exists && existing.Shared && h.sharedWorkflowUsesSandbox(v.ID)) {
-				c.JSON(http.StatusConflict, map[string]string{"error": "该沙箱仍被共享 LOOP 引用，不能取消共享"})
+				c.JSON(http.StatusConflict, map[string]string{"error": "This sandbox is still referenced by shared LOOPs and cannot be unshared"})
 				return
 			}
 			respond(c, h.repo.PutSandbox(v))
@@ -983,10 +983,10 @@ func filterOwnedByProject[T any](items []T, projectID string, owner func(T) stri
 
 func (h *catalogHandlers) validateEnvironmentAsset(id, name, projectID, kind string) error {
 	if id == "" || strings.TrimSpace(name) == "" || projectID == "" {
-		return fmt.Errorf("%s 需要 id、name 和 projectId", kind)
+		return fmt.Errorf("%s requires id, name, and projectId", kind)
 	}
 	if _, ok := h.repo.Project(projectID); !ok {
-		return fmt.Errorf("项目不存在")
+		return fmt.Errorf("Project does not exist")
 	}
 	return nil
 }
@@ -1056,13 +1056,13 @@ func (h *catalogHandlers) workflows(c *gin.Context) {
 				return
 			}
 			if previous, exists := h.repo.Workflow(v.ID); exists && previous.Shared && !v.Shared && h.sharedScheduleReferences("sop", v.ID) {
-				c.JSON(http.StatusConflict, map[string]string{"error": "该 LOOP 仍被共享任务引用，不能取消共享"})
+				c.JSON(http.StatusConflict, map[string]string{"error": "This LOOP is still referenced by shared jobs and cannot be unshared"})
 				return
 			}
 
 			if id := v.Preview.SelectedExecutorID(); v.Preview.Static() && id != "" {
 				if _, supported := repo.BuiltInExecutor(id); !supported {
-					c.JSON(http.StatusBadRequest, gin.H{"error": "前端预览使用了不支持的 CLI：" + id})
+					c.JSON(http.StatusBadRequest, gin.H{"error": "Frontend preview uses an unsupported CLI: " + id})
 					return
 				}
 			}
@@ -1079,7 +1079,7 @@ func (h *catalogHandlers) workflows(c *gin.Context) {
 			}
 			if _, generic := h.repo.GenericTemplateByWorkflow(v.ID); generic {
 				if !h.isPlatformAdmin(c.Request) {
-					c.JSON(http.StatusConflict, map[string]string{"error": "通用模板为只读，请先复制到本项目再修改"})
+					c.JSON(http.StatusConflict, map[string]string{"error": "Generic templates are read-only; copy to this project before editing"})
 					return
 				}
 				if _, ok := h.requireWorkflowSandbox(c, v); !ok {
@@ -1136,8 +1136,8 @@ func (h *catalogHandlers) workflows(c *gin.Context) {
 	}
 }
 
-// requireWorkflowSandbox 校验固定沙箱：标识必填且档案必须存在。
-// 校验失败时已写好 400 响应，调用方直接返回即可。
+// requireWorkflowSandbox validates a fixed sandbox: id is required and the profile must exist.
+// On failure a 400 response is already written; the caller should return immediately.
 func (h *catalogHandlers) requireWorkflowSandbox(c *gin.Context, wf domain.WorkflowDefinition) (domain.SandboxProfile, bool) {
 	if wf.AutoSelectSandbox {
 		return domain.SandboxProfile{}, true
@@ -1154,7 +1154,7 @@ func (h *catalogHandlers) requireWorkflowSandbox(c *gin.Context, wf domain.Workf
 	return profile, true
 }
 
-// respondWorkflowSaveError 统一 LOOP 保存失败响应：版本冲突回 409，其余交给 respond。
+// respondWorkflowSaveError maps LOOP save failures: version conflicts -> 409, others via respond.
 func respondWorkflowSaveError(c *gin.Context, err error) {
 	if strings.Contains(err.Error(), "revision conflict") {
 		c.JSON(http.StatusConflict, map[string]string{"error": err.Error()})
@@ -1187,12 +1187,12 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 		if v.Generic {
 			// Ordinary users cannot edit or delete a platform template in place.
 			// Platform admins save via PUT /api/workflows; delete stays forbidden.
-			c.JSON(http.StatusConflict, map[string]string{"error": "通用模板不可删除，平台管理员请直接保存修改"})
+			c.JSON(http.StatusConflict, map[string]string{"error": "Generic templates cannot be deleted; platform admins should save edits directly"})
 			return
 		}
 		for _, run := range h.repo.Runs() {
 			if run.WorkflowID == id && (run.Status == "running" || run.Status == "waiting") {
-				c.JSON(409, map[string]string{"error": "该 LOOP 还有进行中的运行，请先终止后再删除"})
+				c.JSON(409, map[string]string{"error": "This LOOP still has running executions; stop them before deleting"})
 				return
 			}
 		}
@@ -1203,7 +1203,7 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 			}
 		}
 		if len(boundIssues) > 0 {
-			c.JSON(409, map[string]string{"error": fmt.Sprintf("该 LOOP 仍被 %d 个未关闭的 Issue 绑定（%s），请先改绑", len(boundIssues), strings.Join(boundIssues, ", "))})
+			c.JSON(409, map[string]string{"error": fmt.Sprintf("This LOOP is still bound to %d open issues (%s); rebind them first", len(boundIssues), strings.Join(boundIssues, ", "))})
 			return
 		}
 		if err := h.repo.DeleteWorkflow(id); err != nil {
@@ -1238,7 +1238,7 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 			return
 		}
 		if v.Shared && !restored.Shared && h.sharedScheduleReferences("sop", id) {
-			c.JSON(http.StatusConflict, map[string]string{"error": "该 LOOP 仍被共享任务引用，不能取消共享"})
+			c.JSON(http.StatusConflict, map[string]string{"error": "This LOOP is still referenced by shared jobs and cannot be unshared"})
 			return
 		}
 		stored, err := h.repo.RestoreWorkflowRevision(c.Param("rev"))
@@ -1277,7 +1277,7 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 			return
 		}
 		if !h.isPlatformAdmin(c.Request) {
-			c.JSON(http.StatusConflict, map[string]string{"error": "只有平台管理员可以编辑通用模板角色"})
+			c.JSON(http.StatusConflict, map[string]string{"error": "Only platform admins can edit generic template roles"})
 			return
 		}
 		var agent domain.AgentDefinition
@@ -1294,7 +1294,7 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 		}
 		saved, err := h.repo.UpdateGenericAgent(id, agent)
 		if err != nil {
-			if strings.Contains(err.Error(), "不属于") {
+			if strings.Contains(err.Error(), "does not belong") {
 				c.JSON(http.StatusNotFound, map[string]string{"error": err.Error()})
 				return
 			}
@@ -1308,7 +1308,7 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 		}
 		if v.Generic {
 			if !h.isPlatformAdmin(c.Request) {
-				c.JSON(http.StatusConflict, map[string]string{"error": "通用模板为只读，请先复制到本项目再修改"})
+				c.JSON(http.StatusConflict, map[string]string{"error": "Generic templates are read-only; copy to this project before editing"})
 				return
 			}
 			stored, err := h.repo.PublishGenericWorkflow(id)
@@ -1345,7 +1345,7 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 		// regular LOOP or the template itself, may occupy it, otherwise the
 		// store row would shadow the built-in catalog entry.
 		if _, taken := h.repo.GenericTemplateByWorkflow(req.ID); taken {
-			c.JSON(http.StatusConflict, map[string]string{"error": "该 ID 与平台通用模板冲突，请换一个 ID"})
+			c.JSON(http.StatusConflict, map[string]string{"error": "This id conflicts with a platform generic template; choose another id"})
 			return
 		}
 		req.ProjectID = strings.TrimSpace(req.ProjectID)
@@ -1361,7 +1361,7 @@ func (h *catalogHandlers) workflow(c *gin.Context) {
 		} else if req.SandboxProfileID != "" {
 			profile, ok := h.repo.Sandbox(req.SandboxProfileID)
 			if !ok || !domain.CatalogVisible(profile.ProjectID, profile.Shared, req.ProjectID) {
-				c.JSON(http.StatusBadRequest, map[string]string{"error": "所选运行沙箱已不可用，请刷新后重新选择。"})
+				c.JSON(http.StatusBadRequest, map[string]string{"error": "The selected run sandbox is no longer available; refresh and choose again."})
 				return
 			}
 			v.AutoSelectSandbox, v.SandboxProfileID = false, profile.ID
@@ -1399,13 +1399,13 @@ func (h *catalogHandlers) validateWorkflowProjectCredentials(c *gin.Context, wf 
 		return true
 	}
 	if _, generic := h.repo.GenericTemplateByWorkflow(wf.ID); generic || wf.Generic {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请复制通用模板到当前项目后绑定项目凭据"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Copy the generic template into the current project before binding project credentials"})
 		return false
 	}
 	user, ok := h.requestUser(c.Request, true)
 	use, _ := h.projectCredentialAccess(c.Request, wf.ProjectID, user.ID)
 	if !ok || !use {
-		c.JSON(http.StatusForbidden, gin.H{"error": "无权在该 LOOP 中绑定项目凭据"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Not allowed to bind project credentials on this LOOP"})
 		return false
 	}
 	if _, err := h.repo.ProjectCredentialVariableNames(c.Request.Context(), wf.ProjectID, wf.ProjectCredentialIDs); err != nil {

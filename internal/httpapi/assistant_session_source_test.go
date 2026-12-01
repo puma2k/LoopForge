@@ -95,9 +95,9 @@ func TestDeleteScheduledSessionsForTaskRemovesOnlyThatTask(t *testing.T) {
 	user, _ := st.UserByLoginName("delete-source")
 	now := time.Now().UTC()
 	for _, item := range []domain.AssistantSession{
-		{ID: "job-1-a", Source: domain.AssistantSourceScheduled, TaskID: "job-1", Title: "定时 · A", CreatedAt: now, UpdatedAt: now},
-		{ID: "job-1-b", Source: domain.AssistantSourceScheduled, TaskID: "job-1", Title: "定时 · B", CreatedAt: now, UpdatedAt: now},
-		{ID: "job-2-a", Source: domain.AssistantSourceScheduled, TaskID: "job-2", Title: "定时 · C", CreatedAt: now, UpdatedAt: now},
+		{ID: "job-1-a", Source: domain.AssistantSourceScheduled, TaskID: "job-1", Title: "Schedule · A", CreatedAt: now, UpdatedAt: now},
+		{ID: "job-1-b", Source: domain.AssistantSourceScheduled, TaskID: "job-1", Title: "Schedule · B", CreatedAt: now, UpdatedAt: now},
+		{ID: "job-2-a", Source: domain.AssistantSourceScheduled, TaskID: "job-2", Title: "Schedule · C", CreatedAt: now, UpdatedAt: now},
 		{ID: "chat-a", Source: domain.AssistantSourceChat, Title: "普通对话", CreatedAt: now, UpdatedAt: now},
 	} {
 		if err := st.PutAssistantSession(user.ID, item); err != nil {

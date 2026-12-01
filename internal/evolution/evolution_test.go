@@ -57,7 +57,7 @@ func TestDiagnoseAttributesFailuresToAgents(t *testing.T) {
 	if f.AssetKind != domain.EvoAssetAgent || f.AssetID != "coder" || f.Status != domain.EvoFindingOpen || f.ProjectID != "p1" {
 		t.Fatalf("unexpected finding %+v", f)
 	}
-	if f.Severity != "medium" || len(f.SampleRunIDs) != 2 || !strings.Contains(f.Title, "2 次节点失败") {
+	if f.Severity != "medium" || len(f.SampleRunIDs) != 2 || !strings.Contains(f.Title, "2 node failure(s)") {
 		t.Fatalf("unexpected severity/samples/title %+v", f)
 	}
 	if !strings.Contains(f.Summary, "编译失败") {
@@ -168,15 +168,15 @@ func TestSummarizeFeedbackOnlyFinding(t *testing.T) {
 		return domain.EvoReplay{Group: group, SourceScore: 2, Outcome: outcome}
 	}
 	s := Summarize([]domain.EvoReplay{clean(domain.EvoGroupDiagnosis, domain.EvoOutcomeSame), clean(domain.EvoGroupRegression, domain.EvoOutcomeSame)})
-	if !s.Passed || !strings.Contains(s.Verdict, "反馈类问题") || !strings.Contains(s.Verdict, "结论也没有变化") {
+	if !s.Passed || !strings.Contains(s.Verdict, "feedback issue") || !strings.Contains(s.Verdict, "conclusions also did not change") {
 		t.Fatalf("feedback-only finding without regressions should pass with a review hint: %+v", s)
 	}
 	s = Summarize([]domain.EvoReplay{clean(domain.EvoGroupDiagnosis, domain.EvoOutcomeChanged), clean(domain.EvoGroupRegression, domain.EvoOutcomeSame)})
-	if !s.Passed || s.Changed != 1 || s.Unchanged != 1 || !strings.Contains(s.Verdict, "1 个回放按新正文改变了结论") {
+	if !s.Passed || s.Changed != 1 || s.Unchanged != 1 || !strings.Contains(s.Verdict, "1 replay(s) changed conclusion under the new body") {
 		t.Fatalf("a changed verdict on a feedback sample should pass and be reported: %+v", s)
 	}
 	s = Summarize([]domain.EvoReplay{clean(domain.EvoGroupDiagnosis, domain.EvoOutcomeRegressed), clean(domain.EvoGroupRegression, domain.EvoOutcomeSame)})
-	if s.Passed || !strings.Contains(s.Verdict, "1 个退化") {
+	if s.Passed || !strings.Contains(s.Verdict, "1 regression(s)") {
 		t.Fatalf("feedback-only regression must fail: %+v", s)
 	}
 	s = Summarize([]domain.EvoReplay{{Group: domain.EvoGroupDiagnosis, SourceScore: 0, Outcome: domain.EvoOutcomeSame}, clean(domain.EvoGroupDiagnosis, domain.EvoOutcomeSame)})
@@ -206,14 +206,14 @@ func TestSummarizeVerdict(t *testing.T) {
 		passed bool
 		prefix string
 	}{
-		{"empty", nil, false, "没有可回放"},
-		{"in progress", replays(domain.EvoOutcomeFixed, ""), false, "回放进行中 1/2"},
-		{"fixed", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeSame), true, "通过"},
-		{"fixed with one regression", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeFixed, domain.EvoOutcomeRegressed), true, "通过"},
-		{"tie", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeRegressed), false, "未通过：修好 1"},
-		{"two regressions", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeFixed, domain.EvoOutcomeFixed, domain.EvoOutcomeRegressed, domain.EvoOutcomeRegressed), false, "未通过"},
-		{"nothing fixed", replays(domain.EvoOutcomeSame), false, "未通过：没有修好"},
-		{"all blocked", replays(domain.EvoOutcomeBlocked), false, "全部回放被"},
+		{"empty", nil, false, "no replayable"},
+		{"in progress", replays(domain.EvoOutcomeFixed, ""), false, "replay in progress 1/2"},
+		{"fixed", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeSame), true, "passed"},
+		{"fixed with one regression", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeFixed, domain.EvoOutcomeRegressed), true, "passed"},
+		{"tie", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeRegressed), false, "failed: fixed 1"},
+		{"two regressions", replays(domain.EvoOutcomeFixed, domain.EvoOutcomeFixed, domain.EvoOutcomeFixed, domain.EvoOutcomeRegressed, domain.EvoOutcomeRegressed), false, "failed"},
+		{"nothing fixed", replays(domain.EvoOutcomeSame), false, "failed: fixed no"},
+		{"all blocked", replays(domain.EvoOutcomeBlocked), false, "all replays blocked"},
 	}
 	for _, c := range cases {
 		s := Summarize(c.in)
@@ -222,7 +222,7 @@ func TestSummarizeVerdict(t *testing.T) {
 		}
 	}
 	s := Summarize(replays(domain.EvoOutcomeFixed, domain.EvoOutcomeBlocked))
-	if !s.Passed || s.Blocked != 1 || !strings.Contains(s.Verdict, "1 个样本被阻塞") {
+	if !s.Passed || s.Blocked != 1 || !strings.Contains(s.Verdict, "1 sample(s) blocked") {
 		t.Fatalf("blocked samples should be reported but not fail: %+v", s)
 	}
 }
@@ -283,7 +283,7 @@ func TestParseCandidate(t *testing.T) {
 	if err != nil || c.Title != "补充测试要求" || c.Content != "新正文" {
 		t.Fatalf("fenced JSON: %+v %v", c, err)
 	}
-	if c, err := ParseCandidate(`{"content":"x"}`); err != nil || c.Title != "改进正文" {
+	if c, err := ParseCandidate(`{"content":"x"}`); err != nil || c.Title != "Improved body" {
 		t.Fatalf("default title: %+v %v", c, err)
 	}
 	raw := "{\"title\":\"补充 e2e\",\"rationale\":\"第一行\n第二行\",\"content\":\"工作领域：评审。\n\t- 必须检查 \\\"端到端\\\" 用例\r\n- 缺失即 REJECT\"}"
@@ -330,7 +330,7 @@ func TestBuildEvidenceAndPrompt(t *testing.T) {
 		t.Fatalf("evidence: %+v", ev)
 	}
 	system, prompt := BuildImproverPrompt(domain.EvoAssetRule, "提交规范", "旧正文", finding, []Evidence{ev}, []string{"上次补充了自测清单"})
-	if !strings.Contains(system, "规则正文") || !strings.Contains(system, `"content"`) {
+	if !strings.Contains(system, "rule body") || !strings.Contains(system, `"content"`) {
 		t.Fatalf("system prompt: %s", system)
 	}
 	for _, want := range []string{"旧正文", "开发角色失败", "上次补充了自测清单", "编译失败"} {

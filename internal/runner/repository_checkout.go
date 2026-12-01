@@ -15,10 +15,10 @@ import (
 
 func checkoutRepositoryForPreparation(ctx context.Context, workspace string, repository *domain.RunnerRepository, refresh bool) error {
 	if repository.RequireExistingWorkBranch && strings.TrimSpace(repository.WorkBranch) == "" {
-		return fmt.Errorf("继续已有分支时必须指定工作分支")
+		return fmt.Errorf("Continuing an existing branch requires a work branch")
 	}
 	if repository.CreateNewWorkBranch && repository.RequireExistingWorkBranch {
-		return fmt.Errorf("工作分支不能既继续已有分支又新建")
+		return fmt.Errorf("Work branch cannot both continue an existing branch and create a new one")
 	}
 	if repository.PreserveCheckout {
 		if !gitwork.HasWorkspaceExecutor(ctx) {

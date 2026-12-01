@@ -12,7 +12,7 @@ func continuingInterruptedAttempt(nr *domain.NodeRun) bool {
 	if nr == nil || nr.Attempt <= 0 || strings.TrimSpace(nr.Error) != "" {
 		return false
 	}
-	return strings.Contains(nr.Activity, "等待恢复")
+	return strings.Contains(nr.Activity, "Waiting to recover")
 }
 
 func resetNodeForResume(r *domain.Run, nr *domain.NodeRun, activity string) {
@@ -61,7 +61,7 @@ func settleStatusForCompletedGraph(wf domain.WorkflowDefinition, r domain.Run) (
 		return "", "", false
 	}
 	if allSucceeded(wf, r) {
-		return "succeeded", "流水线执行完成", true
+		return "succeeded", "Pipeline finished successfully", true
 	}
 	if hasWaiting(wf, r) {
 		return "", "", false
@@ -75,7 +75,7 @@ func settleStatusForCompletedGraph(wf domain.WorkflowDefinition, r domain.Run) (
 // pipelineFailedMessage is the settle reason used when a node is still failed
 // and nothing is left to run. A rework can clear that failure before the
 // settle is written; callers must drop the settle in that case.
-const pipelineFailedMessage = "流水线执行失败"
+const pipelineFailedMessage = "Pipeline failed"
 
 // scheduledIntegratePending reports that a scheduled run still has to merge its
 // work branch into the integration branch. Node success is not the end of that
@@ -132,7 +132,7 @@ func (e *Engine) forceTerminate(runID, status, msg string) {
 				if status == "cancelled" {
 					nr.Status = "cancelled"
 					nr.Error = ""
-					nr.Activity = "已由用户取消"
+					nr.Activity = "Cancelled by the user"
 				} else {
 					nr.Status = "failed"
 					nr.Error = msg
@@ -156,7 +156,7 @@ func (e *Engine) forceTerminate(runID, status, msg string) {
 }
 
 func orphanSettleStatus(reason string) string {
-	if strings.Contains(reason, "手动终止") || strings.Contains(reason, "取消") {
+	if strings.Contains(reason, "Force terminate") || strings.Contains(reason, "Cancel") {
 		return "cancelled"
 	}
 	return "failed"

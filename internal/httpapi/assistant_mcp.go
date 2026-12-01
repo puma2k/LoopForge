@@ -95,7 +95,7 @@ func (h *assistantHandlers) dispatchAssistantMCPCall(ctx context.Context, user d
 
 func (h *assistantHandlers) callAssistantPlatform(ctx context.Context, user domain.User, projectID string, call assistantMCPCall) (string, error) {
 	if h == nil || h.api == nil {
-		return "", fmt.Errorf("未连接数据源")
+		return "", fmt.Errorf("Data source not connected")
 	}
 	if err := h.validateScheduledAssets(ctx, projectID); err != nil {
 		return "", err
@@ -121,18 +121,18 @@ func (h *assistantHandlers) callAssistantPlatform(ctx context.Context, user doma
 	}
 	op, ok := assistantPublicOperations[tool]
 	if !ok {
-		return "", fmt.Errorf("未知平台工具 %q", tool)
+		return "", fmt.Errorf("Unknown platform tool %q", tool)
 	}
 	mode := assistantExecModeFrom(ctx)
 	if !op.ReadOnly {
 		if !mode.AutoWrite {
-			return "", fmt.Errorf("%s 是写入工具，请放入 drafts 供用户确认后再执行", op.Name)
+			return "", fmt.Errorf("%s is a write tool; put it in drafts for user confirmation before execution", op.Name)
 		}
 		if mode.ConfirmDangerous && assistantRiskyToolName(op.Name) {
-			return "", fmt.Errorf("%s 是危险写入工具（删除/发布/派发/启动类），当前审批模式下需要用户确认：请把它连同完整参数放入 drafts 供用户确认后执行", op.Name)
+			return "", fmt.Errorf("%s is a dangerous write tool (delete/publish/dispatch/start). The current approval mode requires user confirmation: put it in drafts with full parameters for the user to confirm before execution", op.Name)
 		}
 		if mode.DeferSOP && assistantDeferredSOPTool(op.Name) {
-			return "", fmt.Errorf("%s 由平台定时任务在提示词执行结束后进行，本轮已跳过", op.Name)
+			return "", fmt.Errorf("%s is performed by the platform scheduled task after the prompt finishes; skipped this turn", op.Name)
 		}
 	}
 	if ctx == nil {
@@ -146,7 +146,7 @@ func (h *assistantHandlers) callAssistantPlatform(ctx context.Context, user doma
 			id, _ := body["projectId"].(string)
 			id = strings.TrimSpace(id)
 			if id != "" && id != projectID && scheduledAssetsFrom(ctx).Version.ID != "" {
-				return "", fmt.Errorf("只能在当前项目启动 LOOP")
+				return "", fmt.Errorf("Can only start LOOPs in the current project")
 			}
 			if id == "" {
 				body["projectId"] = projectID
@@ -156,10 +156,10 @@ func (h *assistantHandlers) callAssistantPlatform(ctx context.Context, user doma
 	if op.Name == "runs_control_get" {
 		run, ok := h.repo.RunState(input.Path["id"])
 		if !ok || run.ExecutionContext.ProjectID != projectID {
-			return "", fmt.Errorf("只能操作当前项目的任务")
+			return "", fmt.Errorf("Can only operate tasks in the current project")
 		}
 		if scope := assistantControlScopeFrom(ctx); scope.RunID != "" && scope.RunID != run.ID {
-			return "", fmt.Errorf("只能操作当前会话绑定的任务")
+			return "", fmt.Errorf("Can only operate the task bound to this session")
 		}
 	}
 	if op.Name == "issues_save" || op.Name == "issues_import_tapd" {
@@ -335,7 +335,7 @@ func assistantRejectForeignProject(projectID string, body []byte) error {
 func assistantRejectForeignProjectValue(projectID string, value map[string]any) error {
 	pid, _ := value["projectId"].(string)
 	if strings.TrimSpace(pid) != "" && pid != projectID {
-		return fmt.Errorf("该资源不属于当前项目")
+		return fmt.Errorf("This resource is not in the current project")
 	}
 	return nil
 }
@@ -346,21 +346,21 @@ func (h *assistantHandlers) callAssistantMCP(user domain.User, projectID string,
 
 func (h *assistantHandlers) callAssistantMCPContext(ctx context.Context, user domain.User, projectID string, call assistantMCPCall) (string, error) {
 	if h == nil || h.repo == nil {
-		return "", fmt.Errorf("未连接数据源")
+		return "", fmt.Errorf("Data source not connected")
 	}
 	if strings.TrimSpace(projectID) == "" {
-		return "", fmt.Errorf("请先在顶栏选择项目后再调用项目 MCP")
+		return "", fmt.Errorf("Select a project in the top bar before calling project MCP")
 	}
 	server, ok := h.lookupAssistantMCP(projectID, user.ID, call.Server)
 	if !ok {
-		return "", fmt.Errorf("当前项目没有名为 %q 的 MCP，或你无权使用", strings.TrimSpace(call.Server))
+		return "", fmt.Errorf("This project has no MCP named %q, or you cannot use it", strings.TrimSpace(call.Server))
 	}
 	transport := strings.ToLower(strings.TrimSpace(server.Transport))
 	if transport == "" && strings.TrimSpace(server.URL) != "" {
 		transport = "http"
 	}
 	if transport != "http" && transport != "sse" {
-		return "", fmt.Errorf("%s 是 %s MCP，助手只代调当前项目的 HTTP MCP（如项目安装的 GitHub HTTP MCP），不能启动 stdio 命令", server.Name, transport)
+		return "", fmt.Errorf("%s is a %s MCP; the assistant only proxies HTTP MCP for the current project (e.g. a project-installed GitHub HTTP MCP) and cannot start stdio commands", server.Name, transport)
 	}
 	bound, err := bindAssistantMCP(h.repo, server, user)
 	if err != nil {
@@ -368,14 +368,14 @@ func (h *assistantHandlers) callAssistantMCPContext(ctx context.Context, user do
 	}
 	target, err := url.Parse(strings.TrimSpace(bound.URL))
 	if err != nil || target.Host == "" || (target.Scheme != "http" && target.Scheme != "https") {
-		return "", fmt.Errorf("MCP %s 的 URL 无效", server.Name)
+		return "", fmt.Errorf("Invalid URL for MCP %s", server.Name)
 	}
 	client := mcpclient.New(bound.URL, bound.Headers).WithTimeout(assistantMCPCallTimeout)
 	tool := strings.TrimSpace(call.Tool)
 	if tool == "" || tool == "tools/list" {
 		tools, err := client.ListToolsContext(ctx)
 		if err != nil {
-			return "", fmt.Errorf("列出 %s 工具失败: %w", server.Name, err)
+			return "", fmt.Errorf("Failed to list %s tools: %w", server.Name, err)
 		}
 		raw, _ := json.Marshal(ginH{"server": server.ID, "name": server.Name, "tools": tools})
 		return redactAssistantSecrets(string(raw), user), nil
@@ -421,7 +421,7 @@ func bindAssistantMCP(st *repo.Store, server domain.MCPServerDefinition, user do
 		return domain.MCPServerDefinition{}, credErr
 	}
 	if len(bundle.MCPServers) == 0 {
-		return domain.MCPServerDefinition{}, fmt.Errorf("MCP %s 未绑定任何凭证", server.Name)
+		return domain.MCPServerDefinition{}, fmt.Errorf("MCP %s has no bound credentials", server.Name)
 	}
 	server = bundle.MCPServers[0]
 	headers, err := runtime.ResolveMCPHeaders(server)

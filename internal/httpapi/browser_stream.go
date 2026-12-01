@@ -61,12 +61,12 @@ type browserStream struct {
 func (h *browserHandlers) stream(c *gin.Context) {
 	run, ok := h.repo.RunState(c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "运行不存在"})
+		c.JSON(404, gin.H{"error": "run not found"})
 		return
 	}
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please log in first"})
 		return
 	}
 	control := h.canControl(c.Request, run, user.ID)
@@ -141,7 +141,7 @@ func (s *browserStream) execute(ctx context.Context, cancel context.CancelFunc, 
 			}
 		}
 		if !control {
-			if s.send(browserStreamMessage{Type: "error", Error: "无权操作该任务的浏览器"}) != nil {
+			if s.send(browserStreamMessage{Type: "error", Error: "A browser that does not have permission to perform this task"}) != nil {
 				cancel()
 			}
 			continue
@@ -160,7 +160,7 @@ func (s *browserStream) execute(ctx context.Context, cancel context.CancelFunc, 
 			// An unchanged state is not re-sent, so a failed start must answer.
 			var state domain.BrowserState
 			_ = json.Unmarshal(payload, &state)
-			opErr = firstNonEmpty(state.Reason, "Agent 浏览器未能启动")
+			opErr = firstNonEmpty(state.Reason, "Agent Browser failed to start")
 		}
 		if opErr != "" && s.send(browserStreamMessage{Type: "error", Error: opErr}) != nil {
 			cancel()

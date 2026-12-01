@@ -34,7 +34,7 @@ func TestConversationCloudRunnerRequiresConversationCLISupport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if id, err := e.ConversationCloudRunner("e2e"); err == nil || id != "" || !strings.Contains(err.Error(), "升级 Runner") {
+	if id, err := e.ConversationCloudRunner("e2e"); err == nil || id != "" || !strings.Contains(err.Error(), "upgrade the Runner") {
 		t.Fatalf("no eligible runner = %q, %v; want an upgrade error", id, err)
 	}
 	if err := s.PutRunner(domain.Runner{ID: "capable", Status: domain.RunnerStatusOnline, RunnerVersion: domain.RunnerVersionConversationCLI, Labels: []string{"pool=cloud"}}); err != nil {
@@ -54,7 +54,7 @@ func TestAcquireConversationCLIRejectsMissingWorkspace(t *testing.T) {
 	t.Cleanup(s.Close)
 	e := New(s, runtime.NewManager(t.TempDir()))
 	sandbox, release, err := e.AcquireConversationCLI(context.Background(), "missing", t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "工作区不存在") || sandbox != nil || release != nil {
+	if err == nil || !strings.Contains(err.Error(), "Workspace does not exist") || sandbox != nil || release != nil {
 		t.Fatalf("missing workspace = %v, %v, %v", sandbox, release != nil, err)
 	}
 }

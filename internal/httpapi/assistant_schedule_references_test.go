@@ -149,7 +149,7 @@ func TestScheduledReferencesApplyHomepageReusableAssetVisibility(t *testing.T) {
 		})
 	}
 	for _, typ := range []string{"element", "unknown"} {
-		if _, err := h.normalizeScheduledReferences("home", []domain.AssistantReference{{Type: typ, ID: "any"}}); err == nil || !strings.Contains(err.Error(), "无效") {
+		if _, err := h.normalizeScheduledReferences("home", []domain.AssistantReference{{Type: typ, ID: "any"}}); err == nil || !strings.Contains(err.Error(), "Invalid") {
 			t.Errorf("unsupported type %q: %v", typ, err)
 		}
 	}

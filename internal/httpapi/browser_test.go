@@ -31,7 +31,7 @@ func TestBrowserControlRequiresProjectMembership(t *testing.T) {
 		t.Fatalf("outsider navigate: %d", code)
 	}
 	code, state := call(out, `{"operation":"status"}`)
-	if code != 200 || state.Available || !strings.Contains(state.Reason, "尚未启动") {
+	if code != 200 || state.Available || !strings.Contains(state.Reason, "has not started") {
 		t.Fatalf("read-only status: %d %+v", code, state)
 	}
 	if code, state := call(owner, `{"operation":"navigate","url":"example.com"}`); code != 200 || state.Available {

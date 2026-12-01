@@ -253,7 +253,7 @@ func TestWorkbenchReferencesAndUploads(t *testing.T) {
 			{Type: "run", ID: run.ID}, {Type: "issue", ID: "cva-wb-i"},
 		}}},
 	}
-	if err := h.prepareWorkbenchContext(c, &runReq, owner); err != nil || !strings.Contains(runReq.contextText, "当前 LOOP 运行") {
+	if err := h.prepareWorkbenchContext(c, &runReq, owner); err != nil || !strings.Contains(runReq.contextText, "Current LOOP run") {
 		t.Fatalf("run context err=%v text=%s", err, runReq.contextText)
 	}
 	longReq := assistantRequest{ProjectID: projectID, Messages: make([]assistantMessage, 201)}
@@ -659,7 +659,7 @@ func TestClarifyFailureAndQueueBranches(t *testing.T) {
 	composer := &clarifyJob{issueID: "composer:cancel", done: make(chan struct{}), cancel: func() {}, subs: map[chan clarifyJobEvent]struct{}{}}
 	h.runComposerClarifyJob(queueCtx, composer, domain.Issue{}, chatClarifyRequest{})
 	<-h.jobs.tokens
-	if composer.err != "分析已取消" {
+	if composer.err != "Analysis canceled" {
 		t.Fatalf("composer cancel=%q", composer.err)
 	}
 	if h.cancelClarifyJob("missing") {
@@ -700,13 +700,13 @@ func TestAssistantRecoveryBrowserAndBotAccess(t *testing.T) {
 	st := cvAStore(t)
 	h := &assistantHandlers{deps: &deps{repo: st}}
 	bot := domain.NotificationBot{ID: "cva-r3-bot", BotID: "bot", ProjectID: "p", Enabled: true, InteractionEnabled: true}
-	if _, err := h.botExecutionUser(bot, "sender"); err == nil || !strings.Contains(err.Error(), "停用") {
+	if _, err := h.botExecutionUser(bot, "sender"); err == nil || !strings.Contains(err.Error(), "disabled") {
 		t.Fatalf("missing bot err=%v", err)
 	}
 	if err := st.SaveNotificationBot(bot, "secret"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.botExecutionUser(bot, "sender"); err == nil || !strings.Contains(err.Error(), "绑定") {
+	if _, err := h.botExecutionUser(bot, "sender"); err == nil || !strings.Contains(err.Error(), "Bind a platform account") {
 		t.Fatalf("unbound err=%v", err)
 	}
 }

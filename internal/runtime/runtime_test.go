@@ -1591,7 +1591,7 @@ func TestMaterializeInjectsHTTPMCPAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	hint := string(sys)
-	for _, want := range []string{"ci-pipeline", "get_commit_combined_status", "SKIP_INFRA", "别名：gongfeng-delivery=gongfeng"} {
+	for _, want := range []string{"ci-pipeline", "get_commit_combined_status", "SKIP_INFRA", "Alias: gongfeng-delivery=gongfeng"} {
 		if !strings.Contains(hint, want) {
 			t.Fatalf("system prompt missing MCP rule %q:\n%s", want, hint)
 		}
@@ -1794,7 +1794,7 @@ func TestClipExecutorOutputKeepsMultiByteRunesWhole(t *testing.T) {
 
 func TestClipToolMsgKeepsMultiByteRunesWhole(t *testing.T) {
 	// 180 bytes is 60 three-byte runes; one leading byte moves the cut inside one.
-	got := clipToolMsg("x" + strings.Repeat("失败", 100))
+	got := clipToolMsg("x" + strings.Repeat("failed", 100))
 	if !utf8.ValidString(got) {
 		t.Fatalf("clipped tool message is not valid UTF-8: %q", got)
 	}
@@ -1827,7 +1827,7 @@ func TestOversizedPromptMovesOffArgvIntoSystemFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(sys), "本次节点任务书") || !strings.Contains(string(sys), "产物正文") {
+	if !strings.Contains(string(sys), "Node task brief for this run") || !strings.Contains(string(sys), "产物正文") {
 		t.Fatalf("system prompt missing spilled task book")
 	}
 }

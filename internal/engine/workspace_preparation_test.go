@@ -41,7 +41,7 @@ func TestWorkspacePreparationRejectsFrozenLocalSandbox(t *testing.T) {
 			ID: "previous-sandbox", Driver: domain.SandboxDriverLocal,
 		}},
 	}}
-	if _, _, err := e.workspaceSandboxProfile(run); err == nil || !strings.Contains(err.Error(), "重新发起") {
+	if _, _, err := e.workspaceSandboxProfile(run); err == nil || !strings.Contains(err.Error(), "start a new run") {
 		t.Fatalf("frozen local sandbox accepted for workspace operations: %v", err)
 	}
 }
@@ -479,7 +479,7 @@ func TestEnsureWorkspaceReadyWhileWorkspaceBusy(t *testing.T) {
 		completedPreparationRun(t, e, id)
 		e.WorkspaceActive = func(domain.Run) bool { return true }
 		state, err := e.EnsureWorkspaceReady(context.Background(), id)
-		if err == nil || state.Status != "unprepared" || !strings.Contains(err.Error(), "成员或终端正在使用工作区") {
+		if err == nil || state.Status != "unprepared" || !strings.Contains(err.Error(), "A member or terminal is using the workspace") {
 			t.Fatalf("busy unprepared workspace = %+v, %v", state, err)
 		}
 	})

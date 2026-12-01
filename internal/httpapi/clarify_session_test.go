@@ -173,7 +173,7 @@ func TestRunClarifyTurnDetectsMissingSessionWithZeroExitCode(t *testing.T) {
 	h := &streamHandlers{}
 	_, _, _, err := h.runClarifyTurn(context.Background(), root, bin, "default", "continue", "test", "old-session", root, true,
 		runtime.RunCredentials{CodeBuddy: runtime.CodeBuddyCredential{APIKey: "test-key"}}, func(string, any) {}, clarifyTurnOpts{Native: true})
-	if err == nil || !strings.Contains(err.Error(), "澄清会话不存在") {
+	if err == nil || !strings.Contains(err.Error(), "clarification session not found") {
 		t.Fatalf("zero-exit missing session must trigger fallback: %v", err)
 	}
 }
@@ -255,7 +255,7 @@ printf '%s\n' '{"type":"result","result":"{\"summary\":\"已确认需求\",\"rea
 			if strings.Contains(fresh, "--resume\n") || !strings.Contains(fresh, "--session-id\n") || strings.Contains(fresh, "old-session\n") {
 				t.Fatalf("did not start a new session: %s", fresh)
 			}
-			if !strings.Contains(fresh, "保留最近90天") || !strings.Contains(fresh, "## 对话") {
+			if !strings.Contains(fresh, "保留最近90天") || !strings.Contains(fresh, "## Conversations (by time)") {
 				t.Fatalf("new session lost history: %s", fresh)
 			}
 			stored, _ := s.Issue(issue.ID)

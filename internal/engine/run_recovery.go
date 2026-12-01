@@ -64,12 +64,12 @@ func (e *Engine) hasSavedWorkspaceCheckpoint(runID string) bool {
 func (e *Engine) workspaceLostMessage(r domain.Run) string {
 	host, root := e.workspaceBind(r)
 	if borrowsConversationWorkspace(r) {
-		return fmt.Sprintf("对话工作区所在机器 %s:%s 已下线，请恢复原工作区后重试", host, root)
+		return fmt.Sprintf("Conversation workspace machine %s:%s is offline; restore the original workspace and retry", host, root)
 	}
 	if sharesWorkspace(r) {
-		return fmt.Sprintf("父流程工作区所在机器 %s:%s 已下线，之前节点的代码改动随之丢失，请从头重跑父流程", host, root)
+		return fmt.Sprintf("Parent-flow workspace machine %s:%s is offline; prior node code changes were lost with it. Rerun the parent flow from the start", host, root)
 	}
-	return fmt.Sprintf("工作区所在机器 %s:%s 已下线，之前节点的代码改动随之丢失，请从头重跑", host, root)
+	return fmt.Sprintf("Workspace machine %s:%s is offline; prior node code changes were lost with it. Rerun from the start", host, root)
 }
 
 func (e *Engine) acquireLease(r domain.Run) (domain.Run, error) {
@@ -142,7 +142,7 @@ func (e *Engine) ResumeInterruptedRuns() []string {
 			}
 			e.updateRun(r.ID, func(current *domain.Run) {
 				if autoSucceedAlignApprovals(current, time.Now().UTC()) {
-					e.event(current, "", "gate.auto_approved", "基线对齐无需人工确认，已自动通过")
+					e.event(current, "", "gate.auto_approved", "Baseline alignment needs no human confirmation; auto-approved")
 				}
 			})
 			e.resume(r.ID)
@@ -162,7 +162,7 @@ func (e *Engine) ResumeInterruptedRuns() []string {
 				continue
 			}
 			_ = e.cancelRunnerTasksForRun(r.ID)
-			e.settleOrphan(r.ID, "运行已被手动终止")
+			e.settleOrphan(r.ID, "Run was force-terminated")
 			_ = e.repo.ReleaseRunLease(r.ID, e.instanceID, acquired.Generation)
 			continue
 		}
@@ -212,13 +212,13 @@ func (e *Engine) ResumeInterruptedRuns() []string {
 		}
 		if r.CancelRequested || acquired.CancelRequested {
 			_ = e.cancelRunnerTasksForRun(r.ID)
-			e.settleOrphan(r.ID, "运行已被手动终止")
+			e.settleOrphan(r.ID, "Run was force-terminated")
 			_ = e.repo.ReleaseRunLease(r.ID, e.instanceID, acquired.Generation)
 			continue
 		}
 		if r.PauseRequested || acquired.PauseRequested {
 			_ = e.cancelRunnerTasksForRun(r.ID)
-			e.pauseAt(r.ID, acquired.Generation, "运行已由用户暂停")
+			e.pauseAt(r.ID, acquired.Generation, "Run paused by the user")
 			_ = e.repo.ReleaseRunLease(r.ID, e.instanceID, acquired.Generation)
 			continue
 		}
@@ -243,11 +243,11 @@ func (e *Engine) ResumeInterruptedRuns() []string {
 			continue
 		}
 		e.updateRun(r.ID, func(current *domain.Run) {
-			resetInFlightNodesForResume(current, "执行实例退出，等待恢复")
+			resetInFlightNodesForResume(current, "Execution instance exited; waiting to recover")
 			current.Status = "running"
-			e.event(current, "", "run.resumed", fmt.Sprintf("服务恢复后继续执行（generation=%d, previousOwner=%s）", acquired.Generation, previousOwner))
+			e.event(current, "", "run.resumed", fmt.Sprintf("Continuing after service recovery (generation=%d, previousOwner=%s)", acquired.Generation, previousOwner))
 		})
-		e.observe(r.ID, "", domain.TelemetryEvent{Category: "orchestration", Name: "run.resumed", Phase: "start", Message: "过期执行租约已接管", Attributes: map[string]any{"generation": acquired.Generation, "previousOwner": previousOwner}})
+		e.observe(r.ID, "", domain.TelemetryEvent{Category: "orchestration", Name: "run.resumed", Phase: "start", Message: "Expired execution lease taken over", Attributes: map[string]any{"generation": acquired.Generation, "previousOwner": previousOwner}})
 		e.resume(r.ID)
 		resumed = append(resumed, r.ID)
 	}

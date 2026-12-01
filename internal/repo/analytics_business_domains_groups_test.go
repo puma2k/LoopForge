@@ -20,7 +20,7 @@ func TestNewBusinessDomainGroupsKeepsOrderAndAppendsUnclassified(t *testing.T) {
 	want := map[string]domain.BusinessDomainUsage{
 		"bd-b": {ID: "bd-b", Name: "支付", Active: true, CostKnown: true},
 		"bd-a": {ID: "bd-a", Name: "广告", Active: false, CostKnown: true},
-		"":     {ID: "", Name: "未分类", Active: true, CostKnown: true},
+		"":     {ID: "", Name: "Uncategorized", Active: true, CostKnown: true},
 	}
 	for id, w := range want {
 		g := groups[id]
@@ -32,7 +32,7 @@ func TestNewBusinessDomainGroupsKeepsOrderAndAppendsUnclassified(t *testing.T) {
 
 func TestNewBusinessDomainGroupsWithoutDomains(t *testing.T) {
 	groups, order := newBusinessDomainGroups(nil)
-	if !reflect.DeepEqual(order, []string{""}) || len(groups) != 1 || groups[""].Name != "未分类" {
+	if !reflect.DeepEqual(order, []string{""}) || len(groups) != 1 || groups[""].Name != "Uncategorized" {
 		t.Fatalf("groups = %+v, order = %v", groups, order)
 	}
 }

@@ -33,7 +33,7 @@ func TestIssueClarifyContinuesAfterClientDisconnect(t *testing.T) {
 		}
 		parsed := map[string]any{
 			"summary":   "请补充验收标准",
-			"questions": []any{map[string]any{"id": "q1", "question": "怎么验收？", "options": []any{"接口回归", "手工验收"}, "multiSelect": false}},
+			"questions": []any{map[string]any{"id": "q1", "question": "怎么验收？", "options": []any{"Interface regression", "Manual acceptance"}, "multiSelect": false}},
 			"ready":     false,
 		}
 		raw, _ := json.Marshal(parsed)
@@ -320,7 +320,7 @@ func TestPersistClarifyReadyWaitsForUserConfirm(t *testing.T) {
 	if stored.Clarification.WriteBackStatus != "pending" {
 		t.Fatalf("writeBack=%s want pending", stored.Clarification.WriteBackStatus)
 	}
-	if !strings.Contains(stored.Description, "原 TAPD 描述") || !strings.Contains(stored.Description, "## LoopForge 澄清结论") || !strings.Contains(stored.Description, "查不到套餐时应返回空数据") {
+	if !strings.Contains(stored.Description, "原 TAPD 描述") || !strings.Contains(stored.Description, "## LoopForge Clarify conclusion") || !strings.Contains(stored.Description, "查不到套餐时应返回空数据") {
 		t.Fatalf("platform description missing conclusion: %q", stored.Description)
 	}
 	again, err := h.persistClarifyOutcome("iss-ready-confirm", map[string]any{
@@ -331,7 +331,7 @@ func TestPersistClarifyReadyWaitsForUserConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(again.Description, "## LoopForge 澄清结论") != 1 {
+	if strings.Count(again.Description, "## LoopForge Clarify conclusion") != 1 {
 		t.Fatalf("conclusion block should be replaced, not stacked: %q", again.Description)
 	}
 	if !strings.Contains(again.Description, "第二轮结论：返回空数据并记日志") || strings.Contains(again.Description, "查不到套餐时应返回空数据") {
@@ -412,7 +412,7 @@ func TestPersistClarifyKeepsSessionID(t *testing.T) {
 	h := &streamHandlers{deps: &deps{repo: s}}
 	stored, err := h.persistClarifyOutcome("iss-session", map[string]any{
 		"summary":   "请补充验收标准",
-		"questions": []any{map[string]any{"id": "q1", "question": "怎么验收？", "options": []any{"接口回归", "手工验收"}}},
+		"questions": []any{map[string]any{"id": "q1", "question": "怎么验收？", "options": []any{"Interface regression", "Manual acceptance"}}},
 		"ready":     false,
 	}, "")
 	if err != nil {
@@ -449,7 +449,7 @@ func TestComposerClarifyContinuesAfterClientDisconnect(t *testing.T) {
 		}
 		parsed := map[string]any{
 			"summary":   "请补充验收标准",
-			"questions": []any{map[string]any{"id": "q1", "question": "怎么验收？", "options": []any{"接口回归", "手工验收"}, "multiSelect": false}},
+			"questions": []any{map[string]any{"id": "q1", "question": "怎么验收？", "options": []any{"Interface regression", "Manual acceptance"}, "multiSelect": false}},
 			"ready":     false,
 		}
 		raw, _ := json.Marshal(parsed)

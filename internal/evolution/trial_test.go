@@ -91,11 +91,11 @@ func TestJudgeCanary(t *testing.T) {
 		t.Fatalf("too few runs should keep running: %s", status)
 	}
 	c.Canary, c.Control = arm(0, 0, 3), arm(3, 0, 0)
-	if status, verdict := JudgeCanary(c); status != domain.EvoCanaryFailed || !strings.Contains(verdict, "提前停止") {
+	if status, verdict := JudgeCanary(c); status != domain.EvoCanaryFailed || !strings.Contains(verdict, "stopped early") {
 		t.Fatalf("clearly worse should stop early: %s %s", status, verdict)
 	}
 	c.Canary, c.Control = arm(5, 1, 0), arm(5, 0, 1)
-	if status, verdict := JudgeCanary(c); status != domain.EvoCanaryPassed || !strings.Contains(verdict, "不差于当前版") {
+	if status, verdict := JudgeCanary(c); status != domain.EvoCanaryPassed || !strings.Contains(verdict, "not worse than current") {
 		t.Fatalf("comparable arms should pass: %s %s", status, verdict)
 	}
 	c.Canary, c.Control = arm(3, 2, 1), arm(6, 0, 0)
@@ -113,7 +113,7 @@ func TestJudgeWatch(t *testing.T) {
 		t.Fatalf("a stale watch ends: %s", status)
 	}
 	w.Current = arm(2, 0, 3)
-	if status, verdict := JudgeWatch(w, time.Hour); status != domain.EvoWatchDegraded || !strings.Contains(verdict, "变差") {
+	if status, verdict := JudgeWatch(w, time.Hour); status != domain.EvoWatchDegraded || !strings.Contains(verdict, "worse") {
 		t.Fatalf("worse release is degraded: %s %s", status, verdict)
 	}
 	w.Current = arm(9, 1, 0)
@@ -121,7 +121,7 @@ func TestJudgeWatch(t *testing.T) {
 		t.Fatalf("enough good runs end healthy: %s", status)
 	}
 	w.Baseline, w.Current = arm(1, 0, 0), arm(0, 0, 5)
-	if status, verdict := JudgeWatch(w, time.Hour); status != domain.EvoWatchWatching || !strings.Contains(verdict, "样本不足") {
+	if status, verdict := JudgeWatch(w, time.Hour); status != domain.EvoWatchWatching || !strings.Contains(verdict, "samples insufficient") {
 		t.Fatalf("no baseline means no verdict: %s %s", status, verdict)
 	}
 }

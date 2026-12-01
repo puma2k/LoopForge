@@ -26,7 +26,7 @@ func TestScheduleFixedSessionContinuesAfterRemovingAndDeletingIssueReference(t *
 		if calls == 1 && !strings.Contains(prompt, issue.Title) {
 			t.Fatal("first execution did not resolve the issue reference")
 		}
-		if calls > 1 && strings.Contains(prompt, "当前会话关联的主需求（每轮从平台读取的最新数据）") {
+		if calls > 1 && strings.Contains(prompt, "Primary issue linked to this session") {
 			t.Fatal("removed reference was injected as the session's linked issue")
 		}
 		return "done", nil

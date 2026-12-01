@@ -50,7 +50,7 @@ func RepositoryCachePath(root, repositoryID string) string {
 func CloneFromRepositoryCache(ctx context.Context, root, repositoryID, remote, branch, workspace string, singleBranch bool, watch procwatch.Options) error {
 	dir := RepositoryCachePath(root, repositoryID)
 	if dir == "" {
-		return fmt.Errorf("仓库 %q 不能用作缓存目录名", repositoryID)
+		return fmt.Errorf("Repository %q cannot be used as a cache directory name", repositoryID)
 	}
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
@@ -108,7 +108,7 @@ func refreshLockedCache(ctx context.Context, dir, remote string, watch procwatch
 	if err != nil || configured != remote {
 		return replaceLockedCache(ctx, dir, remote, watch)
 	}
-	watch.Label = strings.Replace(watch.Label, "克隆", "更新", 1)
+	watch.Label = strings.Replace(strings.Replace(watch.Label, "克隆", "更新", 1), "Clone", "Update", 1)
 	if _, err := Watch(ctx, dir, watch, "-C", dir, "fetch", "--progress", "--prune", "--force", "--", remote, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"); err != nil {
 		return fmt.Errorf("git fetch: %w", err)
 	}

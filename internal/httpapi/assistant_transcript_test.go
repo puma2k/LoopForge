@@ -49,7 +49,7 @@ func TestAssistantVisibleReplyKeepsParagraphsBetweenTools(t *testing.T) {
 		{Role: "assistant", Content: `{"message":"第一段。","drafts":[]}`},
 		{Role: "user", Content: "改查仓库", Trigger: "steer"},
 	}}, "", true)
-	if !strings.Contains(prompt, "第一段。") || !strings.Contains(prompt, "改查仓库") || !strings.Contains(prompt, "新的要求") {
+	if !strings.Contains(prompt, "第一段。") || !strings.Contains(prompt, "改查仓库") || !strings.Contains(prompt, "New requirements") {
 		t.Fatalf("steer prompt: %s", prompt)
 	}
 }

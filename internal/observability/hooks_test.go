@@ -36,7 +36,7 @@ func TestHookEventParsesExecutionResult(t *testing.T) {
 	if event.Category != "hook" || event.Name != "hook.finish" || event.Phase != "finish" || event.Level != "error" {
 		t.Fatalf("unexpected execution event: %#v", event)
 	}
-	if !strings.Contains(event.Message, "失败（exit 3）") || event.Attributes["durationMs"] != int64(24) || event.Attributes["stdout"] != "partial output" || event.Attributes["stderr"] != "hook failed" {
+	if !strings.Contains(event.Message, "failed (exit 3)") || event.Attributes["durationMs"] != int64(24) || event.Attributes["stdout"] != "partial output" || event.Attributes["stderr"] != "hook failed" {
 		t.Fatalf("execution result metadata missing: %#v", event)
 	}
 }

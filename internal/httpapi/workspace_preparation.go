@@ -45,7 +45,7 @@ func (h *runsHandlers) withPreparedWorkspace(c *gin.Context, runID string, fn fu
 func (h *runsHandlers) workspacePreparation(c *gin.Context) {
 	run, exists := h.repo.RunState(c.Param("id"))
 	if !exists {
-		c.JSON(404, gin.H{"error": "运行不存在"})
+		c.JSON(404, gin.H{"error": "run not found"})
 		return
 	}
 	if c.Request.Method == "GET" {
@@ -71,7 +71,7 @@ func (h *runsHandlers) workspacePreparation(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, repo.ErrWorkspaceInUse) {
 			c.Header("Retry-After", "2")
-			c.JSON(409, gin.H{"status": "busy", "code": "workspace_busy", "retryAfterMs": 2000, "error": "工作区正在使用或保存，稍后自动重试", "steps": []any{}})
+			c.JSON(409, gin.H{"status": "busy", "code": "workspace_busy", "retryAfterMs": 2000, "error": "The workspace is in use or saved and will automatically retry later.", "steps": []any{}})
 			return
 		}
 		state, _ = h.engine.WorkspacePreparationStatus(c.Request.Context(), run.ID)

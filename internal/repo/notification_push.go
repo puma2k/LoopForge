@@ -18,7 +18,7 @@ import (
 
 // ErrNotificationTargetUnverified: the sender is not bound to this
 // configuration or no trial send has succeeded.
-var ErrNotificationTargetUnverified = errors.New("接收成员未绑定或未完成试发验证")
+var ErrNotificationTargetUnverified = errors.New("Recipient member is unbound or has not completed trial-send verification")
 
 // BotPushTargets lists the bound senders of a Feishu/DingTalk configuration
 // as notification targets. Name shows the platform account plus the sender:
@@ -139,7 +139,7 @@ func (r *NotificationsRepo) FinishNotificationPush(item domain.NotificationDeliv
 // delivery with an unknown outcome was in fact received.
 func (r *NotificationsRepo) ConfirmNotificationReceived(projectID, id string, actor int64) error {
 	now := time.Now().UTC()
-	result := r.DB.Model(&domain.NotificationDelivery{}).Where("id = ? AND project_id = ? AND status = ?", id, projectID, "send_unknown").Updates(map[string]any{"status": "sent", "sent_at": now, "receipt_source": "manual", "confirmed_by": actor, "confirmed_at": now, "last_error": "管理员已确认收到"})
+	result := r.DB.Model(&domain.NotificationDelivery{}).Where("id = ? AND project_id = ? AND status = ?", id, projectID, "send_unknown").Updates(map[string]any{"status": "sent", "sent_at": now, "receipt_source": "manual", "confirmed_by": actor, "confirmed_at": now, "last_error": "Admin confirmed receipt"})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -177,9 +177,9 @@ func (r *NotificationsRepo) SwitchNotificationTarget(botID string, target domain
 	var result *gorm.DB
 	switch action {
 	case "cancel":
-		result = q.Updates(map[string]any{"status": "cancelled", "last_error": "接收目标已切换，管理员取消了旧目标的待发通知"})
+		result = q.Updates(map[string]any{"status": "cancelled", "last_error": "Recipient target changed; an admin cancelled pending notifications for the old target"})
 	case "migrate":
-		result = q.Updates(map[string]any{"target_id": target.ID, "target_name": target.Name, "target_type": target.Type, "send_key": "", "delivery_generation": gorm.Expr("delivery_generation + 1"), "send_started_at_us": 0, "last_error": "接收目标已切换，管理员选择改发到新目标"})
+		result = q.Updates(map[string]any{"target_id": target.ID, "target_name": target.Name, "target_type": target.Type, "send_key": "", "delivery_generation": gorm.Expr("delivery_generation + 1"), "send_started_at_us": 0, "last_error": "Recipient target changed; an admin chose to resend to the new target"})
 	default:
 		return 0, errors.New("unknown target switch action")
 	}

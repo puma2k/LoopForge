@@ -68,7 +68,7 @@ func TestAntigravityStreamFailureFallsBackToStepError(t *testing.T) {
 		t.Fatalf("result: %s", last)
 	}
 	lines = translateAntigravity(`{"event":"result","result":{"status":"FAILED"}}`)
-	if last := lines[len(lines)-1]; !strings.Contains(last, "Antigravity 运行失败") {
+	if last := lines[len(lines)-1]; !strings.Contains(last, "Antigravity run failed") {
 		t.Fatalf("default failure text: %s", last)
 	}
 	if lines := translateAntigravity(`{"event":"step_update","step_update":{"step_type":"unknown"}}`); len(lines) != 0 {

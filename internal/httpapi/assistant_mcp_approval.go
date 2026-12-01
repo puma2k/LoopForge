@@ -11,32 +11,32 @@ import (
 	"agentflow/internal/domain"
 )
 
-var errMCPApprovalExpired = errors.New("本次外部 MCP 调用已结束，审批已失效，操作未执行")
+var errMCPApprovalExpired = errors.New("This external MCP call already ended; approval expired and the operation was not executed")
 
 func (h *agentToolGateway) waitForMCPWriteApproval(ctx context.Context, session *AgentToolSession, name string, call assistantMCPCall) error {
 	if ctx.Value(legacyRunnerToolRequestKey{}) != nil {
-		return errors.New("请先升级执行机器的 Runner，再使用外部 MCP 人工审批")
+		return errors.New("Upgrade the execution machine's Runner before using external MCP human approval")
 	}
 	if h.deps == nil || h.repo == nil || session.ctx == nil || session.ChatSessionID == "" || session.ChatOwnerID == 0 {
-		return errors.New("外部 MCP 写入需要有效的会话审批上下文")
+		return errors.New("External MCP writes need a valid session approval context")
 	}
 	generation := assistantControlScopeFrom(session.ctx).GenerationID
 	if generation == "" || !session.nativeToolPhaseActive(ctx) {
 		return errMCPApprovalExpired
 	}
 	if _, ok := h.lookupServer(session, call.Server); !ok {
-		return errors.New("当前会话没有可调用的外部 MCP 服务")
+		return errors.New("This session has no callable external MCP services")
 	}
 
 	// Only this waiting request can execute the call. Every transport retry
 	// needs its own approval, and the browser never sends execution arguments.
 	id, err := newAgentToolSessionToken()
 	if err != nil {
-		return fmt.Errorf("无法创建外部 MCP 审批标识: %w", err)
+		return fmt.Errorf("Cannot create external MCP approval id: %w", err)
 	}
 	input, err := json.Marshal(call)
 	if err != nil {
-		return fmt.Errorf("外部 MCP 审批参数无效: %w", err)
+		return fmt.Errorf("Invalid external MCP approval parameters: %w", err)
 	}
 	phase := nativeApprovalPhase(session.Token)
 	shown, hiddenFields := redactNativeApprovalInputFields(input, session.User)
@@ -44,7 +44,7 @@ func (h *agentToolGateway) waitForMCPWriteApproval(ctx context.Context, session 
 	if len(hiddenFields) > 0 {
 		// The approver must know the card does not show everything that will
 		// be sent upstream.
-		summary += fmt.Sprintf("（%d 个字段已隐藏：%s）", len(hiddenFields), truncateRunes(strings.Join(hiddenFields, "、"), 120))
+		summary += fmt.Sprintf("(%d fields hidden: %s)", len(hiddenFields), truncateRunes(strings.Join(hiddenFields, ", "), 120))
 	}
 	item := domain.AssistantNativeApproval{
 		ID:           id,
@@ -55,7 +55,7 @@ func (h *agentToolGateway) waitForMCPWriteApproval(ctx context.Context, session 
 		Input:        shown,
 	}
 	if err := h.repo.CreateNativeApproval(session.ChatOwnerID, session.ChatSessionID, phase, item); err != nil {
-		return fmt.Errorf("无法保存外部 MCP 审批请求: %w", err)
+		return fmt.Errorf("Cannot save external MCP approval request: %w", err)
 	}
 	defer func() {
 		_ = h.repo.ReleaseNativeApproval(session.ChatOwnerID, session.ChatSessionID, generation, phase, id)
@@ -67,7 +67,7 @@ func (h *agentToolGateway) waitForMCPWriteApproval(ctx context.Context, session 
 	defer ticker.Stop()
 	for {
 		if errors.Is(wait.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-			return errors.New("等待批准超时，外部 MCP 操作未执行")
+			return errors.New("Approval wait timed out; external MCP operation was not executed")
 		}
 		if !session.nativeToolPhaseActive(wait) {
 			return errMCPApprovalExpired
@@ -83,7 +83,7 @@ func (h *agentToolGateway) waitForMCPWriteApproval(ctx context.Context, session 
 			}
 			return nil
 		case "deny":
-			return fmt.Errorf("用户拒绝了本次外部 MCP 写入 %s，操作未执行。不要换一种方式重试。", name)
+			return fmt.Errorf("The user rejected this external MCP write %s; it was not executed. Do not retry another way.", name)
 		}
 		select {
 		case <-wait.Done():

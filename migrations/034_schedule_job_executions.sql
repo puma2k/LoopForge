@@ -1,4 +1,4 @@
--- 034 schedule job execution history (定时任务执行记录看板).
+-- 034 schedule job execution history (schedule job execution history dashboard).
 -- Optional manual additive DDL: startup AutoMigrate creates the same tables.
 -- No data migration and no seed. Jobs keep their last* fields; history starts
 -- with the first execution after deployment. Each job keeps its latest 200
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS schedule_job_executions (
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Hourly counts of finished executions (UTC hour they started in), kept 30
--- days. The dashboard overview ("最近 7 天 / 较上周") reads these, so it stays
+-- days. The dashboard overview ("last 7 days / vs prior week") reads these, so it stays
 -- exact when a frequent job has more executions than the 200 it keeps.
 CREATE TABLE IF NOT EXISTS schedule_job_execution_stats (
   job_id VARCHAR(64) NOT NULL,

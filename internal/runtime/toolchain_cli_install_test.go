@@ -92,7 +92,7 @@ func TestInstallToolchainPackageNamesBinaryInCopyError(t *testing.T) {
 	useToolchainFixture(t, prefix, t.TempDir())
 	dir := t.TempDir()
 	err := installToolchainPackage(dir, "gonecli", "@scope/gone")
-	if err == nil || !strings.Contains(err.Error(), "复制 gonecli 失败") {
+	if err == nil || !strings.Contains(err.Error(), "Failed to copy gonecli") {
 		t.Fatalf("installToolchainPackage() = %v, want the copy error", err)
 	}
 	stages, globErr := filepath.Glob(filepath.Join(dir, "lib", "node_modules", "@scope", ".stage-*"))

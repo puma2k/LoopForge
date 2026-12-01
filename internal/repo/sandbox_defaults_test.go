@@ -84,7 +84,7 @@ func TestStoredDefaultSandboxWinsWithoutDuplicatesAndCannotBeDeleted(t *testing.
 	if count != 1 {
 		t.Fatalf("default appears %d times", count)
 	}
-	if err := s.DeleteSandbox(configured.ID); err == nil || !strings.Contains(err.Error(), "不能删除") {
+	if err := s.DeleteSandbox(configured.ID); err == nil || !strings.Contains(err.Error(), "cannot be deleted") {
 		t.Fatalf("default deletion must be explicit: %v", err)
 	}
 	profile, _ = s.Sandbox(configured.ID)
@@ -157,7 +157,7 @@ func TestSeededGenericDockerSandboxIsSharedForConversations(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	seeded := `{"id":"generic-docker","name":"Docker 隔离沙箱","driver":"docker","dockerfile":{"content":"FROM debian"},"readOnlyRootFS":false}`
+	seeded := `{"id":"generic-docker","name":"Docker Isolation Sandbox","driver":"docker","dockerfile":{"content":"FROM debian"},"readOnlyRootFS":false}`
 	if err := s.DB.Table("sandboxes").Where("id = ?", GenericDockerSandboxID).Update("payload", seeded).Error; err != nil {
 		t.Fatal(err)
 	}

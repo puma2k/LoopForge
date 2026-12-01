@@ -58,7 +58,7 @@ func (r *ExecutorRunner) Run(ctx context.Context, sb Sandbox, invocationID strin
 				if sessionID == "" {
 					sessionID = "mock-" + agent.ID
 				}
-				sink(domain.TelemetryEvent{Category: "tool", Name: "tool.call", Phase: "finish", Message: "submit_gate_result 完成", SessionID: sessionID, Tool: &domain.ToolObservation{Name: "submit_gate_result", Operation: "tool.result", Success: &success}})
+				sink(domain.TelemetryEvent{Category: "tool", Name: "tool.call", Phase: "finish", Message: "submit_gate_result completed", SessionID: sessionID, Tool: &domain.ToolObservation{Name: "submit_gate_result", Operation: "tool.result", Success: &success}})
 			}
 		}
 		return result, err
@@ -275,7 +275,7 @@ func appendTaskPromptToSystemFile(workspace, agentRel, prompt string) error {
 		return err
 	}
 	defer f.Close()
-	_, err = fmt.Fprintf(f, "\n\n# 本次节点任务书\n\n%s\n", prompt)
+	_, err = fmt.Fprintf(f, "\n\n# Node task brief for this run\n\n%s\n", prompt)
 	return err
 }
 

@@ -19,7 +19,7 @@ const mainBotBrowserPrefix = "workbench_browser_"
 // errMainBotBrowserNoWorkspace keeps the ordinary conversation case
 // actionable: the browser runs on an execution machine, which only exists once
 // the conversation has a workspace.
-var errMainBotBrowserNoWorkspace = errors.New("本对话还没有工作区，浏览器没有可运行的执行机：先调用 workbench_workspace_open 打开一个工作区，再用 workbench_browser_navigate 打开页面")
+var errMainBotBrowserNoWorkspace = errors.New("This conversation has no workspace yet, so the browser has no execution machine: call workbench_workspace_open first, then workbench_browser_navigate to open a page")
 
 // mainBotBrowserRun is the run whose workspace hosts the browser: the task run
 // of a task conversation, or the temporary workspace Main Bot opened in an
@@ -40,13 +40,13 @@ func mainBotBrowserTools(s *AgentToolSession) []agentToolDescriptor {
 		return nil
 	}
 	descriptors := []struct{ name, description, schema string }{
-		{"navigate", "在当前会话/任务的 Agent 浏览器里打开网址（不是网址时按关键词搜索），或执行 back/forward/reload。浏览器未启动时自动启动，和文件工作区跑在同一台执行机上；普通对话需先用 workbench_workspace_open 打开工作区。返回加载后的页面快照。", `{"type":"object","properties":{"url":{"type":"string"},"action":{"type":"string","enum":["back","forward","reload"]}},"additionalProperties":false}`},
-		{"snapshot", "读取当前页面：URL、标题、标签页、可见文本，以及带 ref（如 e12）的可交互元素。点击、输入前先获取快照。", `{"type":"object","properties":{},"additionalProperties":false}`},
-		{"click", "用真实鼠标点击快照中的元素。返回点击后的新快照（ref 会刷新）。", `{"type":"object","properties":{"ref":{"type":"string"}},"required":["ref"],"additionalProperties":false}`},
-		{"type", "清空并在快照中的输入元素里输入文本；submit=true 时随后按回车。返回新快照。", `{"type":"object","properties":{"ref":{"type":"string"},"text":{"type":"string"},"submit":{"type":"boolean"}},"required":["ref","text"],"additionalProperties":false}`},
-		{"press", "在当前焦点按键：Enter、Tab、Escape、Backspace、Delete、Space、ArrowUp/Down/Left/Right、PageUp、PageDown、Home、End。返回新快照。", `{"type":"object","properties":{"key":{"type":"string"}},"required":["key"],"additionalProperties":false}`},
-		{"screenshot", "截取当前标签页画面（图像），用于确认布局、样式或快照无法表达的内容。截图会自动附在本轮回复里给用户看（显示在正文下方，每轮保留最近 4 张）。用户还能在对话侧栏「浏览器」页签实时查看和操作这个浏览器：回复里写出页面地址（file:///workspace/… 或 http://localhost:端口/…），用户点击即在该页签打开；工作区文件和 http://localhost:端口 的开发服务器都由平台转发、在用户自己的浏览器里原生渲染（可在新窗口打开；开发服务器暂不支持热更新，改动后让用户刷新）。", `{"type":"object","properties":{},"additionalProperties":false}`},
-		{"tabs", "管理标签页：list 列出，switch 切换到 tabId，new 新建，close 关闭 tabId（缺省当前页）。", `{"type":"object","properties":{"action":{"type":"string","enum":["list","switch","new","close"]},"tabId":{"type":"string"}},"required":["action"],"additionalProperties":false}`},
+		{"navigate", "Open a URL in this session/task's Agent browser (search by keyword when it is not a URL), or run back/forward/reload. Starts the browser automatically if needed; it runs on the same execution machine as the file workspace. Ordinary conversations must open a workspace with workbench_workspace_open first. Returns a snapshot of the loaded page.", `{"type":"object","properties":{"url":{"type":"string"},"action":{"type":"string","enum":["back","forward","reload"]}},"additionalProperties":false}`},
+		{"snapshot", "Read the current page: URL, title, tabs, visible text, and interactive elements with refs (e.g. e12). Take a snapshot before click or type.", `{"type":"object","properties":{},"additionalProperties":false}`},
+		{"click", "Click an element from the snapshot with a real mouse. Returns a new snapshot after the click (refs refresh).", `{"type":"object","properties":{"ref":{"type":"string"}},"required":["ref"],"additionalProperties":false}`},
+		{"type", "Clear and type into the input from the snapshot; when submit=true, press Enter afterward. Returns a new snapshot.", `{"type":"object","properties":{"ref":{"type":"string"},"text":{"type":"string"},"submit":{"type":"boolean"}},"required":["ref","text"],"additionalProperties":false}`},
+		{"press", "Press a key in the current focus: Enter, Tab, Escape, Backspace, Delete, Space, ArrowUp/Down/Left/Right, PageUp, PageDown, Home, End. Returns a new snapshot.", `{"type":"object","properties":{"key":{"type":"string"}},"required":["key"],"additionalProperties":false}`},
+		{"screenshot", "Capture the current tab as an image to confirm layout, styling, or content a snapshot cannot express. Screenshots attach automatically under this turn's reply for the user (below the body; the last 4 per turn are kept). The user can also view and drive this browser live in the conversation sidebar's Browser tab: write the page address in the reply (file:///workspace/… or http://localhost:<port>/…); clicking opens it in that tab. Workspace files and http://localhost:<port> dev servers are proxied by the platform and rendered natively in the user's browser (openable in a new window; hot reload is not supported for the proxied dev server—ask the user to refresh after changes).", `{"type":"object","properties":{},"additionalProperties":false}`},
+		{"tabs", "Manage tabs: list to list, switch to switch to tabId, new to create, close to close tabId (defaults to the current tab).", `{"type":"object","properties":{"action":{"type":"string","enum":["list","switch","new","close"]},"tabId":{"type":"string"}},"required":["action"],"additionalProperties":false}`},
 	}
 	out := make([]agentToolDescriptor, 0, len(descriptors))
 	for _, d := range descriptors {
@@ -66,11 +66,11 @@ func mainBotBrowserRequest(name string, args map[string]any) (domain.BrowserRequ
 			req.Operation = action
 		case "":
 			if req.URL = text("url"); req.URL == "" {
-				return req, errors.New("url 或 action 必须提供一个")
+				return req, errors.New("Provide either url or action")
 			}
 			req.Operation = "navigate"
 		default:
-			return req, fmt.Errorf("不支持的 action %q", action)
+			return req, fmt.Errorf("Unsupported action %q", action)
 		}
 	case "snapshot", "screenshot":
 		req.Operation = strings.TrimPrefix(name, mainBotBrowserPrefix)
@@ -79,7 +79,7 @@ func mainBotBrowserRequest(name string, args map[string]any) (domain.BrowserRequ
 	case "type":
 		value, ok := args["text"].(string)
 		if !ok {
-			return req, errors.New("text 必须是字符串")
+			return req, errors.New("text must be a string")
 		}
 		submit, _ := args["submit"].(bool)
 		req.Operation, req.Ref, req.Text, req.Submit = "type", text("ref"), value, submit
@@ -91,7 +91,7 @@ func mainBotBrowserRequest(name string, args map[string]any) (domain.BrowserRequ
 			req.Operation = "status"
 		case "switch":
 			if req.TargetID = text("tabId"); req.TargetID == "" {
-				return req, errors.New("switch 需要 tabId")
+				return req, errors.New("switch requires tabId")
 			}
 			req.Operation, req.WithSnapshot = "activate", true
 		case "new":
@@ -99,7 +99,7 @@ func mainBotBrowserRequest(name string, args map[string]any) (domain.BrowserRequ
 		case "close":
 			req.Operation, req.TargetID = "closeTab", text("tabId")
 		default:
-			return req, errors.New("action 必须是 list、switch、new 或 close")
+			return req, errors.New("action must be list, switch, new, or close")
 		}
 	default:
 		return req, errAgentToolUnknown
@@ -152,7 +152,7 @@ func (h *agentToolGateway) callMainBotBrowser(ctx context.Context, s *AgentToolS
 	if !state.Available {
 		reason := state.Reason
 		if reason == "" {
-			reason = "Agent 浏览器不可用"
+			reason = "Agent browser unavailable"
 		}
 		return mcpToolTextResult(reason, true), nil
 	}
@@ -163,7 +163,7 @@ func (h *agentToolGateway) callMainBotBrowser(ctx context.Context, s *AgentToolS
 		if data, err := base64.StdEncoding.DecodeString(state.Frame); err == nil && len(data) > 0 && len(data) <= 8<<20 {
 			if mimeType := http.DetectContentType(data); strings.HasPrefix(mimeType, "image/") {
 				s.addReplyScreenshot(mimeType, data)
-				summary += "\n\n这张截图会自动附在本轮回复里（正文下方），用户能直接看到。"
+				summary += "\n\nThis screenshot attaches automatically under this turn's reply (below the body) so the user can see it."
 			}
 		}
 		return map[string]any{"content": []map[string]any{
@@ -179,11 +179,11 @@ func (h *agentToolGateway) callMainBotBrowser(ctx context.Context, s *AgentToolS
 func formatBrowserState(state domain.BrowserState, actionErr string) string {
 	var b strings.Builder
 	if actionErr != "" {
-		b.WriteString("操作失败：" + actionErr + "\n\n")
+		b.WriteString("Operation failed: " + actionErr + "\n\n")
 	}
-	b.WriteString("URL: " + state.URL + "\n标题: " + state.Title + "\n")
+	b.WriteString("URL: " + state.URL + "\nTitle: " + state.Title + "\n")
 	if len(state.Tabs) > 1 {
-		b.WriteString("\n标签页：\n")
+		b.WriteString("\nTabs:\n")
 		for _, tab := range state.Tabs {
 			mark := "  "
 			if tab.Active {
@@ -197,7 +197,7 @@ func formatBrowserState(state domain.BrowserState, actionErr string) string {
 		return b.String()
 	}
 	if len(snap.Elements) > 0 {
-		b.WriteString("\n可交互元素：\n")
+		b.WriteString("\nInteractive elements:\n")
 		for _, el := range snap.Elements {
 			fmt.Fprintf(&b, "[%s] %s %q", el.Ref, el.Role, el.Name)
 			if el.Value != "" {
@@ -212,9 +212,9 @@ func formatBrowserState(state domain.BrowserState, actionErr string) string {
 			b.WriteByte('\n')
 		}
 	}
-	b.WriteString("\n页面文本：\n" + snap.Text + "\n")
+	b.WriteString("\nPage text:\n" + snap.Text + "\n")
 	if snap.Truncated {
-		b.WriteString("…（页面文本已截断，可滚动或点击后重新获取快照）\n")
+		b.WriteString("…(page text truncated; scroll or click and take a new snapshot)\n")
 	}
 	return b.String()
 }

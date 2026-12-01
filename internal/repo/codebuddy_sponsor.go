@@ -13,7 +13,7 @@ import (
 )
 
 // Users who have not configured their own CodeBuddy API Key use the shared
-// key a platform administrator configured under 平台管理, limited to the
+// key a platform administrator configured under Platform Admin, limited to the
 // models the administrator allowed. It covers chat conversations and LOOP
 // runs, so a new user can start working before configuring anything;
 // scheduled prompts, reports, bots and run evaluation keep requiring the
@@ -37,7 +37,7 @@ type SharedCodeBuddyKey struct {
 	// Models are the models it may run; the first is the default.
 	Models []string
 	// SponsorID is the lending account under AGENTFLOW_ASSISTANT_SPONSOR_LOGIN,
-	// 0 for the key configured under 平台管理.
+	// 0 for the key configured under Platform Admin.
 	SponsorID int64
 }
 
@@ -133,7 +133,7 @@ func (r *UsersRepo) legacyCodeBuddySponsor() (domain.User, bool) {
 }
 
 // SharedCodeBuddyKey returns the key users without their own borrow: the one
-// configured under 平台管理, else the legacy sponsor account's.
+// configured under Platform Admin, else the legacy sponsor account's.
 func (r *UsersRepo) SharedCodeBuddyKey() (SharedCodeBuddyKey, bool) {
 	if row, ok := r.platformCodeBuddyKey(); ok {
 		models := decodeSharedModels(row.Models)

@@ -19,7 +19,7 @@ func checkNodeExpectation(run domain.Run, expected []NodeExpectation) error {
 	want := expected[0]
 	node := run.Nodes[want.NodeID]
 	if node == nil || node.Status != want.Status || node.Attempt != want.Attempt || node.ReworkCount != want.ReworkCount {
-		return fmt.Errorf("通知对应的节点状态已变化，请查看最新消息")
+		return fmt.Errorf("The related node status changed; check the latest messages")
 	}
 	return nil
 }

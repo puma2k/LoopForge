@@ -21,7 +21,7 @@ func (h *usersHandlers) gitSSHKeys(c *gin.Context) {
 		return
 	}
 	if user, ok := h.requestUser(c.Request, false); !ok || user.ID != id {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只能管理当前登录用户的 Git SSH 密钥"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only the Git SSH key of the currently logged in user can be managed"})
 		return
 	}
 	switch c.Request.Method {
@@ -43,7 +43,7 @@ func (h *usersHandlers) gitSSHKeys(c *gin.Context) {
 		}
 		name := strings.TrimSpace(input.Name)
 		if name == "" || utf8.RuneCountInString(name) > 80 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "请输入 1 到 80 个字符的密钥名称"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Please enter a key name between 1 and 80 characters"})
 			return
 		}
 		privateKey := strings.TrimSpace(input.PrivateKey)
@@ -56,7 +56,7 @@ func (h *usersHandlers) gitSSHKeys(c *gin.Context) {
 		}
 		if err := h.repo.SaveGitSSHKey(id, input.ID, host, name, privateKey); err != nil {
 			if errors.Is(err, gitwork.ErrSSHKeyRequired) {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "添加密钥时请粘贴私钥"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Please paste the private key when adding the key"})
 				return
 			}
 			if errors.Is(err, repo.ErrGitSSHKeyExists) {
@@ -64,7 +64,7 @@ func (h *usersHandlers) gitSSHKeys(c *gin.Context) {
 				return
 			}
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				c.JSON(http.StatusNotFound, gin.H{"error": "此主机的密钥已不存在"})
+				c.JSON(http.StatusNotFound, gin.H{"error": "The key for this host no longer exists"})
 				return
 			}
 			respond(c, err)

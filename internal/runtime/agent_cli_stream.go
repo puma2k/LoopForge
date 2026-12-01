@@ -8,7 +8,7 @@ import (
 )
 
 // ClaudeStream renders the Claude-style stream-json lines that both the LOOP
-// protocol adapter (handleClaudeStream) and AI 对话 parse: deltas become
+// protocol adapter (handleClaudeStream) and AI chat parse: deltas become
 // stream_event content blocks, finished text / thinking / tool calls become
 // assistant blocks, tool outputs become user tool_result blocks and the turn
 // ends with a result line. Every line carries the CLI's session ID once it is
@@ -285,7 +285,7 @@ func (o *openCodeStream) translate(s *ClaudeStream, raw map[string]any) []string
 	case "error":
 		o.failure = errorText(raw["error"])
 		if o.failure == "" {
-			o.failure = "OpenCode 运行失败"
+			o.failure = "OpenCode run failed"
 		}
 		out = append(out, s.Result(o.failure, true)...)
 	}
@@ -466,7 +466,7 @@ const cursorAutoRoutePrefix = "Auto routed to "
 
 var (
 	// The notice ends the line: either the whole line, or glued on with ">"
-	// ("回复。> Auto routed to GPT-5.6 Luna"). The model is a few ASCII words
+	// ("Reply. > Auto routed to GPT-5.6 Luna"). The model is a few ASCII words
 	// with a version digit, so prose that mentions the phrase is kept.
 	cursorAutoRouteNoticeRe = regexp.MustCompile(`(?:^|[ \t]*>)[ \t]*Auto routed to ([A-Za-z][A-Za-z0-9.\-]*(?: [A-Za-z0-9][A-Za-z0-9.\-]*){0,4})[ \t]*$`)
 	cursorAutoRouteModelRe  = regexp.MustCompile(`^[A-Za-z0-9.\- ]{0,64}$`)
@@ -646,7 +646,7 @@ func (a *antigravityStream) translate(s *ClaudeStream, raw map[string]any) []str
 				text = a.failure
 			}
 			if text == "" {
-				text = "Antigravity 运行失败"
+				text = "Antigravity run failed"
 			}
 		}
 		if usage, ok := result["usage"].(map[string]any); ok {
@@ -878,7 +878,7 @@ func (d *dshStream) translate(s *ClaudeStream, raw map[string]any) []string {
 		}
 		if failed && text == "" {
 			if text = d.failure; text == "" {
-				text = "DeepSeek Harness 运行结束：" + stringValue(reason["kind"])
+				text = "DeepSeek Harness finished: " + stringValue(reason["kind"])
 			}
 		}
 		return append(out, s.Result(text, failed)...)

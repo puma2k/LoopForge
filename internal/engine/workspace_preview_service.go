@@ -28,7 +28,7 @@ func (e *Engine) WorkspacePreviewService(ctx context.Context, run domain.Run, re
 	}
 	if response.Error != "" {
 		if strings.Contains(response.Error, "unsupported workspace operation") {
-			return state, errors.New("执行机器版本过旧，请升级后再使用持续预览")
+			return state, errors.New("Executor machine version is too old; upgrade before using persistent preview")
 		}
 		return state, errors.New(response.Error)
 	}

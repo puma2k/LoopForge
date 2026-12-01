@@ -18,7 +18,7 @@ func decodePrivilegedSandboxSetting(c *gin.Context) (bool, bool) {
 		return false, false
 	}
 	if input.Allowed == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "allowed 需为布尔值"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "allowed needs to be a Boolean value"})
 		return false, false
 	}
 	return *input.Allowed, true
@@ -30,7 +30,7 @@ func (h *runnersHandlers) platformRunnerPrivilegedSandboxSet(c *gin.Context) {
 	}
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以执行该操作"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can perform this operation"})
 		return
 	}
 	allowed, ok := decodePrivilegedSandboxSetting(c)
@@ -47,7 +47,7 @@ func (h *runnersHandlers) platformRunnerPrivilegedSandboxSet(c *gin.Context) {
 func (h *runnersHandlers) runnerPrivilegedSandboxSet(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后管理执行机器"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Please log in first to manage the execution machine"})
 		return
 	}
 	if !requireWriteOrigin(c) {
@@ -59,11 +59,11 @@ func (h *runnersHandlers) runnerPrivilegedSandboxSet(c *gin.Context) {
 		return
 	}
 	if runner.OwnerUserID == 0 || runner.OwnerUserID != user.ID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只能设置自己绑定的执行机器"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "You can only set up your own bound execution machine"})
 		return
 	}
 	if !runner.SupportsPrivilegedSandboxSettings() {
-		c.JSON(http.StatusConflict, gin.H{"error": "请先升级 Runner 后再配置特权 Docker 沙箱"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Please upgrade Runner first before configuring the privileged Docker sandbox"})
 		return
 	}
 	allowed, ok := decodePrivilegedSandboxSetting(c)

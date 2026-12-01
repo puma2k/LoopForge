@@ -23,13 +23,13 @@ func TestAnalyzeAssistantDiagnosticsFailureClassification(t *testing.T) {
 	cases := []struct {
 		code, outcome, unknown string
 	}{
-		{"AUTHENTICATION_FAILED", "failure_observed", "上游拒绝或服务异常已被观察到"},
-		{"RATE_LIMITED", "failure_observed", "上游拒绝或服务异常已被观察到"},
-		{"UPSTREAM_UNAVAILABLE", "failure_observed", "上游拒绝或服务异常已被观察到"},
-		{"NETWORK_ERROR", "failure_observed", "连接失败的具体网络节点"},
-		{"CLI_EXIT_NONZERO", "undetermined", "不足以单独判定 CLI 内部根因"},
-		{"MISSING_RESULT", "undetermined", "不足以单独判定 CLI 内部根因"},
-		{"GENERATION_FAILED", "undetermined", "不足以单独判定 CLI 内部根因"},
+		{"AUTHENTICATION_FAILED", "failure_observed", "Upstream rejection or service error was observed"},
+		{"RATE_LIMITED", "failure_observed", "Upstream rejection or service error was observed"},
+		{"UPSTREAM_UNAVAILABLE", "failure_observed", "Upstream rejection or service error was observed"},
+		{"NETWORK_ERROR", "failure_observed", "The specific network hop or proxy cause"},
+		{"CLI_EXIT_NONZERO", "undetermined", "not enough alone to determine the CLI-internal root cause"},
+		{"MISSING_RESULT", "undetermined", "not enough alone to determine the CLI-internal root cause"},
+		{"GENERATION_FAILED", "undetermined", "not enough alone to determine the CLI-internal root cause"},
 		{"CLI_NOT_INSTALLED", "failure_observed", ""},
 	}
 	for _, tc := range cases {
@@ -38,17 +38,17 @@ func TestAnalyzeAssistantDiagnosticsFailureClassification(t *testing.T) {
 				Version:      2,
 				GenerationID: "gen-" + tc.code,
 				Status:       "failed",
-				Failure:      &AssistantFailure{Code: tc.code, Phase: "cli", Message: "失败：" + tc.code},
+				Failure:      &AssistantFailure{Code: tc.code, Phase: "cli", Message: "failed: " + tc.code},
 				Environment:  &AssistantDiagnosticEnvironment{InstanceID: "api-1"},
 				Attempts:     []AssistantCLIAttempt{{ID: "a/1", CLIVersion: "1.0.0", Status: "failed"}},
 			}
 			AnalyzeAssistantDiagnostics(&report)
 			a := report.Assessment
-			if a.Outcome != tc.outcome || a.Summary != "失败："+tc.code {
+			if a.Outcome != tc.outcome || a.Summary != "failed: "+tc.code {
 				t.Fatalf("outcome/summary = %q/%q, want %q", a.Outcome, a.Summary, tc.outcome)
 			}
 			joined := diagnosticJoined(a)
-			if !strings.Contains(joined, "失败阶段：cli；分类："+tc.code) {
+			if !strings.Contains(joined, "Failure phase: cli; category: "+tc.code) {
 				t.Fatalf("missing failure evidence:\n%s", joined)
 			}
 			if tc.unknown != "" && !strings.Contains(joined, tc.unknown) {
@@ -57,7 +57,7 @@ func TestAnalyzeAssistantDiagnosticsFailureClassification(t *testing.T) {
 			if tc.unknown == "" && len(a.Unknowns) != 0 {
 				t.Fatalf("unexpected unknowns for %s: %v", tc.code, a.Unknowns)
 			}
-			if !strings.Contains(joined, "diagnostic=gen-"+tc.code+" 与 instance=api-1") {
+			if !strings.Contains(joined, "diagnostic=gen-"+tc.code+" and instance=api-1") {
 				t.Fatalf("failed run must point to server logs:\n%s", joined)
 			}
 		})
@@ -67,7 +67,7 @@ func TestAnalyzeAssistantDiagnosticsFailureClassification(t *testing.T) {
 func TestAnalyzeAssistantDiagnosticsFailedWithoutFailureDetail(t *testing.T) {
 	report := AssistantDiagnostics{Version: 2, Status: "failed"}
 	AnalyzeAssistantDiagnostics(&report)
-	if report.Assessment.Outcome != "undetermined" || report.Assessment.Summary != "现有证据不足以确认失败原因" {
+	if report.Assessment.Outcome != "undetermined" || report.Assessment.Summary != "Current evidence is insufficient to confirm the failure cause" {
 		t.Fatalf("failed without detail must stay undetermined: %+v", report.Assessment)
 	}
 }
@@ -82,26 +82,26 @@ func TestAnalyzeAssistantDiagnosticsTerminationOutcomes(t *testing.T) {
 		report := AssistantDiagnostics{
 			Version:     2,
 			Status:      "interrupted",
-			Termination: &AssistantDiagnosticTermination{At: now, Code: code, Message: "结束：" + code},
+			Termination: &AssistantDiagnosticTermination{At: now, Code: code, Message: "ended: " + code},
 			Attempts:    []AssistantCLIAttempt{{ID: "t/1", CLIVersion: "1", FirstError: &AssistantDiagnosticEvent{Kind: "cli.stderr"}}},
 		}
 		AnalyzeAssistantDiagnostics(&report)
 		a := report.Assessment
-		if a.Outcome != outcome || a.Summary != "结束："+code {
+		if a.Outcome != outcome || a.Summary != "ended: "+code {
 			t.Fatalf("%s: outcome %q summary %q", code, a.Outcome, a.Summary)
 		}
 		joined := diagnosticJoined(a)
-		if !strings.Contains(joined, "平台记录的结束原因："+code) {
+		if !strings.Contains(joined, "Platform termination reason: "+code) {
 			t.Fatalf("%s: missing termination evidence:\n%s", code, joined)
 		}
-		if strings.Contains(joined, "用户停止前") {
+		if strings.Contains(joined, "before the user stop") {
 			t.Fatalf("%s: early-error hint is only for USER_CANCELLED:\n%s", code, joined)
 		}
 		// Without lastCheckpointAt the heartbeat line must not be fabricated.
-		if strings.Contains(joined, "最后一次运行实例心跳时间") {
+		if strings.Contains(joined, "Last run-instance heartbeat at") {
 			t.Fatalf("%s: heartbeat time without lastCheckpointAt:\n%s", code, joined)
 		}
-		hasLostUnknown := strings.Contains(joined, "只确认平台未继续保存执行状态")
+		hasLostUnknown := strings.Contains(joined, "Only confirms the platform stopped saving execution state")
 		if hasLostUnknown != (code == "CHECKPOINT_LOST") {
 			t.Fatalf("%s: CHECKPOINT_LOST unknown presence = %v", code, hasLostUnknown)
 		}
@@ -116,7 +116,7 @@ func TestAnalyzeAssistantDiagnosticsStatusWithoutTermination(t *testing.T) {
 		t.Fatalf("completed outcome = %+v", completed.Assessment)
 	}
 	joined := diagnosticJoined(completed.Assessment)
-	if !strings.Contains(joined, "记录到 1 次工具失败（首个：read（来源：cli））") || !strings.Contains(joined, "requestId") {
+	if !strings.Contains(joined, "Recorded 1 tool failures (first: read (source: cli))") || !strings.Contains(joined, "requestId") {
 		t.Fatalf("recovered tool failure must stay visible:\n%s", joined)
 	}
 	if strings.Contains(joined, "instance=api-1") {
@@ -131,14 +131,14 @@ func TestAnalyzeAssistantDiagnosticsStatusWithoutTermination(t *testing.T) {
 	if a.Outcome != "pending" || running.Attempts[0].Process.State != "running" {
 		t.Fatalf("live snapshot must stay pending/running: %+v %+v", a, running.Attempts[0].Process)
 	}
-	if !strings.Contains(joined, "未观察到正在执行的工具") || !strings.Contains(joined, "PID 77") {
+	if !strings.Contains(joined, "No in-flight tool observed") || !strings.Contains(joined, "PID 77") {
 		t.Fatalf("idle running snapshot evidence missing:\n%s", joined)
 	}
 
 	busy := AssistantDiagnostics{Version: 2, Status: "running",
 		Tools: []AssistantDiagnosticTool{{ID: "g/1", Name: "tapd", Source: "gateway", Status: "running"}}}
 	AnalyzeAssistantDiagnostics(&busy)
-	if busy.Tools[0].Status != "running" || strings.Contains(diagnosticJoined(busy.Assessment), "未观察到正在执行的工具") {
+	if busy.Tools[0].Status != "running" || strings.Contains(diagnosticJoined(busy.Assessment), "No in-flight tool observed") {
 		t.Fatalf("running tool must stay running and suppress idle unknown: %+v", busy.Assessment)
 	}
 
@@ -146,7 +146,7 @@ func TestAnalyzeAssistantDiagnosticsStatusWithoutTermination(t *testing.T) {
 		report := AssistantDiagnostics{Version: 2, Status: status}
 		AnalyzeAssistantDiagnostics(&report)
 		joined := diagnosticJoined(report.Assessment)
-		if report.Assessment.Outcome != "undetermined" || !strings.Contains(joined, "不能认定为用户主动停止") || !strings.Contains(joined, "优先检查 firstError") {
+		if report.Assessment.Outcome != "undetermined" || !strings.Contains(joined, "cannot treat this as a user-initiated stop") || !strings.Contains(joined, "Inspect firstError") {
 			t.Fatalf("%s without termination: %+v", status, report.Assessment)
 		}
 	}
@@ -168,19 +168,19 @@ func TestAnalyzeAssistantDiagnosticsProcessSignalsAndIdentifiers(t *testing.T) {
 	a := report.Assessment
 	joined := diagnosticJoined(a)
 	for _, want := range []string{
-		"调用 p/1 的进程退出码为 137，协议结果为 failed",
-		"调用 p/1 收到进程信号 killed",
-		"进程信号不能单独证明 OOM",
-		"调用 p/2 的 CLI 进程启动失败",
+		"Call p/1 process exit code 137, protocol result failed",
+		"Call p/1 received process signal killed",
+		"A process signal alone cannot prove OOM",
+		"Call p/2 CLI process failed to start",
 		"traceId",
-		"部分证据已按上限截断",
+		"Some evidence was truncated at the limit",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q:\n%s", want, joined)
 		}
 	}
 	// Both attempts lack a CLI version, but the unknown is reported once.
-	if n := strings.Count(strings.Join(a.Unknowns, "\n"), "未采集到 CLI 版本"); n != 1 {
+	if n := strings.Count(strings.Join(a.Unknowns, "\n"), "CLI version was not collected"); n != 1 {
 		t.Fatalf("missing-version unknown repeated %d times: %v", n, a.Unknowns)
 	}
 	if strings.Contains(joined, "requestId") {

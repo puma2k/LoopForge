@@ -39,7 +39,7 @@ func TestQueuedActivationLeavesWorkspaceArchivedUntilAdmission(t *testing.T) {
 			if action == "resume" {
 				run.Status = "waiting"
 				run.Nodes["work"].Status = "waiting_approval"
-				run.Nodes["work"].Activity = "已由用户暂停，继续后脚本将从头执行"
+				run.Nodes["work"].Activity = "Paused by the user; the script will restart from the beginning on continue"
 				if err := a.repo.DB.Table("runs").Where("id = ?", run.ID).Update("pause_requested", true).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -611,9 +611,9 @@ func TestSharedRunnerWorkspaceRestoreRequiresConnectedRunner(t *testing.T) {
 
 	checkOffline := func() {
 		for _, id := range []string{parent.ID, child.ID} {
-			checkInfo(id, false, false, "当前离线")
+			checkInfo(id, false, false, "currently offline")
 			response := request(id, http.MethodPost, "/restore")
-			if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "当前离线") {
+			if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "currently offline") {
 				t.Errorf("%s restore must report offline: %d %s", id, response.Code, response.Body)
 			}
 		}
@@ -625,6 +625,6 @@ func TestSharedRunnerWorkspaceRestoreRequiresConnectedRunner(t *testing.T) {
 	checkOffline()
 	connect(domain.RunnerWorkspaceResponse{Status: http.StatusNotFound, Error: "workspace directory missing"})
 	for _, id := range []string{parent.ID, child.ID} {
-		checkInfo(id, false, true, "工作区已回收")
+		checkInfo(id, false, true, "recycled")
 	}
 }

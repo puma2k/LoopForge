@@ -144,7 +144,7 @@ func (c *skillhubClient) getOnce(ctx context.Context, path string, query url.Val
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return nil, &skillhubError{Status: http.StatusBadGateway, Message: "SkillHub 地址配置无效"}
+		return nil, &skillhubError{Status: http.StatusBadGateway, Message: "invalid SkillHub URL configuration"}
 	}
 	req.Header.Set("Accept", "application/json, */*")
 	if c.apiKey != "" {
@@ -166,7 +166,7 @@ func (c *skillhubClient) getOnce(ctx context.Context, path string, query url.Val
 		return nil, skillhubStatusError(resp.StatusCode, body)
 	}
 	if int64(len(body)) > limit {
-		return nil, &skillhubError{Status: http.StatusUnprocessableEntity, Upstream: http.StatusRequestEntityTooLarge, Message: "SkillHub 返回内容超过平台限额"}
+		return nil, &skillhubError{Status: http.StatusUnprocessableEntity, Upstream: http.StatusRequestEntityTooLarge, Message: "SkillHub response exceeds the platform size limit"}
 	}
 	return body, nil
 }
@@ -174,9 +174,9 @@ func (c *skillhubClient) getOnce(ctx context.Context, path string, query url.Val
 func skillhubTransportError(ctx context.Context, err error) error {
 	var netErr net.Error
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
-		return &skillhubError{Status: http.StatusGatewayTimeout, Message: "SkillHub 响应超时，请稍后重试"}
+		return &skillhubError{Status: http.StatusGatewayTimeout, Message: "SkillHub Response timed out, please try again later."}
 	}
-	return &skillhubError{Status: http.StatusBadGateway, Message: "无法连接 SkillHub，请检查网络后重试"}
+	return &skillhubError{Status: http.StatusBadGateway, Message: "Unable to connect to SkillHub, please check the network and try again"}
 }
 
 func skillhubStatusError(status int, body []byte) error {
@@ -195,15 +195,15 @@ func skillhubStatusError(status int, body []byte) error {
 	out := &skillhubError{Status: http.StatusBadGateway, Upstream: status}
 	switch {
 	case status == http.StatusNotFound:
-		out.Status, out.Message = http.StatusNotFound, "SkillHub 上未找到该技能或文件（可能已下架或不可见）"
+		out.Status, out.Message = http.StatusNotFound, "The skill or file was not found on SkillHub (may be removed or invisible)"
 	case status == http.StatusRequestEntityTooLarge:
-		out.Status, out.Message = http.StatusUnprocessableEntity, "文件超过 SkillHub 单文件上限"
+		out.Status, out.Message = http.StatusUnprocessableEntity, "File exceeds SkillHub single file limit"
 	case status == http.StatusTooManyRequests:
-		out.Status, out.Message = http.StatusTooManyRequests, "SkillHub 请求过于频繁，请稍后重试"
+		out.Status, out.Message = http.StatusTooManyRequests, "too many SkillHub requests; please try again later"
 	case status >= 500:
-		out.Message = fmt.Sprintf("SkillHub 服务暂时不可用（HTTP %d），请稍后重试", status)
+		out.Message = fmt.Sprintf("SkillHub service is temporarily unavailable (HTTP %d), please try again later", status)
 	default:
-		out.Message = fmt.Sprintf("SkillHub 请求失败（HTTP %d）", status)
+		out.Message = fmt.Sprintf("SkillHub Request failed (HTTP %d)", status)
 		if remote != "" {
 			out.Message += "：" + remote
 		}
@@ -217,7 +217,7 @@ func (c *skillhubClient) getJSON(ctx context.Context, path string, query url.Val
 		return err
 	}
 	if err := json.Unmarshal(body, v); err != nil {
-		return &skillhubError{Status: http.StatusBadGateway, Message: "SkillHub 返回了无法解析的数据"}
+		return &skillhubError{Status: http.StatusBadGateway, Message: "SkillHub returned unparseable data"}
 	}
 	return nil
 }
@@ -261,7 +261,7 @@ func (c *skillhubClient) list(ctx context.Context, query url.Values, userKey str
 		return out, err
 	}
 	if out.Code != 0 {
-		msg := "SkillHub 列表接口返回错误"
+		msg := "SkillHub list API returned an error"
 		if strings.TrimSpace(out.Message) != "" {
 			msg += "：" + strings.TrimSpace(out.Message)
 		}
@@ -419,7 +419,7 @@ func (c *skillhubClient) download(ctx context.Context, slug, namespace, version,
 	body, err := c.get(ctx, "/api/v1/download", q, userKey, c.downloadTimeout, limit)
 	var se *skillhubError
 	if errors.As(err, &se) && se.Upstream == http.StatusRequestEntityTooLarge {
-		return nil, &skillhubError{Status: http.StatusUnprocessableEntity, Upstream: se.Upstream, Message: "技能包超过平台 64MB 总量限额"}
+		return nil, &skillhubError{Status: http.StatusUnprocessableEntity, Upstream: se.Upstream, Message: "The skill package exceeds the 64MB total limit of the platform"}
 	}
 	return body, err
 }

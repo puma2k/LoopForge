@@ -19,7 +19,7 @@ func TestReadOnlyBotNeverExecutesDrafts(t *testing.T) {
 	}
 	before := len(s.Issues())
 	h.generate = func(ctx context.Context, prompt string, user domain.User) (string, error) {
-		if !strings.Contains(prompt, "只读模式") {
+		if !strings.Contains(prompt, "read-only") {
 			t.Fatal("read-only policy missing from prompt")
 		}
 		session := botTestToolSession(t, user.ID)
@@ -31,7 +31,7 @@ func TestReadOnlyBotNeverExecutesDrafts(t *testing.T) {
 		return "", nil
 	}
 	reply, err := h.generateBotReply(context.Background(), bot, domain.BotConversation{SessionID: "bot-session", ChatType: "single"}, nil, domain.BotInteraction{SenderID: "new-wecom-user", Content: "帮我建个需求"})
-	if err != nil || !strings.Contains(reply, "只读模式") {
+	if err != nil || !strings.Contains(reply, "read-only") {
 		t.Fatal(reply, err)
 	}
 	if len(s.Issues()) != before {
@@ -134,10 +134,10 @@ func TestBindingLinkRateLimits(t *testing.T) {
 	if reply := ask("项目状态"); !strings.Contains(reply, "/bot-bind.html#request=") {
 		t.Fatalf("first message = %s", reply)
 	}
-	if reply := ask("还在吗"); strings.Contains(reply, "/bot-bind.html") || !strings.Contains(reply, "上一条") {
+	if reply := ask("还在吗"); strings.Contains(reply, "/bot-bind.html") || !strings.Contains(reply, "previous message") {
 		t.Fatalf("second message issued a new link: %s", reply)
 	}
-	if reply := ask("绑定账号"); strings.Contains(reply, "/bot-bind.html") || !strings.Contains(reply, "频繁") {
+	if reply := ask("绑定账号"); strings.Contains(reply, "/bot-bind.html") || !strings.Contains(reply, "too often") {
 		t.Fatalf("explicit request within a minute: %s", reply)
 	}
 }

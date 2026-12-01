@@ -45,7 +45,7 @@ func (r *AssistantRepo) EnsureRunAssistantSession(runID, projectID, title string
 		for _, message := range old.Messages {
 			if message.Role == "user" && message.AuthorID == 0 {
 				message.AuthorID = old.UserID
-				message.AuthorName = fmt.Sprintf("用户 %d", old.UserID)
+				message.AuthorName = fmt.Sprintf("User %d", old.UserID)
 				if u, ok := r.users.User(old.UserID); ok {
 					message.AuthorName = u.LoginName
 				}
@@ -121,14 +121,14 @@ func (r *AssistantRepo) PutSharedAssistantReceipt(userID int64, next domain.Assi
 		a, _ := json.Marshal(old.Messages)
 		b, _ := json.Marshal(expected.Messages)
 		if !(old.Shared || ProjectSharedAssistantSession(old)) || !old.UpdatedAt.Equal(expected.UpdatedAt) || !bytes.Equal(a, b) {
-			return fmt.Errorf("共享会话已更新，请重新打开")
+			return fmt.Errorf("Shared session was updated; reopen it")
 		}
 		var active int64
 		if err := tx.Model(&assistantGenerationRow{}).Where("session_id = ? AND status = ?", next.ID, "running").Count(&active).Error; err != nil {
 			return err
 		}
 		if active > 0 {
-			return fmt.Errorf("生成期间不能改写会话")
+			return fmt.Errorf("Cannot rewrite the session while generating")
 		}
 		scoped := *r
 		base := *r.deps
@@ -186,14 +186,14 @@ func (r *AssistantRepo) CreateAssistantSessionBranch(source domain.AssistantSess
 		}
 		old := decodeAssistantSession(row)
 		if !old.UpdatedAt.Equal(source.UpdatedAt) {
-			return fmt.Errorf("原会话已更新，请重新打开后编辑")
+			return fmt.Errorf("Original session was updated; reopen it before editing")
 		}
 		var active int64
 		if err := tx.Model(&assistantGenerationRow{}).Where("session_id = ? AND status = ?", source.ID, "running").Count(&active).Error; err != nil {
 			return err
 		}
 		if active > 0 {
-			return fmt.Errorf("请先停止原会话的生成，再创建分支")
+			return fmt.Errorf("Stop generation on the original session before creating a branch")
 		}
 		scoped := *r
 		base := *r.deps
@@ -215,17 +215,17 @@ func (r *AssistantRepo) ReplaceAssistantTurn(source domain.AssistantSession, ind
 		}
 		old := decodeAssistantSession(row)
 		if !old.UpdatedAt.Equal(source.UpdatedAt) {
-			return fmt.Errorf("会话已更新，请重新打开后编辑")
+			return fmt.Errorf("Session was updated; reopen it before editing")
 		}
 		if index < 0 || index >= len(old.Messages) || old.Messages[index].Role != "user" {
-			return fmt.Errorf("请选择用户消息")
+			return fmt.Errorf("Choose a user message")
 		}
 		var active int64
 		if err := tx.Model(&assistantGenerationRow{}).Where("session_id = ? AND status = ?", source.ID, "running").Count(&active).Error; err != nil {
 			return err
 		}
 		if active > 0 {
-			return fmt.Errorf("请先停止生成再编辑消息")
+			return fmt.Errorf("Stop generation before editing the message")
 		}
 		if old.ParentSessionID != "" && old.Executor == "" {
 			old.Executor = source.Executor
@@ -233,7 +233,7 @@ func (r *AssistantRepo) ReplaceAssistantTurn(source domain.AssistantSession, ind
 		prefix := append([]domain.AssistantMessage(nil), old.Messages[:index]...)
 		if len(target) > 0 {
 			if !source.Shared || source.RunID != target[0].RunID || source.RootSessionID != target[0].ID {
-				return fmt.Errorf("无权覆盖主会话")
+				return fmt.Errorf("Not allowed to overwrite the main session")
 			}
 			var main assistantSessionRow
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", target[0].ID, target[0].UserID).Take(&main).Error; err != nil {
@@ -241,13 +241,13 @@ func (r *AssistantRepo) ReplaceAssistantTurn(source domain.AssistantSession, ind
 			}
 			old = decodeAssistantSession(main)
 			if !old.UpdatedAt.Equal(target[0].UpdatedAt) {
-				return fmt.Errorf("主会话已更新，请重新打开")
+				return fmt.Errorf("Main session was updated; reopen it")
 			}
 			if err := tx.Model(&assistantGenerationRow{}).Where("session_id = ? AND status = ?", old.ID, "running").Count(&active).Error; err != nil {
 				return err
 			}
 			if active > 0 {
-				return fmt.Errorf("请先停止主会话生成")
+				return fmt.Errorf("Stop generation on the main session first")
 			}
 		}
 		old.Messages = append(prefix, edited)
@@ -261,7 +261,7 @@ func (r *AssistantRepo) ReplaceAssistantTurn(source domain.AssistantSession, ind
 		}
 		saved, ok := scoped.AssistantSession(old.UserID, old.ID)
 		if !ok {
-			return fmt.Errorf("无法读取更新后的会话")
+			return fmt.Errorf("Could not read the updated session")
 		}
 		saved.HistoryRevision++
 		return tx.Model(&assistantSessionRow{}).Where("id = ? AND user_id = ?", saved.ID, saved.UserID).Update("payload", encodeAssistantSession(saved)).Error

@@ -47,7 +47,7 @@ func ClarifyAction(key string) bool {
 
 // ClarifyActionLabel names a clarification action for status lines.
 func ClarifyActionLabel(key string) string {
-	return map[string]string{ClarifyActionNext: "提交回答，进入下一轮", ClarifyActionEnd: "结束澄清", ClarifyActionSave: "保存澄清结果", ClarifyActionSaveStart: "保存并启动 LOOP", ClarifyActionYes: "是", ClarifyActionNo: "不是"}[key]
+	return map[string]string{ClarifyActionNext: "Submit answers and continue", ClarifyActionEnd: "End clarification", ClarifyActionSave: "Save clarification", ClarifyActionSaveStart: "Save and start LOOP", ClarifyActionYes: "Yes", ClarifyActionNo: "No"}[key]
 }
 
 // clarifyPostCard turns a clarify_post message into its card: the first
@@ -57,12 +57,12 @@ func clarifyPostCard(item domain.BotInteraction, text string) *PushCard {
 	card := &PushCard{ClarifyID: item.DeliveryID, Title: strings.TrimSpace(head), Body: strings.TrimSpace(body)}
 	switch item.Quote {
 	case ClarifyPostQuestions:
-		card.Tag = "澄清问题"
-		card.Actions = []PushCardAction{{Key: ClarifyActionNext, Text: "提交回答，进入下一轮", Ref: item.ID}, {Key: ClarifyActionEnd, Text: "结束澄清", Danger: true, Ref: item.ID}}
+		card.Tag = "Clarification questions"
+		card.Actions = []PushCardAction{{Key: ClarifyActionNext, Text: "Submit answers and continue", Ref: item.ID}, {Key: ClarifyActionEnd, Text: "End clarification", Danger: true, Ref: item.ID}}
 	case ClarifyPostConclusion:
-		card.Tag = "澄清结论"
-		card.Required = "需求负责人、发起人或项目维护者可以保存；同一份结论只保存一次"
-		card.Actions = []PushCardAction{{Key: ClarifyActionSave, Text: "保存澄清结果", Ref: item.ID}, {Key: ClarifyActionSaveStart, Text: "保存并启动 LOOP", Ref: item.ID}, {Key: ClarifyActionEnd, Text: "结束澄清", Danger: true, Ref: item.ID}}
+		card.Tag = "Clarification conclusion"
+		card.Required = "The issue owner, starter, or a project maintainer can save; each conclusion is saved once"
+		card.Actions = []PushCardAction{{Key: ClarifyActionSave, Text: "Save clarification", Ref: item.ID}, {Key: ClarifyActionSaveStart, Text: "Save and start LOOP", Ref: item.ID}, {Key: ClarifyActionEnd, Text: "End clarification", Danger: true, Ref: item.ID}}
 	default:
 		return nil
 	}
@@ -72,8 +72,8 @@ func clarifyPostCard(item domain.BotInteraction, text string) *PushCard {
 // clarifyConfirmCard asks the speaker whether a message answers question N.
 func clarifyConfirmCard(sessionID string, p domain.BotClarifyPending) *PushCard {
 	label := domain.QuestionLabels([]int{p.N})
-	return &PushCard{ClarifyID: sessionID, Tag: "请确认", Title: "这是对 " + label + " 的回答吗？", Body: "「" + cardText(p.Text, 200) + "」", Required: "只有说这句话的人可以确认",
-		Actions: []PushCardAction{{Key: ClarifyActionYes, Text: "是，记为 " + label, Ref: p.ID}, {Key: ClarifyActionNo, Text: "不是", Danger: true, Ref: p.ID}}}
+	return &PushCard{ClarifyID: sessionID, Tag: "Please confirm", Title: "Is this an answer to " + label + "?", Body: "\"" + cardText(p.Text, 200) + "\"", Required: "Only the person who said this can confirm",
+		Actions: []PushCardAction{{Key: ClarifyActionYes, Text: "Yes, record as " + label, Ref: p.ID}, {Key: ClarifyActionNo, Text: "No", Danger: true, Ref: p.ID}}}
 }
 
 // clarifyCardFor is the card of an outgoing message, if any: a
@@ -104,15 +104,15 @@ func (s *Service) clarifyCardFor(item domain.BotInteraction) *PushCard {
 func (s *Service) chatMember(bot domain.NotificationBot, sender string) (domain.User, string) {
 	binding, err := s.Store.BotUserBinding(bot.IdentityScope(), sender)
 	if err != nil || (bot.ChannelKind() != domain.BotChannelWeCom && binding.ConfigID != bot.ID) {
-		return domain.User{}, "请先私聊机器人绑定平台账号"
+		return domain.User{}, "Please DM the bot first to bind your platform account"
 	}
 	user, ok := s.Store.User(binding.UserID)
 	if !ok {
-		return user, "绑定的平台账号不可用"
+		return user, "The bound platform account is unavailable"
 	}
 	project, ok := s.Store.Project(bot.ProjectID)
 	if !ok {
-		return user, "机器人所属项目不存在"
+		return user, "The bot's project does not exist"
 	}
 	if project.OwnerID == user.ID || s.Store.IsPlatformAdmin(user.LoginName) {
 		return user, ""
@@ -122,7 +122,7 @@ func (s *Service) chatMember(bot domain.NotificationBot, sender string) (domain.
 			return user, ""
 		}
 	}
-	return user, "你的平台账号没有该项目的执行权限"
+	return user, "Your platform account does not have execute permission for this project"
 }
 
 // DisplayName is the name shown for a platform user in chats.
@@ -136,13 +136,13 @@ func DisplayName(u domain.User) string {
 // acceptClarifyAction handles the buttons of clarification cards. Anyone
 // bound to the project may move to the next round; saving and ending are
 // limited to the requirement's responsible person, the starter and project
-// maintainers; a "这是对 Qn 的回答吗" card only to the speaker. The click is
+// maintainers; an "Is this an answer to Qn?" card only to the speaker. The click is
 // queued in the session's conversation, threaded under the card, and the
 // card is locked with who clicked.
 func (s *Service) acceptClarifyAction(bot domain.NotificationBot, item domain.BotInteraction, ev InboundEvent) (InboundAck, error) {
 	sess, err := s.Store.BotClarifySession(ev.DeliveryID)
 	if err != nil || sess.ConfigID != bot.ID {
-		return InboundAck{Ignored: "clarify_unknown", Toast: "这次澄清已失效"}, nil
+		return InboundAck{Ignored: "clarify_unknown", Toast: "This clarification is no longer valid"}, nil
 	}
 	user, refusal := s.chatMember(bot, ev.SenderID)
 	if refusal != "" {
@@ -158,38 +158,38 @@ func (s *Service) acceptClarifyAction(bot domain.NotificationBot, item domain.Bo
 			}
 		}
 		if pending == nil {
-			return InboundAck{Ignored: "clarify_settled", Toast: "这条消息已经确认过了"}, nil
+			return InboundAck{Ignored: "clarify_settled", Toast: "This message was already confirmed"}, nil
 		}
 		if pending.Sender != ev.SenderID {
-			return InboundAck{Ignored: "not_speaker", Toast: "只有说这句话的人可以确认"}, nil
+			return InboundAck{Ignored: "not_speaker", Toast: "Only the person who said this can confirm"}, nil
 		}
 		card = clarifyConfirmCard(sess.ID, *pending)
 	default:
 		post, err := s.Store.BotInteraction(ev.Option)
 		if err != nil || post.Action != ActionClarifyPost || post.DeliveryID != sess.ID {
-			return InboundAck{Ignored: "clarify_unknown", Toast: "这张卡片已失效"}, nil
+			return InboundAck{Ignored: "clarify_unknown", Toast: "This card is no longer valid"}, nil
 		}
 		card = clarifyPostCard(post, post.Reply)
 		if card == nil {
-			return InboundAck{Ignored: "clarify_unknown", Toast: "这张卡片已失效"}, nil
+			return InboundAck{Ignored: "clarify_unknown", Toast: "This card is no longer valid"}, nil
 		}
 		if !domain.BotClarifyActive(sess.Status) {
-			card.Done("这次澄清已结束")
-			return InboundAck{Ignored: "clarify_closed", Toast: "这次澄清已结束", Card: card}, nil
+			card.Done("This clarification has ended")
+			return InboundAck{Ignored: "clarify_closed", Toast: "This clarification has ended", Card: card}, nil
 		}
 		switch ev.Action {
 		case ClarifyActionNext:
 			if sess.Status != domain.BotClarifyAsking && sess.Status != domain.BotClarifyPaused {
-				return InboundAck{Ignored: "clarify_state", Toast: "当前不在收集回答的阶段"}, nil
+				return InboundAck{Ignored: "clarify_state", Toast: "Not currently collecting answers"}, nil
 			}
 		case ClarifyActionSave, ClarifyActionSaveStart:
 			if sess.Status != domain.BotClarifyConcluded {
-				return InboundAck{Ignored: "clarify_state", Toast: "这份结论已在保存或已处理"}, nil
+				return InboundAck{Ignored: "clarify_state", Toast: "This conclusion is already saving or handled"}, nil
 			}
 			fallthrough
 		case ClarifyActionEnd:
 			if !s.clarifySaver(bot, sess, user) {
-				return InboundAck{Ignored: "not_saver", Toast: "只有需求负责人、发起澄清的人或项目维护者可以操作"}, nil
+				return InboundAck{Ignored: "not_saver", Toast: "Only the issue owner, clarification starter, or a project maintainer can do this"}, nil
 			}
 		}
 	}
@@ -204,8 +204,8 @@ func (s *Service) acceptClarifyAction(bot domain.NotificationBot, item domain.Bo
 	if err != nil {
 		return InboundAck{}, err
 	}
-	card.Done(DisplayName(user) + " 已选择「" + ClarifyActionLabel(ev.Action) + "」")
-	return InboundAck{Accepted: inserted, InteractionID: item.ID, Toast: "已收到", Card: card}, nil
+	card.Done(DisplayName(user) + " selected \"" + ClarifyActionLabel(ev.Action) + "\"")
+	return InboundAck{Accepted: inserted, InteractionID: item.ID, Toast: "Received", Card: card}, nil
 }
 
 // clarifySaver applies domain.ClarifySaveAllowed with current data.
@@ -230,6 +230,6 @@ func (s *Service) SendChatPost(ctx context.Context, bot domain.NotificationBot, 
 	if err := s.Store.RequeueBotCard(item.ID); err != nil {
 		return err
 	}
-	_, err := s.waitSent(ctx, item.ID, "消息")
+	_, err := s.waitSent(ctx, item.ID, "message")
 	return err
 }

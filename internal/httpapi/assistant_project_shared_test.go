@@ -250,7 +250,7 @@ func TestProjectConversationsAreReadOnlyForNonMembers(t *testing.T) {
 
 	// Every write path requires membership.
 	next := append(append([]assistantMessage{}, stored.Messages...), assistantMessage{Role: "user", Content: "我也想问"})
-	if w := call(out, "POST", h.chat, assistantRequest{ProjectID: "workbench", SessionID: session.ID, Messages: next}, ""); w.Code != 403 || !strings.Contains(w.Body.String(), "加入项目") {
+	if w := call(out, "POST", h.chat, assistantRequest{ProjectID: "workbench", SessionID: session.ID, Messages: next}, ""); w.Code != 403 || !strings.Contains(w.Body.String(), "join the project") {
 		t.Fatalf("viewer continued conversation: %d %s", w.Code, w.Body.String())
 	}
 	renamed := stored

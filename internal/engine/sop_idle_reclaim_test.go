@@ -44,7 +44,7 @@ func stoppedSOPForReclaim(t *testing.T, s *repo.Store, ec domain.TelemetryContex
 		run.Nodes["work"].Status = "waiting_approval"
 	}
 	if paused {
-		run.Nodes["work"].Activity = "已由用户暂停，继续后脚本将从头执行"
+		run.Nodes["work"].Activity = "Paused by the user; the script will restart from the beginning on continue"
 	}
 	if err := s.PutRun(run); err != nil {
 		t.Fatal(err)
@@ -484,7 +484,7 @@ func TestSOPIdleReclaimResumesPausedChildAfterParentAdmission(t *testing.T) {
 	parent := stoppedSOPForReclaim(t, s, ec, "waiting", true)
 	child := domain.Run{ID: "paused-child", WorkflowID: "nested-sop", Status: "running", ExecutionContext: ec,
 		WorkflowSnapshot: parent.WorkflowSnapshot,
-		Nodes:            map[string]*domain.NodeRun{"work": {NodeID: "work", Status: "waiting_approval", Activity: "已由用户暂停，继续后脚本将从头执行"}, "finish": {NodeID: "finish", Status: "pending"}},
+		Nodes:            map[string]*domain.NodeRun{"work": {NodeID: "work", Status: "waiting_approval", Activity: "Paused by the user; the script will restart from the beginning on continue"}, "finish": {NodeID: "finish", Status: "pending"}},
 	}
 	child.WorkflowSnapshot.ID = child.WorkflowID
 	child.ExecutionContext.ParentRunID, child.ExecutionContext.WorkspaceRunID = parent.ID, parent.ID
@@ -708,7 +708,7 @@ func TestSOPIdleReclaimRestoresOnAReplacementCloudWorker(t *testing.T) {
 func TestResumePausedChildActivityAcceptsLegacyMarker(t *testing.T) {
 	for activity, want := range map[string]bool{
 		resumePausedChildActivity: true,
-		"等待继续子 SOP":               true,
+		"Waiting to continue child SOP":               true,
 		"等待继续":                    false,
 		"":                        false,
 	} {

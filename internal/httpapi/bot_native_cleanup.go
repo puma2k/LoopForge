@@ -79,11 +79,11 @@ func cleanBotNativeLogs(ctx context.Context, due []repo.BotNativeCleanup) []repo
 		results[item.ID] = res
 		order = append(order, item.ID)
 		if item.StorageScope != botNativeScopeHome || item.UserID <= 0 {
-			res.Status, res.Detail = repo.BotNativeCleanupUnsupported, "未知的存储范围："+item.StorageScope
+			res.Status, res.Detail = repo.BotNativeCleanupUnsupported, "unknown storage scope: "+item.StorageScope
 			continue
 		}
 		if roots, _ := botNativeEngineRoots(item.Engine, ""); roots == nil {
-			res.Status, res.Detail = repo.BotNativeCleanupUnsupported, "该 CLI 的原生日志位置未登记，需人工核查："+item.Engine
+			res.Status, res.Detail = repo.BotNativeCleanupUnsupported, "native log location for this CLI is not registered; needs manual review: "+item.Engine
 			continue
 		}
 		ids := []string{item.NativeID}
@@ -114,7 +114,7 @@ func cleanBotNativeLogs(ctx context.Context, due []repo.BotNativeCleanup) []repo
 		}
 		if err != nil || !info.IsDir() {
 			for _, mapping := range ids {
-				results[mapping].Status, results[mapping].Detail = repo.BotNativeCleanupError, "CLI HOME 不可用或不是目录"
+				results[mapping].Status, results[mapping].Detail = repo.BotNativeCleanupError, "CLI HOME is unavailable or not a directory"
 			}
 			continue
 		}
@@ -149,11 +149,11 @@ func cleanBotNativeLogs(ctx context.Context, due []repo.BotNativeCleanup) []repo
 				res := results[mapping]
 				rel, relErr := filepath.Rel(home, path)
 				if relErr != nil || strings.HasPrefix(rel, "..") {
-					res.Status, res.Detail = repo.BotNativeCleanupError, "日志路径不在该用户的 CLI HOME 内"
+					res.Status, res.Detail = repo.BotNativeCleanupError, "log path is outside this user's CLI HOME"
 					return nil
 				}
 				if err := os.RemoveAll(path); err != nil {
-					res.Status, res.Detail = repo.BotNativeCleanupError, "删除失败："+rel
+					res.Status, res.Detail = repo.BotNativeCleanupError, "delete failed: "+rel
 				} else {
 					res.Paths = append(res.Paths, filepath.ToSlash(rel))
 					if res.Status != repo.BotNativeCleanupError {
@@ -175,7 +175,7 @@ func cleanBotNativeLogs(ctx context.Context, due []repo.BotNativeCleanup) []repo
 		res := results[id]
 		sort.Strings(res.Paths)
 		if res.Status == repo.BotNativeCleanupMissing && res.Detail == "" {
-			res.Detail = "未找到映射指向的日志文件（可能已被删除）"
+			res.Detail = "mapped log file not found (may already be deleted)"
 		}
 		out = append(out, *res)
 	}

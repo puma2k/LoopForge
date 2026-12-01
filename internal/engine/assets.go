@@ -20,9 +20,9 @@ func (e *Engine) platformMCPServer() domain.MCPServerDefinition {
 	e.mu.Unlock()
 	def := domain.MCPServerDefinition{
 		ID:          domain.PlatformMCPServerID,
-		Name:        "LoopForge 平台",
+		Name:        "LoopForge platform",
 		Scope:       "project",
-		Description: "LoopForge 平台侧能力：需求、任务、运行、项目等平台操作以 MCP 工具提供",
+		Description: "LoopForge platform capabilities: requirement, task, run, and project operations are provided as MCP tools",
 		Transport:   "http",
 		URL:         base + "/mcp",
 		TimeoutSec:  60,
@@ -66,7 +66,7 @@ func knowledgeSkippedWarning(agent domain.AgentDefinition, assets domain.AgentAs
 			return ""
 		}
 	}
-	return "角色开启了团队知识库，但未注入 " + domain.KnowledgeMCPServerID + "：知识中心未启用或未配置知识库地址/Token"
+	return "Role enabled the team knowledge base, but it was not injected " + domain.KnowledgeMCPServerID + ": knowledge center is disabled or knowledge-base URL/token is not configured"
 }
 
 // RoleAssets resolves a role's assets outside any LOOP run, for a chat
@@ -128,8 +128,8 @@ func (e *Engine) resolveAssets(agent domain.AgentDefinition, projectID, workflow
 			bundle.MCPServers = append(bundle.MCPServers, v)
 		}
 	}
-	// 平台 MCP 是角色级独立开关（不进 mcpServers 列表）：开启即注入
-	// agentflow-platform，让本次调用拿到平台侧操作工具。
+	// Platform MCP is a role-level independent switch (not in mcpServers): enabling it injects
+	// agentflow-platform so this call gets platform-side operation tools.
 	if agent.PlatformMCP {
 		bundle.MCPServers = append(bundle.MCPServers, e.platformMCPServer())
 	}

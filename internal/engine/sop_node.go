@@ -13,7 +13,7 @@ import (
 
 const maxSOPNesting = 6
 
-var errSOPArtifactWrite = errors.New("保存子 LOOP 产物失败")
+var errSOPArtifactWrite = errors.New("Failed to save child LOOP artifacts")
 
 func (e *Engine) executeSOPNode(ctx context.Context, runID string, wf domain.WorkflowDefinition, node domain.WorkflowNode, attempt, generation int) {
 	fail := func(err error) {
@@ -32,7 +32,7 @@ func (e *Engine) executeSOPNode(ctx context.Context, runID string, wf domain.Wor
 	}
 	childID := strings.TrimSpace(node.SOPWorkflowID)
 	if childID == "" {
-		fail(fmt.Errorf("LOOP 节点未选择要跑的流程"))
+		fail(fmt.Errorf("LOOP node has not selected a workflow to run"))
 		return
 	}
 	if err := e.guardSOPCycle(parent, childID); err != nil {
@@ -40,7 +40,7 @@ func (e *Engine) executeSOPNode(ctx context.Context, runID string, wf domain.Wor
 		return
 	}
 	if _, found := e.repo.Workflow(childID); !found {
-		fail(fmt.Errorf("LOOP 流程 %q 不存在", childID))
+		fail(fmt.Errorf("LOOP workflow %q does not exist", childID))
 		return
 	}
 	// A LOOP node does not acquire a sandbox itself. Restore the checkout
@@ -88,37 +88,37 @@ func (e *Engine) executeSOPNode(ctx context.Context, runID string, wf domain.Wor
 		exec.TraceID = parent.ExecutionContext.TraceID
 		started, err := e.StartWithRepositories(ctx, childID, childInput, parent.RepositoryContexts(), exec)
 		if err != nil {
-			fail(fmt.Errorf("启动子 LOOP：%w", err))
+			fail(fmt.Errorf("start child LOOP: %w", err))
 			return
 		}
 		child = started
 		e.updateRun(runID, func(r *domain.Run) {
 			if nr := r.Nodes[node.ID]; nr != nil {
 				nr.ChildRunID = child.ID
-				nr.Activity = "正在执行子 LOOP " + childID
+				nr.Activity = "Running child LOOP " + childID
 			}
-			e.event(r, node.ID, "sop.started", node.Name+" 启动子流程 "+childID)
+			e.event(r, node.ID, "sop.started", node.Name+" start child flow "+childID)
 		})
 		e.observe(runID, node.ID, domain.TelemetryEvent{
 			Category: "orchestration", Name: "sop.child.started", Phase: "start",
-			Message:    "子 LOOP 已启动",
+			Message:    "Child LOOP started",
 			Attributes: map[string]any{"childRunId": child.ID, "sopWorkflowId": childID},
 		})
 	} else {
 		if nr := parent.Nodes[node.ID]; nr != nil && isResumePausedChildActivity(nr.Activity) && child.Status == "waiting" && child.PauseRequested {
 			if err := e.ResumePausedContext(ctx, child.ID, nr.Feedback); err != nil {
-				fail(fmt.Errorf("继续子 LOOP %s：%w", child.ID, err))
+				fail(fmt.Errorf("continue child LOOP %s: %w", child.ID, err))
 				return
 			}
 		}
 		e.updateRun(runID, func(r *domain.Run) {
 			if nr := r.Nodes[node.ID]; nr != nil {
-				nr.Activity = "正在执行子 LOOP " + childID
+				nr.Activity = "Running child LOOP " + childID
 			}
 		})
 		e.observe(runID, node.ID, domain.TelemetryEvent{
 			Category: "orchestration", Name: "sop.child.reattached", Phase: "start",
-			Message:    "重新接上仍在运行的子 LOOP",
+			Message:    "Reattach still-running child LOOP",
 			Attributes: map[string]any{"childRunId": child.ID, "sopWorkflowId": childID},
 		})
 	}
@@ -128,7 +128,7 @@ func (e *Engine) executeSOPNode(ctx context.Context, runID string, wf domain.Wor
 		return
 	}
 	if finished.Status != "succeeded" {
-		fail(fmt.Errorf("子 LOOP %s %s", childID, finished.Status))
+		fail(fmt.Errorf("Child LOOP %s %s", childID, finished.Status))
 		return
 	}
 	imported, err := importChildArtifacts(parent.ID, node, attempt, finished)
@@ -145,11 +145,11 @@ func (e *Engine) executeSOPNode(ctx context.Context, runID string, wf domain.Wor
 		applied = true
 		nr.ChildRunID = finished.ID
 		r.Artifacts = append(r.Artifacts, imported...)
-		nr.Output = fmt.Sprintf("子 LOOP %s 已完成，交接 %d 个产物", childID, len(imported))
+		nr.Output = fmt.Sprintf("Child LOOP %s finished and handed off %d artifacts", childID, len(imported))
 		nr.Error = ""
 		nr.Status = "succeeded"
 		nr.FinishedAt = time.Now().UTC()
-		e.event(r, node.ID, "node.succeeded", node.Name+" 已完成")
+		e.event(r, node.ID, "node.succeeded", node.Name+" completed")
 	})
 	if !applied {
 		return
@@ -177,16 +177,16 @@ func (e *Engine) guardSOPCycle(parent domain.Run, childWorkflowID string) error 
 		wfID := strings.TrimSpace(current.WorkflowID)
 		if wfID != "" {
 			if wfID == childWorkflowID {
-				return fmt.Errorf("LOOP 节点不能循环引用流程 %q", childWorkflowID)
+				return fmt.Errorf("LOOP node cannot cyclically reference workflow %q", childWorkflowID)
 			}
 			if seen[wfID] {
-				return fmt.Errorf("LOOP 嵌套链出现循环")
+				return fmt.Errorf("LOOP nesting chain contains a cycle")
 			}
 			seen[wfID] = true
 		}
 		depth++
 		if depth >= maxSOPNesting {
-			return fmt.Errorf("LOOP 嵌套超过 %d 层", maxSOPNesting)
+			return fmt.Errorf("LOOP nesting exceeds %d levels", maxSOPNesting)
 		}
 		parentID := strings.TrimSpace(current.ExecutionContext.ParentRunID)
 		if parentID == "" {
@@ -254,16 +254,16 @@ func (e *Engine) waitChildRun(ctx context.Context, parentID, childID string) (do
 		case <-ticker.C:
 			if parent, ok := e.repo.RunProgress(parentID); ok && (parent.CancelRequested || parent.Status == "cancelled") {
 				_ = e.Cancel(childID)
-				return domain.Run{}, fmt.Errorf("父流程已取消")
+				return domain.Run{}, fmt.Errorf("Parent flow cancelled")
 			}
 			// Poll without artifact bodies; the handoff reads them once.
 			child, ok := e.repo.RunProgress(childID)
 			if !ok {
-				return domain.Run{}, fmt.Errorf("子 LOOP 运行消失")
+				return domain.Run{}, fmt.Errorf("Child LOOP run disappeared")
 			}
 			if domain.TerminalRunStatus(child.Status) {
 				if child, ok = e.repo.RunState(childID); !ok {
-					return domain.Run{}, fmt.Errorf("读取子 LOOP %s 的产物失败", childID)
+					return domain.Run{}, fmt.Errorf("Failed to read artifacts from child LOOP %s", childID)
 				}
 				return child, nil
 			}
@@ -318,7 +318,7 @@ func importChildArtifacts(parentID string, node domain.WorkflowNode, attempt int
 	}
 	for name := range want {
 		if !have[name] {
-			return nil, fmt.Errorf("子 LOOP 没有交出产物 %q", name)
+			return nil, fmt.Errorf("Child LOOP did not hand off artifact %q", name)
 		}
 	}
 	return imported, nil

@@ -125,7 +125,7 @@ func TestWorkbenchPlainAnswerDoesNotRetrySubmit(t *testing.T) {
 				t.Fatalf("plain answer: status=%d calls=%d body=%s", rec.Code, calls, rec.Body)
 			}
 			prompt := assistantSystemPromptForMode(mode)
-			if strings.Contains(prompt, "本轮结束必须调用 submit_assistant_reply") {
+			if strings.Contains(prompt, "must call submit_assistant_reply") {
 				t.Fatal("prompt forces conversational submit")
 			}
 		})

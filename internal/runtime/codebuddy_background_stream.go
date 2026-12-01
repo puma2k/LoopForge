@@ -160,7 +160,7 @@ func (s *codeBuddyBackgroundStream) timeoutEvent() domain.TelemetryEvent {
 	}
 	return domain.TelemetryEvent{
 		Category: "lifecycle", Name: CodeBuddyBackgroundTimeoutEvent, Phase: "finish", Level: "warn",
-		Message:    fmt.Sprintf("CodeBuddy 父 Agent 已结束，%d 个后台子 Agent 未在 %s 内报告完成，关闭命令输入", len(s.active), codeBuddyBackgroundResultGrace),
+		Message:    fmt.Sprintf("CodeBuddy parent Agent finished; %d background child Agents did not report completion within %s; closing command input", len(s.active), codeBuddyBackgroundResultGrace),
 		Attributes: map[string]any{"taskIds": slices.Sorted(maps.Keys(s.active)), "graceMs": codeBuddyBackgroundResultGrace.Milliseconds()},
 	}
 }
@@ -176,11 +176,11 @@ func (s *codeBuddyBackgroundStream) observeTask(raw map[string]any, emit EventSi
 	if phase == "" || emit == nil {
 		return
 	}
-	message := "CodeBuddy 子 Agent 已后台启动"
+	message := "CodeBuddy child Agent started in the background"
 	attributes := map[string]any{"taskId": id}
 	if status != "" {
 		attributes["status"] = status
-		message = "CodeBuddy 子 Agent 后台任务结束"
+		message = "CodeBuddy child Agent background task finished"
 	}
 	emit(domain.TelemetryEvent{Category: "lifecycle", Name: "agent.background", Phase: phase, Message: message,
 		SessionID: stringValue(raw["session_id"]), ToolCallID: stringValue(raw["tool_use_id"]), Attributes: attributes})

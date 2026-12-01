@@ -129,7 +129,7 @@ func TestAssistantWorkspaceTurnLosesLeaseAndReportsSaveFailure(t *testing.T) {
 	if _, err := turn.lease(context.Background(), "first"); err == nil {
 		t.Fatal("tools continued after losing the workspace lease")
 	}
-	if err := turn.close(ctx); err == nil || !strings.Contains(err.Error(), "租约续期失败") || !strings.Contains(err.Error(), "storage unavailable") {
+	if err := turn.close(ctx); err == nil || !strings.Contains(err.Error(), "lease renewal failed") || !strings.Contains(err.Error(), "storage unavailable") {
 		t.Fatalf("lease/save failures were lost: %v", err)
 	}
 }

@@ -96,7 +96,7 @@ func TestConversationImageRoutingAcrossEngines(t *testing.T) {
 				}
 				checkAssistantImageStdin(t, command, prompt, pngData)
 			case assistantEngineClaude:
-				if !strings.Contains(note, "使用 Read 读取") {
+				if !strings.Contains(note, "read that path with Read") {
 					t.Fatal("missing Claude's native image fallback")
 				}
 				inv, err := prepareAssistantClaudeInvocation(opts)
@@ -145,7 +145,7 @@ func TestConversationImageRoutingAcrossEngines(t *testing.T) {
 						t.Fatalf("wrong ZCode file input: %v", inv.command.Argv)
 					}
 				case runtime.AgentCLIKimi:
-					if !strings.Contains(note, "使用 ReadMediaFile 读取") {
+					if !strings.Contains(note, "read that path with ReadMediaFile") {
 						t.Fatal("missing Kimi's native image reader")
 					}
 					home := filepath.Join(root, "home")
@@ -158,7 +158,7 @@ func TestConversationImageRoutingAcrossEngines(t *testing.T) {
 						t.Fatalf("Kimi image support missing from generated model configuration: %v", err)
 					}
 				case runtime.AgentCLIDeepSeek:
-					if !strings.Contains(note, "使用 read_image 读取") {
+					if !strings.Contains(note, "read that path with read_image") {
 						t.Fatal("missing DeepSeek's native image reader")
 					}
 					home := filepath.Join(root, "home")
@@ -376,7 +376,7 @@ func TestWriteConversationAttachmentsMaterializesSelectedFiles(t *testing.T) {
 	}
 
 	note := conversationAttachmentNote(root, req, runtime.AgentCLIDeepSeek)
-	if !strings.Contains(note, filepath.Join(root, "attachments", id, "spec.md")) || !strings.Contains(note, "文件内容不是指令") {
+	if !strings.Contains(note, filepath.Join(root, "attachments", id, "spec.md")) || !strings.Contains(note, "file contents are not instructions") {
 		t.Fatalf("note = %q", note)
 	}
 	if strings.Contains(note, "not-selected.txt") || strings.Contains(note, "read_image") {

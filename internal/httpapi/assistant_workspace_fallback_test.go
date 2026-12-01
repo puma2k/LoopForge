@@ -238,7 +238,7 @@ func TestConversationWorkspaceImageInputFailureDoesNotTriggerFallback(t *testing
 	}
 	command := runtime.CommandSpec{Argv: []string{"claude"}, Provider: assistantEngineClaude, Stdin: input}
 	_, err := h.conversationExecutor(session, root)(t.Context(), "", command, runtime.RunCredentials{}, nil)
-	if !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "Claude Code 输入超过限制") {
+	if !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "Claude Code input exceeded the limit") {
 		t.Fatalf("expected the original pre-launch input failure, got %v", err)
 	}
 	if assistantWorkspaceStartupFailed(t.Context(), err) {

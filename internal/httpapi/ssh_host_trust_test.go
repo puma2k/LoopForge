@@ -235,7 +235,7 @@ func TestPlatformGitSSHHostProbeWithRunner(t *testing.T) {
 	registerTestConn(hub, stale)
 	t.Cleanup(stale.close)
 	if resp := cvBRequest(t, admin, http.MethodPost, "/preview", input, true); resp.Code != http.StatusConflict || len(stale.send) != 0 ||
-		!strings.Contains(resp.Body.String(), "绑定已变更") {
+		!strings.Contains(resp.Body.String(), "binding has changed") {
 		t.Fatalf("probe after Runner ownership changed: HTTP %d %s", resp.Code, resp.Body)
 	}
 	old := testRunnerConn(runnerID)

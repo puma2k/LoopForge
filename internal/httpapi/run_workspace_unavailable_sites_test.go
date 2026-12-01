@@ -60,7 +60,7 @@ func TestRunWorkspaceMissingLocalWorkspaceReportsReason(t *testing.T) {
 	}
 	handler := New(store, engine.New(store, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	info := requestEmptyJSON[workspaceUnavailableView](t, handler, http.MethodGet, "/api/runs/run-local-missing/workspace", http.StatusOK)
-	assertWorkspaceUnavailableView(t, info, "工作区尚未创建或已被清理", "failed")
+	assertWorkspaceUnavailableView(t, info, "The workspace has not been created or has been cleaned", "failed")
 }
 
 // When the runner answers the info request with 404, the panel must show the

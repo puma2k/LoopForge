@@ -133,11 +133,11 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 		WorkflowID: "new-wf", TapdID: "2", BaseBranch: "new",
 		RepositoryBranches: map[string]string{"r": "new"}, Priority: "high",
 	}
-	if detail := issueChangeDetail(before, after); !strings.Contains(detail, "状态") || !strings.Contains(detail, "优先级") {
+	if detail := issueChangeDetail(before, after); !strings.Contains(detail, "state") || !strings.Contains(detail, "priority") {
 		t.Fatalf("incomplete change detail: %q", detail)
 	}
 	after.TapdID, after.BaseBranch = "", ""
-	if detail := issueChangeDetail(before, after); !strings.Contains(detail, "清除") || !strings.Contains(detail, "自动新建") {
+	if detail := issueChangeDetail(before, after); !strings.Contains(detail, "Clear") || !strings.Contains(detail, "automatically created") {
 		t.Fatalf("clear detail: %q", detail)
 	}
 
@@ -146,14 +146,14 @@ func TestIssuesMoreDirectHelpers(t *testing.T) {
 	}
 	first := appendClarificationDescription("", "summary")
 	replaced := appendClarificationDescription("prefix\n\n"+first, "replacement")
-	if strings.Count(replaced, "## LoopForge 澄清结论") != 1 || !strings.Contains(replaced, "replacement") {
+	if strings.Count(replaced, "## LoopForge Clarify conclusion") != 1 || !strings.Contains(replaced, "replacement") {
 		t.Fatalf("clarification replacement: %q", replaced)
 	}
-	legacy := appendClarificationDescription("prefix\n\n## AgentFlow 澄清结论\n\nold summary", "new summary")
-	if legacy != "prefix\n\n## LoopForge 澄清结论\n\nnew summary" {
+	legacy := appendClarificationDescription("prefix\n\n## AgentFlow Clarification Conclusion\n\nold summary", "new summary")
+	if legacy != "prefix\n\n## LoopForge Clarify conclusion\n\nnew summary" {
 		t.Fatalf("legacy clarification block was not replaced: %q", legacy)
 	}
-	if comment := clarificationComment(domain.Issue{ID: "T-1", Source: "tapd"}, "结论"); strings.Contains(comment, "AgentFlow") || !strings.HasPrefix(comment, "## LoopForge 澄清结论") {
+	if comment := clarificationComment(domain.Issue{ID: "T-1", Source: "tapd"}, "结论"); strings.Contains(comment, "AgentFlow") || !strings.HasPrefix(comment, "## LoopForge Clarify conclusion") {
 		t.Fatalf("clarification comment branding: %q", comment)
 	}
 	for _, issue := range []domain.Issue{

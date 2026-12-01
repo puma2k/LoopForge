@@ -187,9 +187,9 @@ func repositoryGitGate(gate VerificationGate, repoCmds []string, used map[string
 	repoGate.ID = uniqueGateID(baseID+"-git", used)
 	used[repoGate.ID] = true
 	if name := strings.TrimSpace(gate.Name); name != "" {
-		repoGate.Name = name + " · Git 检查"
+		repoGate.Name = name + " · Git check"
 	} else {
-		repoGate.Name = "Git 检查"
+		repoGate.Name = "Git check"
 	}
 	repoGate.Commands = repoCmds
 	repoGate.ExecutionScope = ExecutionScopeRepositories

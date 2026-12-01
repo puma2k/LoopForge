@@ -40,7 +40,7 @@ func TestSteerRejectsSecondRequestForSameGeneration(t *testing.T) {
 		t.Fatalf("first steer: %d %s", rec.Code, rec.Body)
 	}
 	first, _ := h.repo.PeekAssistantGeneration(user.ID, sessionID)
-	if rec := steer("second tab"); rec.Code != 409 || !strings.Contains(rec.Body.String(), "已有待处理的引导") {
+	if rec := steer("second tab"); rec.Code != 409 || !strings.Contains(rec.Body.String(), "already has a pending steer") {
 		t.Fatalf("second steer must report a pending steer: %d %s", rec.Code, rec.Body)
 	}
 	current, _ := h.repo.PeekAssistantGeneration(user.ID, sessionID)
@@ -101,7 +101,7 @@ func TestSteerAfterRunnerShareIsRevoked(t *testing.T) {
 				if rec.Code != 200 {
 					t.Fatalf("owner could not steer a conversation on their machine: %d %s", rec.Code, rec.Body)
 				}
-			} else if rec.Code != 403 || !strings.Contains(rec.Body.String(), "会话绑定的执行机器") {
+			} else if rec.Code != 403 || !strings.Contains(rec.Body.String(), "session-bound execution machine") {
 				t.Fatalf("revoked runner accepted a steer: %d %s", rec.Code, rec.Body)
 			}
 			current, ok := h.repo.PeekAssistantGeneration(tc.actor.ID, sessionID)
@@ -182,7 +182,7 @@ func TestSteerDuringTurnFinalization(t *testing.T) {
 					saved.Messages[2].Content != followUp || saved.Messages[2].TriggerID == "" || replyMessageText(saved.Messages[3].Content) != "follow-up reply" {
 					t.Fatalf("accepted steer must start its own turn: %d %s, %s, %+v", response.Code, response.Body, current.Status, saved.Messages)
 				}
-			} else if response.Code != 409 || !strings.Contains(response.Body.String(), "生成已结束或不存在") ||
+			} else if response.Code != 409 || !strings.Contains(response.Body.String(), "Generation has ended or does not exist") ||
 				current.ID != g.ID || current.Status != "failed" || current.CancelRequested || current.Steer != nil || len(saved.Messages) != 2 {
 				t.Fatalf("a turn that is closing must reject the steer as ended: %d %s, %+v, %+v", response.Code, response.Body, current, saved.Messages)
 			}
@@ -398,7 +398,7 @@ func TestSteerKeepsConversationCLI(t *testing.T) {
 				if current.CancelRequested || current.Steer != nil || current.Status != "running" {
 					t.Fatalf("rejected request interrupted the turn: %+v", current)
 				}
-				if tc.wantStatus == 409 && !strings.Contains(rec.Body.String(), "不能中途切换 CLI") {
+				if tc.wantStatus == 409 && !strings.Contains(rec.Body.String(), "cannot switch CLI mid-way") {
 					t.Fatalf("missing switch refusal: %s", rec.Body)
 				}
 				return

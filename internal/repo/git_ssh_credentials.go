@@ -22,7 +22,7 @@ func (r *UsersRepo) GitSSHKeyDescriptions(userID int64) ([]domain.GitSSHKey, err
 	return keys, err
 }
 
-var ErrGitSSHKeyExists = errors.New("该 SSH 主机已有密钥，请编辑现有密钥")
+var ErrGitSSHKeyExists = errors.New("This SSH host already has a key; edit the existing key")
 
 func (r *UsersRepo) SaveGitSSHKey(userID int64, existingID, host, name, privateKey string) error {
 	host, err := gitwork.SSHHostScope(host)

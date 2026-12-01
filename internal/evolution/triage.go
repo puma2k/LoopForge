@@ -165,21 +165,21 @@ func evalTriage(s triageStats, p0 float64) domain.EvoTriage {
 	switch {
 	case t.ProbWorse >= TriageFixProb && t.WeeklyExcess >= TriageMinWeeklyExcess:
 		t.Verdict = domain.EvoVerdictFix
-		t.Reason = fmt.Sprintf("比项目平均差的概率 %s，每周约多 %.1f 次问题运行", pct(t.ProbWorse), t.WeeklyExcess)
+		t.Reason = fmt.Sprintf("probability of worse than project average %s; about %.1f extra problem run(s) per week", pct(t.ProbWorse), t.WeeklyExcess)
 	case t.ProbWorse >= TriageFixProb:
 		t.Verdict = domain.EvoVerdictWatch
-		t.Reason = fmt.Sprintf("大概率比平均差，但每周只多 %.1f 次问题运行，影响小", t.WeeklyExcess)
+		t.Reason = fmt.Sprintf("likely worse than average, but only %.1f extra problem run(s) per week; low impact", t.WeeklyExcess)
 	case t.ProbWorse >= TriageNoiseProb:
 		t.Verdict = domain.EvoVerdictWatch
 		t.RunsToDecide = runsToDecide(a, b, p0)
 		if t.RunsToDecide > 0 {
-			t.Reason = fmt.Sprintf("证据还不够，按当前问题率再跑约 %d 次可判定", t.RunsToDecide)
+			t.Reason = fmt.Sprintf("evidence insufficient; roughly %d more run(s) at the current problem rate to decide", t.RunsToDecide)
 		} else {
-			t.Reason = "略高于项目平均，证据还不够"
+			t.Reason = "slightly above project average; evidence insufficient"
 		}
 	default:
 		t.Verdict = domain.EvoVerdictNoise
-		t.Reason = "问题率与项目平均接近，可能是偶发"
+		t.Reason = "problem rate close to project average; may be incidental"
 	}
 	return t
 }
@@ -241,7 +241,7 @@ var (
 func clusterLabel(detail string) string {
 	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(detail), "\n", 2)[0])
 	if line == "" {
-		return "（无详情）"
+		return "(no detail)"
 	}
 	line = clusterDigits.ReplaceAllString(line, "#")
 	line = clusterSpace.ReplaceAllString(line, " ")

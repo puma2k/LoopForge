@@ -21,8 +21,8 @@ func (s *Service) saveReply(item domain.BotInteraction, lease repo.BotLease, rep
 	if errors.As(err, &sqlErr) {
 		log.Printf("wecom reply persistence failed id=%s mysql_code=%d", item.ID, sqlErr.Number)
 		if sqlErr.Number == 1366 || sqlErr.Number == 3988 {
-			reply = "AI 回复已生成，但数据库无法保存部分字符。请联系管理员将 Bot 消息表升级为 utf8mb4，然后重新发送请求。"
-			detail = fmt.Sprintf("消息保存失败：MySQL %d，请升级 bot_interactions 字符集为 utf8mb4", sqlErr.Number)
+			reply = "The AI reply was generated, but the database cannot store some characters. Ask an admin to upgrade the Bot message table to utf8mb4, then resend the request."
+			detail = fmt.Sprintf("failed to save message: MySQL %d; upgrade bot_interactions charset to utf8mb4", sqlErr.Number)
 			err = s.Store.SaveBotReply(item, lease, reply, detail)
 			return reply, detail, err
 		}

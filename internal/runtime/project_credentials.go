@@ -41,7 +41,7 @@ func projectCommandEnvironment(ctx context.Context, command CommandSpec, profile
 			return CommandSpec{}, err
 		}
 		if _, exists := occupied[strings.ToUpper(name)]; exists {
-			return CommandSpec{}, fmt.Errorf("项目凭据环境变量 %s 与沙箱配置或执行器冲突", name)
+			return CommandSpec{}, fmt.Errorf("Project credential environment variable %s conflicts with the sandbox config or executor", name)
 		}
 	}
 	command.projectCredentialEnv = env

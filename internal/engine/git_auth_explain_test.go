@@ -9,15 +9,15 @@ import (
 func TestExplainGitAuthFailure(t *testing.T) {
 	raw := errors.New("repository checkout: git clone https://git.example.com/a/b.git: exit status 128 (fatal: could not read Username for 'https://git.example.com': terminal prompts disabled) (exit 0)")
 	missing := explainGitAuthFailure(raw, false)
-	if !errors.Is(missing, raw) || !strings.HasPrefix(missing.Error(), "运行责任人未配置 Git Token") {
+	if !errors.Is(missing, raw) || !strings.HasPrefix(missing.Error(), "Run owner has no Git token configured") {
 		t.Fatalf("missing token: %v", missing)
 	}
-	for _, want := range []string{"Git 访问令牌", "协议、主机和端口", "用户名", "could not read Username"} {
+	for _, want := range []string{"Git access tokens", "protocol/host/port", "username", "could not read Username"} {
 		if !strings.Contains(missing.Error(), want) {
 			t.Fatalf("missing %q in %v", want, missing)
 		}
 	}
-	if rejected := explainGitAuthFailure(raw, true); !strings.HasPrefix(rejected.Error(), "运行责任人的 Git Token 无效") {
+	if rejected := explainGitAuthFailure(raw, true); !strings.HasPrefix(rejected.Error(), "The run owner's Git token is invalid") {
 		t.Fatalf("rejected token: %v", rejected)
 	}
 	for _, other := range []error{

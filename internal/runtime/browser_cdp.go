@@ -132,7 +132,7 @@ func (c *cdpClient) call(ctx context.Context, session, method string, params any
 		}
 		return nil
 	case <-c.done:
-		return errors.New("浏览器连接已断开")
+		return errors.New("Browser connection disconnected")
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -171,7 +171,7 @@ func dialDockerCDP(ctx context.Context, container string) (cdpTransport, error) 
 	case err := <-ready:
 		if err != nil {
 			_ = t.close()
-			return nil, fmt.Errorf("连接浏览器失败: %w", err)
+			return nil, fmt.Errorf("Failed to connect to the browser: %w", err)
 		}
 		return t, nil
 	case <-ctx.Done():
@@ -179,7 +179,7 @@ func dialDockerCDP(ctx context.Context, container string) (cdpTransport, error) 
 		return nil, ctx.Err()
 	case <-time.After(20 * time.Second):
 		_ = t.close()
-		return nil, errors.New("连接浏览器超时")
+		return nil, errors.New("Timed out connecting to the browser")
 	}
 }
 
@@ -211,7 +211,7 @@ func dialWebSocketCDP(ctx context.Context, url string) (cdpTransport, error) {
 	dialer := websocket.Dialer{HandshakeTimeout: 10 * time.Second, ReadBufferSize: 1 << 16, WriteBufferSize: 1 << 16}
 	conn, _, err := dialer.DialContext(ctx, url, nil)
 	if err != nil {
-		return nil, fmt.Errorf("连接浏览器失败: %w", err)
+		return nil, fmt.Errorf("Failed to connect to the browser: %w", err)
 	}
 	conn.SetReadLimit(64 << 20)
 	return &wsTransport{conn: conn}, nil

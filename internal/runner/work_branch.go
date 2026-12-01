@@ -30,11 +30,11 @@ func (d *Daemon) executeWorkBranchSync(ctx context.Context, task domain.RunnerTa
 		}
 		data := fmt.Sprintf("work branch %s %s @ %s → %s", verb, head.Name, head.WorkBranch, head.Head)
 		if head.SharedBranch != "" {
-			shared := "已是最新"
+			shared := "already up to date"
 			if head.SharedHead != "" {
 				shared = head.SharedHead
 			}
-			data += fmt.Sprintf("; 直推 %s @ %s", head.SharedBranch, shared)
+			data += fmt.Sprintf("; direct-push %s @ %s", head.SharedBranch, shared)
 		}
 		lines = append(lines, domain.RunnerTaskEvent{Seq: int64(i + 1), Type: "system", Data: data, Ts: time.Now().UTC()})
 	}
@@ -102,10 +102,10 @@ func syncTaskWorkBranches(ctx context.Context, workspace string, inv *domain.Run
 		if push && strings.TrimSpace(repo.SharedPushTarget) != "" {
 			merged, conflicts, mergeErr := gitwork.MergeWorkIntoSharedBranch(repoCtx, dir, repo.WorkBranch, repo.SharedPushTarget)
 			if mergeErr != nil {
-				return heads, fmt.Errorf("%s: 直推 %s: %w", repo.Name, repo.SharedPushTarget, mergeErr)
+				return heads, fmt.Errorf("%s: direct-push %s: %w", repo.Name, repo.SharedPushTarget, mergeErr)
 			}
 			if len(conflicts) > 0 {
-				return heads, fmt.Errorf("%s: 合并 %s 进 %s 有冲突，没有推送：%s", repo.Name, repo.WorkBranch, repo.SharedPushTarget, strings.Join(conflicts, ", "))
+				return heads, fmt.Errorf("%s: merging %s into %s has conflicts; nothing was pushed: %s", repo.Name, repo.WorkBranch, repo.SharedPushTarget, strings.Join(conflicts, ", "))
 			}
 			entry.SharedBranch, entry.SharedHead = repo.SharedPushTarget, merged
 		}

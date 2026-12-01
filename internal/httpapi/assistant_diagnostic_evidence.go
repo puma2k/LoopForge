@@ -257,7 +257,7 @@ func (d *assistantDiagnosticsCollector) toolEnd(source, id, attemptID, message s
 			t.Status, e.Kind = "failed", "tool.failed"
 			t.Error = sanitizeAssistantDiagnostic(message, user, 1024)
 			if t.Error == "" {
-				t.Error = "工具返回失败标记，未提供错误详情"
+				t.Error = "Tool returned a failure flag without error details"
 			}
 			e.Message = t.Error
 			diagnosticTextMetadata(&e)
@@ -448,7 +448,7 @@ func (a *assistantDiagnosticAttempt) nativeMetadata(raw map[string]any) {
 			data, _ := json.Marshal(item["error"])
 			message = diagnosticErrorText(data)
 			if message == "" && exitCode != nil {
-				message = fmt.Sprintf("工具进程退出码 %d", *exitCode)
+				message = fmt.Sprintf("Tool process exit code %d", *exitCode)
 			}
 		}
 		a.d.toolEnd("cli", id, a.id, message, failed, exitCode, a.user)

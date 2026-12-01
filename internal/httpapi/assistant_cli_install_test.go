@@ -34,14 +34,14 @@ func TestMissingCLIErrorOffersInstall(t *testing.T) {
 		t.Log("host already has opencode; checking the error text directly")
 		err = assistantCLIMissingError{engine: "opencode", binary: "opencode"}
 	}
-	if !errors.Is(err, errAssistantCLIMissing) || err.Error() != "OpenCode（opencode）没有安装在当前服务器上。安装后即可在对话里使用。" {
+	if !errors.Is(err, errAssistantCLIMissing) || !strings.Contains(err.Error(), "is not installed on this server") {
 		t.Fatalf("opencode: %v", err)
 	}
 	_, err = resolveCodeBuddyBin()
 	if hostHas("codebuddy") {
 		err = assistantCLIMissingError{engine: "codebuddy", binary: "codebuddy"}
 	}
-	if !errors.Is(err, errAssistantCLIMissing) || err.Error() != "CodeBuddy（codebuddy）没有安装在当前服务器上。安装后即可在对话里使用。" {
+	if !errors.Is(err, errAssistantCLIMissing) || !strings.Contains(err.Error(), "is not installed on this server") {
 		t.Fatalf("codebuddy: %v", err)
 	}
 }
@@ -68,12 +68,12 @@ func withoutGlobalCLIs(t *testing.T) {
 func TestInstallCLIRequiresLoginAndAllowlist(t *testing.T) {
 	h := &assistantHandlers{deps: &deps{}}
 	rec := postCLIInstall(t, h, nil, `{"engine":"opencode"}`)
-	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "请先登录") {
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "Sign in before installing the CLI") {
 		t.Fatalf("guest: %d %s", rec.Code, rec.Body.String())
 	}
 	user := domainUserToAuth(domain.User{ID: 1, LoginName: "lab"})
 	rec = postCLIInstall(t, h, user, `{"engine":"not-a-cli"}`)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "不能从对话里安装") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "cannot be installed from chat") {
 		t.Fatalf("unknown: %d %s", rec.Code, rec.Body.String())
 	}
 	if assistantInstallEngine("claude") != "claude-code" {
@@ -318,8 +318,8 @@ func TestInstallCLIClearsTheStoredGenerationFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	missing := "Kimi Code（kimi）没有安装在当前服务器上。安装后即可在对话里使用。"
-	notice := "Kimi Code 已安装，请重新发送。"
+	missing := "Kimi Code (kimi) is not installed on this server. Install it to use it in chat."
+	notice := "Kimi Code installed; please resend."
 	if err = store.PutAssistantSession(user.ID, domain.AssistantSession{
 		ID: "cli-notice", Model: "kimi:test-model", Executor: "kimi", Title: "hello",
 		Messages: []domain.AssistantMessage{

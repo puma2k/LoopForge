@@ -13,10 +13,10 @@ func TestEvolutionReplayCompareListsNodeChanges(t *testing.T) {
 	env := newEvoTestEnv(t)
 	env.seedRun(t, "evo-cmp-src", "succeeded", "succeeded", "")
 	wf := env.wf
-	wf.Nodes = append([]domain.WorkflowNode{{ID: "design", Name: "方案设计", Type: "agent"}}, wf.Nodes...)
+	wf.Nodes = append([]domain.WorkflowNode{{ID: "design", Name: "Solution design", Type: "agent"}}, wf.Nodes...)
 	for i := range wf.Nodes {
 		if wf.Nodes[i].ID == "code" {
-			wf.Nodes[i].Name, wf.Nodes[i].RejectTo, wf.Nodes[i].MaxReworks = "独立评审", "design", 1
+			wf.Nodes[i].Name, wf.Nodes[i].RejectTo, wf.Nodes[i].MaxReworks = "Independent review", "design", 1
 		}
 	}
 	env.seedValidatingProposal(t, "evp-cmp")

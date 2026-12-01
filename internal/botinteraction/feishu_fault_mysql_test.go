@@ -462,7 +462,7 @@ func TestFeishuFaultMySQL(t *testing.T) {
 	b := startFaultReceiver(t, dsn, p.srv.URL, "receiver-b")
 	waitFor(t, "F4 takeover and interruption notice", 90*time.Second, replied("om_f4"))
 	inbox, _, model, _ = p.snapshot()
-	if model["F4"] != 1 || len(inbox["om_f4"]) != 1 || !strings.Contains(inbox["om_f4"][0], "中断") {
+	if model["F4"] != 1 || len(inbox["om_f4"]) != 1 || !strings.Contains(inbox["om_f4"][0], "interrupted") {
 		t.Fatalf("F4 crash in turn: model=%d inbox=%v", model["F4"], inbox["om_f4"])
 	}
 	conn, _ := store.BotConnectionState(saved.LeaseKey())

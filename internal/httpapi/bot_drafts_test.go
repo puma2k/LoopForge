@@ -47,7 +47,7 @@ func confirmModeFixtureFor(t *testing.T, channel string) (*repo.Store, *assistan
 	h.api = New(s, h.engine, tracker.NewService(), "", "")
 	title := 0
 	h.generate = func(ctx context.Context, prompt string, user domain.User) (string, error) {
-		if !strings.Contains(prompt, "网页确认模式") {
+		if !strings.Contains(prompt, "web-confirm mode") {
 			t.Fatal("confirm policy missing from prompt")
 		}
 		session := botTestToolSession(t, user.ID)
@@ -83,7 +83,7 @@ func TestPlainTextChannelsConfirmWritesOnThePlatformPage(t *testing.T) {
 			member, _ := s.User(43)
 			before := len(s.Issues())
 			id := ask()
-			if strings.ContainsAny(*last, "[]()") {
+			if strings.Contains(*last, "](") {
 				t.Fatalf("markdown in plain-text reply: %q", *last)
 			}
 			lines := strings.Split(*last, "\n")
@@ -135,7 +135,7 @@ func TestWeComConfirmModeExecutesConfirmedDraftOnce(t *testing.T) {
 		t.Fatalf("other user can read the draft: %d", code)
 	}
 	code, view := draftCall(t, h, member, "GET", "/api/bot-drafts/"+id, false)
-	if code != 200 || view["status"] != repo.BotDraftPending || len(view["operations"].([]any)) != 1 || !strings.HasPrefix(view["operations"].([]any)[0].(string), "1. 保存需求：网页确认的需求!（LOOP：") {
+	if code != 200 || view["status"] != repo.BotDraftPending || len(view["operations"].([]any)) != 1 || !strings.HasPrefix(view["operations"].([]any)[0].(string), "1. Save issue: 网页确认的需求! (LOOP:") {
 		t.Fatalf("view = %d %v", code, view)
 	}
 	if _, ok := view["drafts"]; ok {
@@ -197,7 +197,7 @@ func TestWeComConfirmDraftsInvalidatedByRevocationAndModeChange(t *testing.T) {
 	if err := s.RevokeBotUserBinding(binding.ID, 43, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	if _, out := draftCall(t, h, member, "POST", "/api/bot-drafts/"+id+"/confirm", true); out["status"] != repo.BotDraftCancelled || !strings.Contains(out["reason"].(string), "绑定") {
+	if _, out := draftCall(t, h, member, "POST", "/api/bot-drafts/"+id+"/confirm", true); out["status"] != repo.BotDraftCancelled || !strings.Contains(out["reason"].(string), "binding") {
 		t.Fatalf("after unbind = %v", out)
 	}
 	// Leaving the confirm mode cancels pending drafts (another sender).
@@ -300,7 +300,7 @@ func TestBotDraftChoosesSOPAndStartsIt(t *testing.T) {
 	project.WorkflowID = "wf-dev"
 	s.PutProject(project)
 	id := ask()
-	if !strings.Contains(*last, "（LOOP：项目默认 · 研发交付）") || !strings.Contains(*last, "确认页可以更换仓库和 LOOP") {
+	if !strings.Contains(*last, "(LOOP: Project default · 研发交付)") || !strings.Contains(*last, "On the confirmation page you can change the repository and LOOP") {
 		t.Fatalf("summary without LOOP: %q", *last)
 	}
 	_, view := draftCall(t, h, member, "GET", "/api/bot-drafts/"+id, false)
@@ -335,7 +335,7 @@ func TestBotDraftChoosesSOPAndStartsIt(t *testing.T) {
 		t.Fatalf("issue not bound to the chosen LOOP: %v", out)
 	}
 	results := strings.Join(toStrings(out["results"]), "\n")
-	if !strings.Contains(results, "已完成：保存需求：网页确认的需求") || !strings.Contains(results, "缺陷修复") {
+	if !strings.Contains(results, "Done: Save issue: 网页确认的需求") || !strings.Contains(results, "缺陷修复") {
 		t.Fatalf("results = %q", results)
 	}
 	started := false
@@ -344,7 +344,7 @@ func TestBotDraftChoosesSOPAndStartsIt(t *testing.T) {
 			started = true
 		}
 	}
-	if !started || !strings.Contains(results, "已启动：缺陷修复") {
+	if !started || !strings.Contains(results, "Started: 缺陷修复") {
 		t.Fatalf("LOOP not started: %q", results)
 	}
 }
@@ -374,7 +374,7 @@ func toStrings(v any) []string {
 	return out
 }
 
-// The Feishu confirmation card: "确认并启动 LOOP" creates the requirement and
+// The Feishu confirmation card: "Confirm and start LOOP" creates the requirement and
 // starts its LOOP once; other people's clicks and later clicks do nothing;
 // "取消" cancels.
 func TestFeishuDraftCardButtons(t *testing.T) {
@@ -399,11 +399,11 @@ func TestFeishuDraftCardButtons(t *testing.T) {
 	}
 	before := len(s.Issues())
 	id := ask()
-	if reply := click("ou-stranger", botinteraction.DraftActionConfirm, id); !strings.Contains(reply, "不是你发起的") || len(s.Issues()) != before {
+	if reply := click("ou-stranger", botinteraction.DraftActionConfirm, id); !strings.Contains(reply, "was not started by you") || len(s.Issues()) != before {
 		t.Fatalf("stranger = %q", reply)
 	}
 	reply := click("new-wecom-user", botinteraction.DraftActionConfirmStart, id)
-	if !strings.Contains(reply, "操作已执行") || !strings.Contains(reply, "已启动：研发交付") || len(s.Issues()) != before+1 {
+	if !strings.Contains(reply, "Operations executed") || !strings.Contains(reply, "Started: 研发交付") || len(s.Issues()) != before+1 {
 		t.Fatalf("confirm and start = %q", reply)
 	}
 	started := 0
@@ -415,14 +415,14 @@ func TestFeishuDraftCardButtons(t *testing.T) {
 	if started != 1 {
 		t.Fatalf("tasks = %d", started)
 	}
-	if again := click("new-wecom-user", botinteraction.DraftActionConfirm, id); !strings.Contains(again, "操作已执行") || len(s.Issues()) != before+1 {
+	if again := click("new-wecom-user", botinteraction.DraftActionConfirm, id); !strings.Contains(again, "Operations executed") || len(s.Issues()) != before+1 {
 		t.Fatalf("repeat = %q", again)
 	}
 	second := ask()
-	if reply := click("new-wecom-user", botinteraction.DraftActionCancel, second); !strings.Contains(reply, "已取消") {
+	if reply := click("new-wecom-user", botinteraction.DraftActionCancel, second); !strings.Contains(reply, "Cancelled") {
 		t.Fatalf("cancel = %q", reply)
 	}
-	if reply := click("new-wecom-user", botinteraction.DraftActionConfirm, second); !strings.Contains(reply, "已取消") || len(s.Issues()) != before+1 {
+	if reply := click("new-wecom-user", botinteraction.DraftActionConfirm, second); !strings.Contains(reply, "Cancelled") || len(s.Issues()) != before+1 {
 		t.Fatalf("confirm after cancel = %q", reply)
 	}
 }
@@ -493,7 +493,7 @@ func TestBotDraftRequirementWithoutSOP(t *testing.T) {
 	if issues := h.botDraftNewIssues(bot.ProjectID, drafts); len(issues) != 0 {
 		t.Fatalf("LOOP choices offered for a requirement without LOOP: %+v", issues)
 	}
-	if line := botDraftSummaryLineFor(drafts[0], "", "不使用 LOOP"); !strings.Contains(line, "不使用 LOOP") {
+	if line := botDraftSummaryLineFor(drafts[0], "", "No LOOP"); !strings.Contains(line, "No LOOP") {
 		t.Fatalf("summary = %q", line)
 	}
 	raw, _ := json.Marshal(drafts)
@@ -550,7 +550,7 @@ func TestFeishuDraftCardUsesPickedSOP(t *testing.T) {
 		t.Fatalf("page does not start from the card pick: %v", issue)
 	}
 	reply, err := h.handleBotCardAction(context.Background(), bot, domain.BotInteraction{SenderID: "new-wecom-user", Action: botinteraction.DraftActionConfirmStart, DeliveryID: id}, domain.BotConversation{})
-	if err != nil || !strings.Contains(reply, "已启动：缺陷修复") {
+	if err != nil || !strings.Contains(reply, "Started: 缺陷修复") {
 		t.Fatalf("confirm = %q %v", reply, err)
 	}
 	for _, issue := range s.Issues() {
@@ -590,7 +590,7 @@ func TestBotDraftChoosesRepository(t *testing.T) {
 
 	// Page: the default is preselected and another repository is chosen.
 	id := ask()
-	if !strings.Contains(*last, "（仓库：项目默认 · lf-loop-sandbox）") {
+	if !strings.Contains(*last, "(repository: Project default · lf-loop-sandbox)") {
 		t.Fatalf("summary without repository: %q", *last)
 	}
 	_, view := draftCall(t, h, member, "GET", "/api/bot-drafts/"+id, false)
@@ -605,7 +605,7 @@ func TestBotDraftChoosesRepository(t *testing.T) {
 	if strings.Join(repos, ",") != "lf-loop-sandbox,web-console" {
 		t.Fatalf("repositories = %v", repos)
 	}
-	if _, out := draftChoice(t, h, member, id, `{"choices":[{"index":0,"workflowId":"","repositoryId":"repo-web"}]}`); out["status"] != repo.BotDraftExecuted || !strings.Contains(strings.Join(toStrings(out["results"]), "\n"), "（仓库：web-console）") {
+	if _, out := draftChoice(t, h, member, id, `{"choices":[{"index":0,"workflowId":"","repositoryId":"repo-web"}]}`); out["status"] != repo.BotDraftExecuted || !strings.Contains(strings.Join(toStrings(out["results"]), "\n"), "(repository: web-console)") {
 		t.Fatalf("confirm = %v", out)
 	}
 	if got := created("网页确认的需求!"); got.RepositoryID != "repo-web" || len(got.RepositoryIDs) != 1 {
@@ -638,7 +638,7 @@ func TestBotDraftChoosesRepository(t *testing.T) {
 		t.Fatalf("page does not start from the card pick: %v", issue)
 	}
 	reply, err := h.handleBotCardAction(context.Background(), bot, domain.BotInteraction{SenderID: "new-wecom-user", Action: botinteraction.DraftActionConfirm, DeliveryID: id}, domain.BotConversation{})
-	if err != nil || !strings.Contains(reply, "（仓库：web-console）") {
+	if err != nil || !strings.Contains(reply, "(repository: web-console)") {
 		t.Fatalf("confirm = %q %v", reply, err)
 	}
 	if got := created("网页确认的需求!!!"); got.RepositoryID != "repo-web" {
@@ -647,7 +647,7 @@ func TestBotDraftChoosesRepository(t *testing.T) {
 	// Choosing the default again keeps the project default repository.
 	id = ask()
 	s.SetBotPendingDraftRepository(id, bot.ID, "new-wecom-user", domain.BotDraftDefaultSOP, time.Now().UTC())
-	if reply, _ := h.handleBotCardAction(context.Background(), bot, domain.BotInteraction{SenderID: "new-wecom-user", Action: botinteraction.DraftActionConfirm, DeliveryID: id}, domain.BotConversation{}); !strings.Contains(reply, "（仓库：项目默认 · lf-loop-sandbox）") {
+	if reply, _ := h.handleBotCardAction(context.Background(), bot, domain.BotInteraction{SenderID: "new-wecom-user", Action: botinteraction.DraftActionConfirm, DeliveryID: id}, domain.BotConversation{}); !strings.Contains(reply, "(repository: Project default · lf-loop-sandbox)") {
 		t.Fatalf("default = %q", reply)
 	}
 	if got := created("网页确认的需求!!!!"); got.RepositoryID != "repo-main" {

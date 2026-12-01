@@ -52,7 +52,7 @@ func (h *authHandlers) localSignupOptions() (needsSetup, allowed bool, err error
 func (h *authHandlers) authSetup(c *gin.Context) {
 	needsSetup, allowed, err := h.localSignupOptions()
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "无法读取注册状态"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Unable to read registration status"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"needsSetup": needsSetup, "signupEnabled": allowed})
@@ -97,11 +97,11 @@ func (h *authHandlers) authRegister(c *gin.Context) {
 	}
 	input.Login = strings.TrimSpace(input.Login)
 	if !loginPattern.MatchString(input.Login) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名需 2–64 位，以字母或数字开头，只能包含字母、数字、_ . -"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The username must be 2–64 characters long, start with a letter or number, and can only contain letters, numbers, _ . -"})
 		return
 	}
 	if len(input.Password) < repo.MinPasswordLength || len(input.Password) > repo.MaxPasswordLength {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("密码需 %d–%d 个字符", repo.MinPasswordLength, repo.MaxPasswordLength)})
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Password requires %d–%d characters", repo.MinPasswordLength, repo.MaxPasswordLength)})
 		return
 	}
 	// Only a valid request reaches the accounts, so only it spends the shared
@@ -114,17 +114,17 @@ func (h *authHandlers) authRegister(c *gin.Context) {
 	first, allowed, err := h.localSignupOptions()
 	if err != nil {
 		registerMu.Unlock()
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "无法读取注册状态"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Unable to read registration status"})
 		return
 	}
 	if !allowed {
 		registerMu.Unlock()
-		c.JSON(http.StatusForbidden, gin.H{"error": "自助注册已关闭，请联系管理员创建账号"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Self-service registration has been closed, please contact the administrator to create an account"})
 		return
 	}
 	if repo.IsAllowlistedPlatformAdmin(input.Login) {
 		registerMu.Unlock()
-		c.JSON(http.StatusForbidden, gin.H{"error": "该用户名是已配置的平台管理员，请由运维用账号命令创建，不能在浏览器中注册"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "This username is a configured platform administrator. Please use the account command to create it through operation and maintenance. It cannot be registered in the browser."})
 		return
 	}
 	u, err := h.repo.CreateLocalAccount(input.Login, input.Password, first)
@@ -133,7 +133,7 @@ func (h *authHandlers) authRegister(c *gin.Context) {
 	}
 	registerMu.Unlock()
 	if errors.Is(err, repo.ErrLoginTaken) {
-		c.JSON(http.StatusConflict, gin.H{"error": "该用户名已被使用"})
+		c.JSON(http.StatusConflict, gin.H{"error": "This username is already taken"})
 		return
 	}
 	if err != nil {

@@ -35,13 +35,13 @@ func TestValidateAgentEffortChecksPublishedLevels(t *testing.T) {
 		{effort: "none", kind: "kimi"},
 		{effort: "none", kind: "dsh"},
 		{effort: "max", kind: "zcode"},
-		{effort: "medium", kind: "kimi", wantErr: "思考强度取值不被当前 CLI 支持"},
-		{effort: "medium", kind: "dsh", wantErr: "思考强度取值不被当前 CLI 支持"},
-		{effort: "none", kind: "zcode", wantErr: "思考强度取值不被当前 CLI 支持"},
-		{effort: "high", kind: "unknown", wantErr: "当前 CLI 不支持设置思考强度"},
-		{effort: "ultracode", kind: "codex", wantErr: "思考强度取值不被当前 CLI 支持"},
-		{effort: "HIGH", kind: "codex", wantErr: "思考强度取值不被当前 CLI 支持"},
-		{effort: "xhigh", kind: "opencode", wantErr: "思考强度取值不被当前 CLI 支持"},
+		{effort: "medium", kind: "kimi", wantErr: "Reasoning effort value is not supported by the current CLI"},
+		{effort: "medium", kind: "dsh", wantErr: "Reasoning effort value is not supported by the current CLI"},
+		{effort: "none", kind: "zcode", wantErr: "Reasoning effort value is not supported by the current CLI"},
+		{effort: "high", kind: "unknown", wantErr: "The current CLI does not support setting reasoning effort"},
+		{effort: "ultracode", kind: "codex", wantErr: "Reasoning effort value is not supported by the current CLI"},
+		{effort: "HIGH", kind: "codex", wantErr: "Reasoning effort value is not supported by the current CLI"},
+		{effort: "xhigh", kind: "opencode", wantErr: "Reasoning effort value is not supported by the current CLI"},
 	}
 	for _, tc := range cases {
 		err := ValidateAgentEffort(tc.effort, tc.kind)

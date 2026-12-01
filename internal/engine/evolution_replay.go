@@ -17,7 +17,7 @@ import (
 // snapshot: an operator may have added a script or delivery step since then.
 func (e *Engine) ValidateEvolutionReplay(source domain.Run) error {
 	if len(normalizeRepositories(source.RepositoryContexts())) > 0 {
-		return fmt.Errorf("当前仅支持未绑定代码仓库的历史回放，Git / MR 流程暂不支持")
+		return fmt.Errorf("Currently only history replay without a bound code repository is supported; Git / MR flows are not supported yet")
 	}
 	wf, ok := e.repo.Workflow(source.WorkflowID)
 	if !ok {
@@ -28,28 +28,28 @@ func (e *Engine) ValidateEvolutionReplay(source domain.Run) error {
 
 func (e *Engine) validateEvolutionReplayDefinition(wf domain.WorkflowDefinition, repositories []domain.RepositoryContext) error {
 	if len(normalizeRepositories(repositories)) > 0 {
-		return fmt.Errorf("当前仅支持未绑定代码仓库的历史回放，Git / MR 流程暂不支持")
+		return fmt.Errorf("Currently only history replay without a bound code repository is supported; Git / MR flows are not supported yet")
 	}
 	for _, node := range wf.Nodes {
 		if len(node.CredentialEnv) > 0 {
-			return fmt.Errorf("进化回放不允许节点「%s」使用外部凭据", node.ID)
+			return fmt.Errorf("Evolution replay does not allow node %q to use external credentials", node.ID)
 		}
 		if node.Type == "approval" {
 			continue
 		}
 		if node.Type != "agent" && node.Type != "" {
-			return fmt.Errorf("进化回放暂不支持节点「%s」的 %s 类型（脚本、命令和子 SOP 不在首版范围内）", node.ID, node.Type)
+			return fmt.Errorf("Evolution replay does not yet support node %q of type %s (scripts, commands, and child SOPs are out of scope for v1)", node.ID, node.Type)
 		}
 		agent, ok := workflowAgent(e.repo, wf, node.AgentID)
 		if !ok {
 			return fmt.Errorf("agent %q not found", node.AgentID)
 		}
 		if len(agent.Hooks) > 0 {
-			return fmt.Errorf("进化回放暂不支持角色「%s」的生命周期脚本", agent.ID)
+			return fmt.Errorf("Evolution replay does not yet support lifecycle scripts for role %q", agent.ID)
 		}
 		for _, gate := range agent.Verification {
 			if strings.EqualFold(gate.Mode, domain.VerificationModeMR) {
-				return fmt.Errorf("进化回放暂不支持角色「%s」的 MR 验证", agent.ID)
+				return fmt.Errorf("Evolution replay does not yet support MR verification for role %q", agent.ID)
 			}
 		}
 	}
@@ -83,7 +83,7 @@ func (e *Engine) StartEvolutionReplay(source domain.Run, repositories []domain.R
 	if len(reuse) > 0 {
 		seed = func(r *domain.Run) {
 			if names := seedReplayFromSource(r, source, reuse); len(names) > 0 {
-				e.event(r, "", "evolution.replay.reused", "进化回放沿用原运行 "+source.ID+" 中「"+strings.Join(names, "、")+"」的产出，从受影响的节点开始执行")
+				e.event(r, "", "evolution.replay.reused", "Evolution replay reuses original run "+source.ID+" in \""+strings.Join(names, ", ")+"\" outputs, starting from the affected nodes")
 			}
 		}
 	}
@@ -146,7 +146,7 @@ func seedReplayFromSource(r *domain.Run, source domain.Run, reuse map[string]boo
 		seeded := &domain.NodeRun{
 			NodeID: node.ID, Status: "succeeded", Attempt: max(src.Attempt, 1),
 			Output: src.Output, Provider: src.Provider, Model: src.Model,
-			Activity:  "沿用原运行 " + source.ID + " 的产出",
+			Activity:  "Reusing original run " + source.ID + " output",
 			StartedAt: now, FinishedAt: now,
 		}
 		if src.GateResult != nil {

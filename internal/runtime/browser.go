@@ -106,7 +106,7 @@ func EnsureSandboxBrowser(ctx context.Context, sb Sandbox, workspace, runID stri
 	}
 	if err != nil {
 		if sink != nil {
-			sink(domain.TelemetryEvent{Category: "sandbox", Name: "browser.unavailable", Level: "warn", Message: "Agent 浏览器未就绪，本节点不提供浏览器工具：" + err.Error()})
+			sink(domain.TelemetryEvent{Category: "sandbox", Name: "browser.unavailable", Level: "warn", Message: "Agent browser is not ready; this node provides no browser tools: " + err.Error()})
 		}
 		return nil
 	}
@@ -131,7 +131,7 @@ func unwrapSandbox(sb Sandbox) Sandbox {
 func browserUsageHint(servers []domain.MCPServerDefinition) string {
 	for _, m := range servers {
 		if m.ID == BrowserMCPServerID {
-			return "\n### Agent 浏览器\n本运行自带一个真实 Chromium（mcp__" + BrowserMCPServerID + "__*，Playwright MCP）。打开网页、点击、填表、截图都用它，不要自己安装或启动浏览器。用户能在任务面板实时看到并接管同一个浏览器；看到页面被用户改动时以当前快照为准。截图等输出写在 `.agentflow/browser/`。\n"
+			return "\n### Agent browser\nThis run includes a real Chromium (mcp__" + BrowserMCPServerID + "__*, Playwright MCP). Use it to open pages, click, fill forms, and take screenshots; do not install or launch a browser yourself. The user can watch and take over the same browser live in the task panel; when the page changes under the user, trust the current snapshot. Write screenshots and similar output under `.agentflow/browser/`.\n"
 		}
 	}
 	return ""
@@ -237,7 +237,7 @@ func (s *dockerSandbox) ensureBrowser(ctx context.Context, runID string, sink Ev
 		return domain.MCPServerDefinition{}, err
 	}
 	if !dockerImageExists(ctx, image) && sink != nil {
-		sink(domain.TelemetryEvent{Category: "sandbox", Name: "browser.prepare", Phase: "start", Message: "首次准备 Agent 浏览器镜像（Chromium + Playwright MCP），可能需要几分钟"})
+		sink(domain.TelemetryEvent{Category: "sandbox", Name: "browser.prepare", Phase: "start", Message: "Preparing the Agent browser image for the first time (Chromium + Playwright MCP); this may take a few minutes"})
 	}
 	buildCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	image, err = EnsureBrowserImage(buildCtx)
@@ -255,14 +255,14 @@ func (s *dockerSandbox) ensureBrowser(ctx context.Context, runID string, sink Ev
 			"--shm-size", "512m", "-v", s.workspace + ":/workspace", "-w", "/workspace",
 			"-e", "AGENTFLOW_BROWSER_OUTPUT=/workspace/.agentflow/browser", "-e", "AGENTFLOW_BROWSER_SCALE=" + BrowserDeviceScale(), image}
 		if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {
-			return domain.MCPServerDefinition{}, fmt.Errorf("启动浏览器容器失败: %w: %s", err, tailOutput(out))
+			return domain.MCPServerDefinition{}, fmt.Errorf("Failed to start browser container: %w: %s", err, tailOutput(out))
 		}
 	}
 	if err := waitDockerBrowserReady(ctx, name); err != nil {
 		logs, _ := exec.Command("docker", "logs", "--tail", "20", name).CombinedOutput()
 		return domain.MCPServerDefinition{}, fmt.Errorf("%w: %s", err, tailOutput(logs))
 	}
-	return domain.MCPServerDefinition{ID: BrowserMCPServerID, Name: "Agent 浏览器", Transport: "http", URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", browserMCPPort)}, nil
+	return domain.MCPServerDefinition{ID: BrowserMCPServerID, Name: "Agent browser", Transport: "http", URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", browserMCPPort)}, nil
 }
 
 func waitDockerBrowserReady(ctx context.Context, name string) error {
@@ -273,7 +273,7 @@ func waitDockerBrowserReady(ctx context.Context, name string) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("浏览器 MCP 未在 60s 内就绪")
+			return fmt.Errorf("Browser MCP was not ready within 60s")
 		}
 		select {
 		case <-ctx.Done():
@@ -349,7 +349,7 @@ func ensureHostBrowser(ctx context.Context, workspace, runID string) (domain.MCP
 		cmd := exec.Command(binary, append(args, "about:blank")...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		if err := cmd.Start(); err != nil {
-			return domain.MCPServerDefinition{}, fmt.Errorf("启动 Chromium 失败: %w", err)
+			return domain.MCPServerDefinition{}, fmt.Errorf("Failed to start Chromium: %w", err)
 		}
 		b = &hostBrowser{cmd: cmd, workspace: workspace, dir: dir, exited: make(chan struct{})}
 		go func() { _ = cmd.Wait(); close(b.exited) }()
@@ -371,7 +371,7 @@ func ensureHostBrowser(ctx context.Context, workspace, runID string) (domain.MCP
 		command, args = bin, nil
 	}
 	args = append(args, "--cdp-endpoint", fmt.Sprintf("http://127.0.0.1:%d", b.port), "--shared-browser-context", "--output-dir", filepath.Join(workspace, ".agentflow", "browser"))
-	return domain.MCPServerDefinition{ID: BrowserMCPServerID, Name: "Agent 浏览器", Transport: "stdio", Command: command, Args: args}, nil
+	return domain.MCPServerDefinition{ID: BrowserMCPServerID, Name: "Agent browser", Transport: "stdio", Command: command, Args: args}, nil
 }
 
 func waitDevToolsActivePort(ctx context.Context, profile string, exited <-chan struct{}) (int, string, error) {
@@ -390,11 +390,11 @@ func waitDevToolsActivePort(ctx context.Context, profile string, exited <-chan s
 			}
 		}
 		if time.Now().After(deadline) {
-			return 0, "", fmt.Errorf("Chromium 未在 20s 内开放调试端口")
+			return 0, "", fmt.Errorf("Chromium did not open a debug port within 20s")
 		}
 		select {
 		case <-exited:
-			return 0, "", fmt.Errorf("Chromium 启动后立即退出")
+			return 0, "", fmt.Errorf("Chromium exited immediately after start")
 		case <-ctx.Done():
 			return 0, "", ctx.Err()
 		case <-time.After(200 * time.Millisecond):
@@ -492,7 +492,7 @@ func processAlive(pid int) bool {
 func FindChromium() (string, error) {
 	if path := strings.TrimSpace(os.Getenv("AGENTFLOW_CHROMIUM")); path != "" {
 		if _, err := os.Stat(path); err != nil {
-			return "", fmt.Errorf("AGENTFLOW_CHROMIUM=%s 不可用: %w", path, err)
+			return "", fmt.Errorf("AGENTFLOW_CHROMIUM=%s is unavailable: %w", path, err)
 		}
 		return path, nil
 	}
@@ -517,7 +517,7 @@ func FindChromium() (string, error) {
 			return path, nil
 		}
 	}
-	return "", fmt.Errorf("本机未找到 Chromium/Chrome；运行 .ci/ensure-chromium.sh 安装，或设置 AGENTFLOW_CHROMIUM")
+	return "", fmt.Errorf("Chromium/Chrome not found on this machine; run .ci/ensure-chromium.sh to install it, or set AGENTFLOW_CHROMIUM")
 }
 
 // lookupBrowserEndpoint finds the run browser on this host regardless of

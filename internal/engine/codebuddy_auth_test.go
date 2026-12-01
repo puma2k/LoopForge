@@ -77,7 +77,7 @@ func TestResolveCodeBuddyCredentialFallsBackToSponsor(t *testing.T) {
 	}
 }
 
-// The key configured under 平台管理 wins over the legacy sponsor account and
+// The key configured under platform admin wins over the legacy sponsor account and
 // carries the administrator's model list.
 func TestResolveCodeBuddyCredentialUsesPlatformSharedKey(t *testing.T) {
 	s, err := repo.OpenTest()
@@ -125,7 +125,7 @@ func TestSponsoredExecutorKeepsAllowedRoleModel(t *testing.T) {
 	var observed []domain.TelemetryEvent
 	sink := func(event domain.TelemetryEvent) { observed = append(observed, event) }
 	got := e.sponsoredExecutor("missing-run", domain.ExecutorDefinition{Kind: "codebuddy", Model: "kimi-k2.6"}, []string{"glm-5.1", "kimi-k2.6"}, sink)
-	if got.Model != "kimi-k2.6" || len(observed) != 1 || strings.Contains(observed[0].Message, "不生效") {
+	if got.Model != "kimi-k2.6" || len(observed) != 1 || strings.Contains(observed[0].Message, "ignored for this run") {
 		t.Fatalf("allowed role model = %+v, notice %+v", got, observed)
 	}
 	got = e.sponsoredExecutor("missing-run", domain.ExecutorDefinition{Kind: "codebuddy"}, []string{"glm-5.1", "kimi-k2.6"}, sink)
@@ -161,7 +161,7 @@ func TestSponsoredExecutorPinsModelAndExplains(t *testing.T) {
 			t.Fatalf("executor = %+v", got)
 		}
 	}
-	if len(observed) != 2 || observed[0].Model != repo.SponsoredCodeBuddyModel || !strings.Contains(observed[0].Message, "共享 Key") || !strings.Contains(observed[0].Message, "claude-opus-5") || !strings.Contains(observed[0].Message, "不生效") {
+	if len(observed) != 2 || observed[0].Model != repo.SponsoredCodeBuddyModel || !strings.Contains(observed[0].Message, "platform shared key") || !strings.Contains(observed[0].Message, "claude-opus-5") || !strings.Contains(observed[0].Message, "ignored for this run") {
 		t.Fatalf("node notice = %+v", observed)
 	}
 	current, _ := st.RunState(run.ID)

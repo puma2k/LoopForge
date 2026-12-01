@@ -384,7 +384,7 @@ func TestDingTalkStreamLifecycle(t *testing.T) {
 		f.endpointOK.Store(true)
 		ch := f.channel()
 		ch.allowInsecureStream = false
-		if _, err := ch.Connect(context.Background(), dingtalkBot, Credential{Secret: "secret"}, sink); err == nil || !strings.Contains(err.Error(), "地址无效") {
+		if _, err := ch.Connect(context.Background(), dingtalkBot, Credential{Secret: "secret"}, sink); err == nil || !strings.Contains(err.Error(), "address invalid") {
 			t.Fatalf("ws:// in production mode = %v", err)
 		}
 	})

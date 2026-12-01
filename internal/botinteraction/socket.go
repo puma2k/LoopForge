@@ -37,7 +37,7 @@ func (e *sendError) Error() string { return e.err.Error() }
 func (e *sendError) Unwrap() error { return e.err }
 
 func (e *ReplyError) Error() string {
-	return "企业微信拒绝了这次回复，请检查接收会话和 Bot 授权"
+	return "WeCom rejected this reply; check the target conversation and Bot authorization"
 }
 
 type Frame struct {
@@ -118,7 +118,7 @@ func sortedJSONKeys(raw json.RawMessage) ([]string, map[string]json.RawMessage) 
 func dial(ctx context.Context, url, botID, secret string, onFrame func(*socket, Frame)) (*socket, error) {
 	conn, _, err := websocket.DefaultDialer.DialContext(ctx, url, nil)
 	if err != nil {
-		return nil, errors.New("企业微信长连接建立失败")
+		return nil, errors.New("WeCom long connection failed")
 	}
 	socketCtx, cancel := context.WithCancel(ctx)
 	s := &socket{conn: conn, pending: map[string]chan int{}, done: make(chan struct{}), cancel: cancel}
@@ -151,7 +151,7 @@ func dial(ctx context.Context, url, botID, secret string, onFrame func(*socket, 
 	go func() { <-socketCtx.Done(); conn.Close() }()
 	if err := s.request(ctx, "aibot_subscribe", "", map[string]any{"bot_id": botID, "secret": secret}); err != nil {
 		s.close()
-		return nil, errors.New("企业微信长连接认证失败")
+		return nil, errors.New("WeCom long connection authentication failed")
 	}
 	go func() {
 		ticker := time.NewTicker(25 * time.Second)
@@ -182,7 +182,7 @@ func (s *socket) request(ctx context.Context, cmd, id string, body any) error {
 	s.mu.Lock()
 	if _, exists := s.pending[id]; exists {
 		s.mu.Unlock()
-		return &sendError{phase: phaseBeforeWrite, err: errors.New("相同回复仍在等待回执")}
+		return &sendError{phase: phaseBeforeWrite, err: errors.New("the same reply is still awaiting acknowledgment")}
 	}
 	s.pending[id] = ack
 	s.mu.Unlock()
@@ -197,7 +197,7 @@ func (s *socket) request(ctx context.Context, cmd, id string, body any) error {
 	s.writeMu.Unlock()
 	if err != nil {
 		// A failed write may still have flushed part or all of the frame.
-		return &sendError{phase: phaseWrite, err: errors.New("企业微信回复连接中断")}
+		return &sendError{phase: phaseWrite, err: errors.New("WeCom reply connection interrupted")}
 	}
 	timer := time.NewTimer(10 * time.Second)
 	defer timer.Stop()
@@ -208,11 +208,11 @@ func (s *socket) request(ctx context.Context, cmd, id string, body any) error {
 		}
 		return nil
 	case <-timer.C:
-		return &sendError{phase: phaseAwaitAck, err: errors.New("企业微信回复回执超时")}
+		return &sendError{phase: phaseAwaitAck, err: errors.New("WeCom reply acknowledgment timed out")}
 	case <-ctx.Done():
 		return &sendError{phase: phaseAwaitAck, err: ctx.Err()}
 	case <-s.done:
-		return &sendError{phase: phaseAwaitAck, err: errors.New("企业微信连接已关闭")}
+		return &sendError{phase: phaseAwaitAck, err: errors.New("WeCom connection closed")}
 	}
 }
 func (s *socket) send(ctx context.Context, chatID, text string) error {

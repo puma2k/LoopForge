@@ -40,7 +40,7 @@ func (h issuesHandlers) addIssueComment(c *gin.Context, issue domain.Issue) {
 }
 
 func (h issuesHandlers) issueRuns(c *gin.Context, issue domain.Issue) {
-	// 返回该 issue 的所有历史 runs（按时间倒序）
+	// Returns all historical runs of this issue (in reverse chronological order)
 	allRuns, err := h.repo.RunSummariesFor(domain.AnalyticsFilter{}, issue.ID)
 	if err != nil {
 		respond(c, err)
@@ -180,7 +180,7 @@ func (h issuesHandlers) reopenIssue(c *gin.Context, issue domain.Issue) {
 		c.JSON(409, map[string]string{"error": err.Error()})
 		return
 	}
-	saved, err := h.appendStoredOperation(c, reopened.ID, "reopen", "重新打开需求")
+	saved, err := h.appendStoredOperation(c, reopened.ID, "reopen", "Reopen demand")
 	if err != nil {
 		respond(c, err)
 		return
@@ -205,7 +205,7 @@ func (h issuesHandlers) closeIssue(c *gin.Context, issue domain.Issue) {
 		return
 	}
 	if !alreadyClosed {
-		saved, err := h.appendStoredOperation(c, closed.ID, "close", "手动关闭需求")
+		saved, err := h.appendStoredOperation(c, closed.ID, "close", "Manually close requirements")
 		if err != nil {
 			respond(c, err)
 			return
@@ -217,11 +217,11 @@ func (h issuesHandlers) closeIssue(c *gin.Context, issue domain.Issue) {
 
 func (h issuesHandlers) resyncTAPDIssue(c *gin.Context, issue domain.Issue) {
 	if issue.Source != "tapd" || issue.ExternalRef == nil || strings.TrimSpace(issue.ExternalRef.ExternalID) == "" {
-		c.JSON(400, map[string]string{"error": "仅 TAPD 来源的需求支持重新同步"})
+		c.JSON(400, map[string]string{"error": "Resynchronization is supported only on demand from TAPD sources"})
 		return
 	}
 	if h.sync == nil {
-		c.JSON(400, map[string]string{"error": "TAPD 同步未配置"})
+		c.JSON(400, map[string]string{"error": "TAPD Synchronization not configured"})
 		return
 	}
 	h.configureSync(h.repo.SyncConfig())
@@ -230,7 +230,7 @@ func (h issuesHandlers) resyncTAPDIssue(c *gin.Context, issue domain.Issue) {
 		respond(c, err)
 		return
 	}
-	saved, err := h.appendStoredOperation(c, updated.ID, "resync-tapd", "从 TAPD 重新同步需求内容")
+	saved, err := h.appendStoredOperation(c, updated.ID, "resync-tapd", "Resync required content from TAPD")
 	if err != nil {
 		respond(c, err)
 		return
@@ -273,7 +273,7 @@ func (h issuesHandlers) issueSOPs(c *gin.Context, issue domain.Issue) {
 	project, _ := h.repo.Project(issue.ProjectID)
 	if id := strings.TrimSpace(request.PlaybookID); id != "" {
 		if _, ok := project.Playbook(id); !ok {
-			c.JSON(http.StatusBadRequest, map[string]string{"error": "未知的需求套餐"})
+			c.JSON(http.StatusBadRequest, map[string]string{"error": "Unknown demand package"})
 			return
 		}
 		issue.PlaybookID = id
@@ -334,9 +334,9 @@ func (h issuesHandlers) dispatchIssueRoute(c *gin.Context, issue domain.Issue) {
 		return
 	}
 	linkDispatchingConversation(h.deps, c.Request, triggerUserID, issue)
-	detail := "触发 LOOP"
+	detail := "Trigger LOOP"
 	if request.Rerun {
-		detail = "重新运行 LOOP"
+		detail = "Rerun LOOP"
 	}
 	_, _ = h.appendStoredOperation(c, issue.ID, "dispatch", detail)
 	c.JSON(201, publicTask(task))
@@ -349,7 +349,7 @@ func (h issuesHandlers) deleteIssue(c *gin.Context, issue domain.Issue) {
 		mode = repo.IssueDeleteForce
 	}
 	// Same as close: Task status trails a just-cancelled Run until the next
-	// sync, which would answer 409 "正在执行 LOOP" for a stopped requirement.
+	// sync, which would answer 409 "Executing LOOP" for a stopped requirement.
 	if h.tasks != nil {
 		h.tasks.settleIssueTasks(issue.ID)
 	}

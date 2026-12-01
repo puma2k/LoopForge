@@ -55,20 +55,20 @@ func TestEvolutionFeedbackExplainsUnavailableTargets(t *testing.T) {
 		name, want string
 		change     func(*testing.T, *evoTestEnv, *domain.Run)
 	}{
-		{"disabled", "关闭进化", func(t *testing.T, env *evoTestEnv, _ *domain.Run) {
+		{"disabled", "evolution turned off", func(t *testing.T, env *evoTestEnv, _ *domain.Run) {
 			if err := env.store.PutEvoPolicy(domain.EvoPolicy{AssetKind: "agent", AssetID: env.agent.ID, Level: domain.EvoLevelOff}); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"missing-role", "已保存角色", func(_ *testing.T, _ *evoTestEnv, run *domain.Run) {
+		{"missing-role", "evolveable saved character", func(_ *testing.T, _ *evoTestEnv, run *domain.Run) {
 			run.WorkflowSnapshot.Nodes[0].AgentID = "not-stored"
 		}},
-		{"workspace", "工作区对话", func(_ *testing.T, _ *evoTestEnv, run *domain.Run) { run.Kind = domain.RunKindWorkspace }},
-		{"old-run", "检查范围", func(_ *testing.T, _ *evoTestEnv, run *domain.Run) {
+		{"workspace", "workspace dialogue", func(_ *testing.T, _ *evoTestEnv, run *domain.Run) { run.Kind = domain.RunKindWorkspace }},
+		{"old-run", "check range", func(_ *testing.T, _ *evoTestEnv, run *domain.Run) {
 			run.ID += "-old"
 			run.CreatedAt = time.Now().AddDate(0, 0, -30)
 		}},
-		{"old-version", "旧版角色正文", func(t *testing.T, env *evoTestEnv, run *domain.Run) {
+		{"old-version", "old version of the role body", func(t *testing.T, env *evoTestEnv, run *domain.Run) {
 			if err := env.store.PutRunAssetPins([]domain.RunAssetPin{{RunID: run.ID, AssetKind: "agent", AssetID: env.agent.ID, Hash: "old-hash"}}); err != nil {
 				t.Fatal(err)
 			}

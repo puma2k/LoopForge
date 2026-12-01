@@ -36,12 +36,12 @@ func wecomTestBot(t *testing.T, store *repo.Store) domain.NotificationBot {
 // default and the current pick kept); without drop-downs a button card.
 func TestWeComDraftCardRendering(t *testing.T) {
 	sop := &PushCardSelect{Key: DraftActionSOP, Label: "LOOP", Initial: "wf-12"}
-	sop.Options = append(sop.Options, PushCardOption{Value: domain.BotDraftDefaultSOP, Text: "项目默认 LOOP（研发交付）"})
+	sop.Options = append(sop.Options, PushCardOption{Value: domain.BotDraftDefaultSOP, Text: "Project default LOOP (研发交付)"})
 	for i := 1; i <= 14; i++ {
 		sop.Options = append(sop.Options, PushCardOption{Value: fmt.Sprintf("wf-%d", i), Text: fmt.Sprintf("LOOP %d", i)})
 	}
-	repoSel := &PushCardSelect{Key: DraftActionRepo, Label: "仓库", Initial: domain.BotDraftDefaultSOP, Options: []PushCardOption{{Value: domain.BotDraftDefaultSOP, Text: "项目默认仓库（main）"}, {Value: "repo-web", Text: "web"}}}
-	card := &PushCard{DraftID: "d1", Tag: "待你确认", Title: "1 项操作", Selects: []*PushCardSelect{repoSel, sop}, Actions: []PushCardAction{{Key: DraftActionConfirm, Text: "确认执行"}, {Key: DraftActionConfirmStart, Text: "确认并启动 LOOP"}, {Key: DraftActionCancel, Text: "取消", Danger: true}}, DetailsURL: "https://platform.example/bot-approve.html#draft=d1"}
+	repoSel := &PushCardSelect{Key: DraftActionRepo, Label: "Repository", Initial: domain.BotDraftDefaultSOP, Options: []PushCardOption{{Value: domain.BotDraftDefaultSOP, Text: "Project default repository (main)"}, {Value: "repo-web", Text: "web"}}}
+	card := &PushCard{DraftID: "d1", Tag: "Awaiting your confirmation", Title: "1 action(s)", Selects: []*PushCardSelect{repoSel, sop}, Actions: []PushCardAction{{Key: DraftActionConfirm, Text: "Confirm"}, {Key: DraftActionConfirmStart, Text: "Confirm and start LOOP"}, {Key: DraftActionCancel, Text: "Cancel", Danger: true}}, DetailsURL: "https://platform.example/bot-approve.html#draft=d1"}
 	task := wecomCardTaskID(card)
 	if !strings.HasPrefix(task, "d1_") || len(task) > 128 {
 		t.Fatalf("task = %q", task)
@@ -58,10 +58,10 @@ func TestWeComDraftCardRendering(t *testing.T) {
 	if len(options) != wecomSelectLimit || options[0]["id"] != domain.BotDraftDefaultSOP || options[1]["id"] != "wf-12" {
 		t.Fatalf("sop options = %v", options)
 	}
-	if !strings.Contains(out["main_title"].(map[string]string)["desc"], "在平台确认") {
+	if !strings.Contains(out["main_title"].(map[string]string)["desc"], "confirm on the platform") {
 		t.Fatalf("truncation not mentioned: %v", out["main_title"])
 	}
-	if ops := selects[2]["option_list"].([]map[string]string); len(ops) != 3 || ops[2]["text"] != "取消，不执行" {
+	if ops := selects[2]["option_list"].([]map[string]string); len(ops) != 3 || ops[2]["text"] != "Cancel; do not run" {
 		t.Fatalf("operations = %v", ops)
 	}
 	// Handled: locked drop-downs and a greyed button.
@@ -72,9 +72,9 @@ func TestWeComDraftCardRendering(t *testing.T) {
 		t.Fatalf("locked = %v", locked)
 	}
 	// No drop-downs: buttons and the platform link.
-	plain := &PushCard{DraftID: "d2", Tag: "待你确认", Title: "1 项操作", Body: "我会删除这个需求。", Rows: [][2]string{{"操作", "删除需求：旧需求"}}, Actions: card.Actions, DetailsURL: card.DetailsURL, DetailsLabel: "在平台确认"}
+	plain := &PushCard{DraftID: "d2", Tag: "Awaiting your confirmation", Title: "1 action(s)", Body: "我会删除这个需求。", Rows: [][2]string{{"Action", "删除需求：旧需求"}}, Actions: card.Actions, DetailsURL: card.DetailsURL, DetailsLabel: "Confirm on platform"}
 	buttons := wecomCard(plain, "d2_x")
-	if buttons["card_type"] != "button_interaction" || len(buttons["button_list"].([]map[string]any)) != 3 || buttons["jump_list"].([]map[string]any)[0]["title"] != "在平台确认" {
+	if buttons["card_type"] != "button_interaction" || len(buttons["button_list"].([]map[string]any)) != 3 || buttons["jump_list"].([]map[string]any)[0]["title"] != "Confirm on platform" {
 		t.Fatalf("button card = %v", buttons)
 	}
 }
@@ -286,7 +286,7 @@ func TestWeComDraftCardOverTheConnection(t *testing.T) {
 	}
 	events <- map[string]any{"cmd": "aibot_event_callback", "headers": map[string]string{"req_id": "click"}, "body": map[string]any{"msgid": "m-click", "aibotid": "wecom-bot", "chattype": "group", "chatid": "wr_group", "from": map[string]string{"userid": "zhangsan"}, "msgtype": "event", "event": map[string]any{"eventtype": "template_card_event", "template_card_event": map[string]any{"card_type": "multiple_interaction", "event_key": DraftActionSubmit, "task_id": task, "selected_items": map[string]any{"selected_item": []any{map[string]any{"question_key": DraftActionSOP, "option_ids": map[string]any{"option_id": []string{"wf-fix"}}}, map[string]any{"question_key": draftOpKey, "option_ids": map[string]any{"option_id": []string{DraftActionConfirm}}}}}}}}}
 	update := next("aibot_respond_update_msg")
-	if update.Headers.RequestID != "click" || !strings.Contains(string(update.Body), `"replace_text"`) || !strings.Contains(string(update.Body), "已提交「确认执行」") || !strings.Contains(string(update.Body), `"disable":true`) {
+	if update.Headers.RequestID != "click" || !strings.Contains(string(update.Body), `"replace_text"`) || !strings.Contains(string(update.Body), "Submitted") || !strings.Contains(string(update.Body), "Confirm") || !strings.Contains(string(update.Body), `"disable":true`) {
 		t.Fatalf("update = %s", update.Body)
 	}
 	result := next("aibot_send_msg")

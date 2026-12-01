@@ -74,7 +74,7 @@ func TestImportTAPDStoryRejectsMultipleLinksBeforeCallingTracker(t *testing.T) {
 	svc := NewService()
 	store := &memIssueStore{projects: map[string]domain.Project{"dp": {ID: "dp"}}}
 	_, err := svc.ImportTAPDStory(store, "dp", "https://tapd.example.com/tapd_fe/10000000/story/detail/1001\nhttps://tapd.example.com/tapd_fe/10000000/story/detail/1002", 0)
-	if err == nil || !strings.Contains(err.Error(), "多个不同") {
+	if err == nil || !strings.Contains(err.Error(), "multiple different") {
 		t.Fatalf("expected explicit ambiguity error, got %v", err)
 	}
 	if len(store.Issues()) != 0 {

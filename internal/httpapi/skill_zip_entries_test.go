@@ -63,8 +63,8 @@ func TestSkillZipEntriesRejectsInvalidArchives(t *testing.T) {
 		modes   map[string]fs.FileMode
 		want    string
 	}{
-		{name: "symlink", entries: map[string]string{"SKILL.md": "x", "link": "SKILL.md"}, modes: map[string]fs.FileMode{"link": fs.ModeSymlink | 0o777}, want: "非常规文件条目 link"},
-		{name: "only metadata", entries: map[string]string{"__MACOSX/._x": "", ".DS_Store": ""}, want: "zip empty.zip 中没有可用的文件"},
+		{name: "symlink", entries: map[string]string{"SKILL.md": "x", "link": "SKILL.md"}, modes: map[string]fs.FileMode{"link": fs.ModeSymlink | 0o777}, want: "unusual file entry link"},
+		{name: "only metadata", entries: map[string]string{"__MACOSX/._x": "", ".DS_Store": ""}, want: "No files available in zip empty.zip"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

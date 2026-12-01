@@ -48,7 +48,7 @@ func (r *UsersRepo) LocalAccountCount() (int64, error) {
 	return n, err
 }
 
-// PlatformAccount is one user as listed under 平台管理 → 成员账号.
+// PlatformAccount is one user as listed under Platform Admin → Member accounts.
 type PlatformAccount struct {
 	UserID      int64  `json:"userId"`
 	LoginName   string `json:"loginName"`

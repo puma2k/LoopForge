@@ -108,7 +108,7 @@ func (d *assistantDiagnosticsCollector) fail(ctx context.Context, err error, use
 	if f.Code == "AUTHENTICATION_FAILED" && len(d.report.Attempts) > 0 {
 		engine := d.report.Attempts[len(d.report.Attempts)-1].Engine
 		if engine != assistantEngineCodeBuddy {
-			f.Message = fmt.Sprintf("%s 请求鉴权失败，请检查个人配置后重试", assistantEngineLabel(engine))
+			f.Message = fmt.Sprintf("%s request auth failed; check personal settings and retry", assistantEngineLabel(engine))
 		}
 	}
 	d.report.Failure = &f
@@ -155,7 +155,7 @@ func (d *assistantDiagnosticsCollector) failureForMessage(message string) *domai
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.report.Failure == nil || d.report.Failure.Message != message {
-		d.report.Failure = &domain.AssistantFailure{Code: "GENERATION_FAILED", Phase: "orchestration", Message: message, Suggestion: "下载诊断信息交给管理员排查；重试前请检查已执行的操作。"}
+		d.report.Failure = &domain.AssistantFailure{Code: "GENERATION_FAILED", Phase: "orchestration", Message: message, Suggestion: "Download diagnostics for an admin; check what already ran before retrying."}
 	}
 	f := *d.report.Failure
 	return &f
@@ -448,7 +448,7 @@ func sanitizeAssistantDiagnostic(text string, user domain.User, limit int) strin
 func (h *assistantHandlers) generationDiagnostics(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return
 	}
 	// Like attachments outside the transcript, error excerpts require project
@@ -461,7 +461,7 @@ func (h *assistantHandlers) generationDiagnostics(c *gin.Context) {
 	id := c.Param("generationId")
 	report, ok := h.repo.AssistantDiagnostics(ownerID, c.Param("id"), id)
 	if !ok {
-		c.JSON(404, gin.H{"error": "该轮次没有可用的诊断记录"})
+		c.JSON(404, gin.H{"error": "No diagnostics available for this turn"})
 		return
 	}
 	if value, live := assistantLiveGenerations.Load(id); live {

@@ -39,17 +39,17 @@ func validateAssistantProvider(req *assistantRequest, user domain.User) error {
 			key, label = user.AgentCLICredentials[req.Executor].APIKey, runtime.AgentCLILabel(req.Executor)
 			break
 		}
-		return fmt.Errorf("不支持的执行器")
+		return fmt.Errorf("Unsupported executor")
 	}
 	if strings.TrimSpace(key) == "" {
-		return fmt.Errorf("请先在个人设置中配置 %s API Key", label)
+		return fmt.Errorf("Configure a %s API Key in personal settings first", label)
 	}
 	if req.Executor == "codebuddy" {
 		req.Model = assistantAllowedModel(req.Model, loadAssistantModels(user.CodeBuddyInternetEnvironment, user.CodeBuddyAPIKey))
 	} else {
 		req.Model = strings.TrimSpace(req.Model)
 		if len(req.Model) > 256 || strings.ContainsAny(req.Model, "\r\n\x00") {
-			return fmt.Errorf("模型 ID 无效")
+			return fmt.Errorf("Invalid model ID")
 		}
 	}
 	return nil
@@ -84,7 +84,7 @@ func prepareAlternateAssistantCommand(ctx context.Context, req assistantCLIReque
 	var err error
 	if req.Executor == "codex" {
 		if bin, err = exec.LookPath("codex"); err != nil {
-			return runtime.CommandSpec{}, fmt.Errorf("codex CLI 未安装")
+			return runtime.CommandSpec{}, fmt.Errorf("codex CLI not installed")
 		}
 	} else if bin, err = runtime.ResolveClaudeCode(ctx); err != nil {
 		return runtime.CommandSpec{}, err

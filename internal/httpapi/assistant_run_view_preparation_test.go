@@ -16,11 +16,11 @@ func TestAssistantRunProblemsReportWorkspacePreparationFailures(t *testing.T) {
 
 	cloneFailed := workspace(
 		ev("workspace.clone.started", "正在克隆仓库 web"),
-		ev("workspace.clone.progress", "克隆仓库 web：Receiving objects: 27%"),
+		ev("workspace.clone.progress", "clone repository web：Receiving objects: 27%"),
 		ev("workspace.clone.failed", "克隆仓库 web 失败（耗时 5m0s）：克隆仓库 web 已 5m0s 没有任何输出，判定卡住并停止"),
 	)
 	got := assistantRunProblems(cloneFailed, "", 300)
-	if len(got) != 1 || got[0].Kind != "failed" || got[0].NodeName != "克隆仓库" || got[0].Reason != cloneFailed.Events[2].Message {
+	if len(got) != 1 || got[0].Kind != "failed" || got[0].NodeName != "clone repository" || got[0].Reason != cloneFailed.Events[2].Message {
 		t.Fatalf("clone failure = %+v", got)
 	}
 
@@ -38,11 +38,11 @@ func TestAssistantRunProblemsReportWorkspacePreparationFailures(t *testing.T) {
 	// Each stage is judged on its own; output follows the order they run in.
 	both := workspace(
 		ev("workspace.image.failed", "构建沙箱镜像 backend 失败：docker build: signal: killed"),
-		ev("workspace.clone.failed", "克隆仓库 web 失败"),
+		ev("workspace.clone.failed", "Clone repository web failed"),
 		ev("workspace.preparation.record_failed", "不是失败阶段"),
 	)
 	got = assistantRunProblems(both, "", 300)
-	if len(got) != 2 || got[0].NodeName != "克隆仓库" || got[1].NodeName != "构建沙箱镜像" {
+	if len(got) != 2 || got[0].NodeName != "clone repository" || got[1].NodeName != "build sandbox image" {
 		t.Fatalf("stage failures = %+v", got)
 	}
 

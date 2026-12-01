@@ -24,8 +24,8 @@ func TestAnalyzeDiagnosticToolsCollectsEvidenceAndIDs(t *testing.T) {
 		t.Fatalf("running tool after generation stopped = %q, want unfinished", d.Tools[1].Status)
 	}
 	wantEvidence := []string{
-		"工具 Read（t2，来源：mcp）有开始记录，未收到结束记录",
-		"记录到 2 次工具失败（首个：Bash（来源：cli））；工具错误本身不直接等同于整轮生成失败",
+		"Tool Read (t2, source: mcp) has a start record but no end record",
+		"Recorded 2 tool failures (first: Bash (source: cli)); a tool error alone is not the same as whole-turn generation failure",
 	}
 	if !reflect.DeepEqual(a.Evidence, wantEvidence) {
 		t.Fatalf("evidence = %#v, want %#v", a.Evidence, wantEvidence)

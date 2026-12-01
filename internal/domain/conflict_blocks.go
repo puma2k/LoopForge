@@ -82,12 +82,12 @@ func newConflictBlock(file string, ours, theirs []string) ConflictBlock {
 func clipConflictLines(ls []string) string {
 	const maxLines = 40
 	if len(ls) > maxLines {
-		ls = append(append([]string{}, ls[:maxLines]...), "…（截断）")
+		ls = append(append([]string{}, ls[:maxLines]...), "…(truncated)")
 	}
 	s := strings.Join(ls, "\n")
 	if len([]rune(s)) > maxBlockSideRunes {
 		r := []rune(s)
-		s = string(r[:maxBlockSideRunes]) + "…（截断）"
+		s = string(r[:maxBlockSideRunes]) + "…(truncated)"
 	}
 	return s
 }

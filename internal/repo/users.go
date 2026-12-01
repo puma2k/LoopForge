@@ -456,7 +456,7 @@ func applyAgentCLICredentialUpdates(user *domain.User, updates map[string]AgentC
 	for kind, update := range updates {
 		kind = strings.TrimSpace(kind)
 		if !domain.IsAgentCLIKind(kind) {
-			return fmt.Errorf("不支持的 CLI：%s", kind)
+			return fmt.Errorf("Unsupported CLI: %s", kind)
 		}
 		cred := merged[kind]
 		previousKey := cred.APIKey
@@ -478,7 +478,7 @@ func applyAgentCLICredentialUpdates(user *domain.User, updates map[string]AgentC
 		if update.Protocol != nil {
 			protocol := strings.TrimSpace(*update.Protocol)
 			if protocol != "" && domain.NormalizeAgentCLIProtocol(kind, protocol) != protocol {
-				return fmt.Errorf("%s 不支持协议 %s", kind, protocol)
+				return fmt.Errorf("%s does not support protocol %s", kind, protocol)
 			}
 			cred.Protocol = protocol
 		}
@@ -546,7 +546,7 @@ func encodeCLIModels(models []domain.CLIModel) any {
 
 func normalizeCLIModels(models []domain.CLIModel) ([]domain.CLIModel, error) {
 	if len(models) > maxCLIModels {
-		return nil, fmt.Errorf("模型目录最多 %d 个", maxCLIModels)
+		return nil, fmt.Errorf("Model catalog can have at most %d entries", maxCLIModels)
 	}
 	out := make([]domain.CLIModel, 0, len(models))
 	seen := map[string]bool{}
@@ -556,15 +556,15 @@ func normalizeCLIModels(models []domain.CLIModel) ([]domain.CLIModel, error) {
 			return nil, err
 		}
 		if seen[id] {
-			return nil, fmt.Errorf("模型 ID %s 重复", id)
+			return nil, fmt.Errorf("Model ID %s is duplicated", id)
 		}
 		seen[id] = true
 		if utf8.RuneCountInString(name) > maxCLIModelNameRune {
-			return nil, fmt.Errorf("显示名称长度不能超过 %d 个字符", maxCLIModelNameRune)
+			return nil, fmt.Errorf("Display name cannot exceed %d characters", maxCLIModelNameRune)
 		}
 		for _, r := range name {
 			if r < ' ' || r == 0x7f {
-				return nil, errors.New("显示名称不能包含控制字符")
+				return nil, errors.New("Display name cannot contain control characters")
 			}
 		}
 		if name == id {
@@ -572,15 +572,15 @@ func normalizeCLIModels(models []domain.CLIModel) ([]domain.CLIModel, error) {
 		}
 		efforts, defaultEffort, err := normalizeCLIModelEfforts(model.Efforts, model.DefaultEffort)
 		if err != nil {
-			return nil, fmt.Errorf("模型 %s：%w", id, err)
+			return nil, fmt.Errorf("Model %s: %w", id, err)
 		}
 		reasoningEfforts, err := normalizeCLIReasoningEfforts(model.ReasoningEfforts)
 		if err != nil {
-			return nil, fmt.Errorf("模型 %s：%w", id, err)
+			return nil, fmt.Errorf("Model %s: %w", id, err)
 		}
 		discoveredEfforts, err := normalizeCLIReasoningEfforts(model.DiscoveredReasoningEfforts)
 		if err != nil {
-			return nil, fmt.Errorf("模型 %s：%w", id, err)
+			return nil, fmt.Errorf("Model %s: %w", id, err)
 		}
 		out = append(out, domain.CLIModel{
 			ID: id, Name: name, Efforts: efforts, DefaultEffort: defaultEffort,
@@ -605,7 +605,7 @@ func normalizeCLIReasoningEfforts(raw *[]string) (*[]string, error) {
 			}
 		}
 		if !supported {
-			return nil, fmt.Errorf("不支持思考强度 %q", level)
+			return nil, fmt.Errorf("Unsupported thinking effort %q", level)
 		}
 		if !slices.Contains(levels, level) {
 			levels = append(levels, level)
@@ -626,7 +626,7 @@ func normalizeCLIModelEfforts(efforts map[string]string, defaultEffort string) (
 	for effort, raw := range efforts {
 		effort, raw = strings.TrimSpace(effort), strings.TrimSpace(raw)
 		if !slices.Contains(levels, effort) {
-			return nil, "", fmt.Errorf("不支持思考强度 %q", effort)
+			return nil, "", fmt.Errorf("Unsupported thinking effort %q", effort)
 		}
 		if err := domain.ValidateCLIModelID(raw); err != nil {
 			return nil, "", err

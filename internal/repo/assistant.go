@@ -18,9 +18,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-var ErrAssistantPersonalWorkspaceProject = errors.New("此会话已有个人工作区，请在项目中新建对话")
-var ErrAssistantSessionNotFound = errors.New("会话不存在")
-var ErrAssistantSessionTitleLocked = errors.New("共享流程运行会话不能重命名")
+var ErrAssistantPersonalWorkspaceProject = errors.New("This session already has a personal workspace; create a new chat in a project")
+var ErrAssistantSessionNotFound = errors.New("Session does not exist")
+var ErrAssistantSessionTitleLocked = errors.New("Shared workflow run sessions cannot be renamed")
 
 func assistantRecordID(id string) string {
 	id = filepath.Base(strings.TrimSpace(id))
@@ -140,7 +140,7 @@ func AssistantTitleFromMessages(messages []domain.AssistantMessage) string {
 }
 
 // Project conversation replies once blanked their stored title, so the history
-// list showed "新对话". Name those rows after their first user message, once.
+// list showed "New chat". Name those rows after their first user message, once.
 // LOOP run sessions are always titled by their workflow and are left alone.
 func (r *AssistantRepo) backfillAssistantTitles(rows []assistantSessionRow) {
 	index := map[string]int{}
@@ -165,7 +165,7 @@ func (r *AssistantRepo) backfillAssistantTitles(rows []assistantSessionRow) {
 				title = AssistantTitleFromMessages(item.Messages)
 			}
 			if title == "" {
-				title = "新对话"
+				title = "New chat"
 			}
 			if err := r.DB.Exec("UPDATE assistant_sessions SET title = ? WHERE id = ? AND (title = '' OR title IS NULL)", title, row.ID).Error; err != nil {
 				log.Printf("assistant title backfill write failed id=%s: %v", row.ID, err)
@@ -482,7 +482,7 @@ func (r *AssistantRepo) SetAssistantSessionArchived(userID int64, id string, arc
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		var row assistantSessionRow
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", assistantRecordID(id), userID).Take(&row).Error; err != nil {
-			return fmt.Errorf("会话不存在")
+			return fmt.Errorf("Session does not exist")
 		}
 		item := decodeAssistantSession(row)
 		item.Archived = archived
@@ -527,14 +527,14 @@ func (r *AssistantRepo) updateAssistantSessionWorkspace(userID int64, id, projec
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		var row assistantSessionRow
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", assistantRecordID(id), userID).Take(&row).Error; err != nil {
-			return fmt.Errorf("会话不存在")
+			return fmt.Errorf("Session does not exist")
 		}
 		item := decodeAssistantSession(row)
 		if item.ProjectID != projectID {
 			return ErrAssistantSessionProjectChanged
 		}
 		if item.RunID != "" {
-			return fmt.Errorf("任务会话直接使用任务工作区")
+			return fmt.Errorf("Task sessions use the task workspace directly")
 		}
 		update(&item)
 		return tx.Model(&assistantSessionRow{}).Where("id = ? AND user_id = ?", row.ID, userID).Update("payload", encodeAssistantSession(item)).Error
@@ -553,7 +553,7 @@ func (r *AssistantRepo) DeleteAssistantSession(userID int64, id string) error {
 			return err
 		}
 		if err == nil && job.Status == "running" {
-			return fmt.Errorf("请先停止生成再删除会话")
+			return fmt.Errorf("Stop generation before deleting the session")
 		}
 		res := tx.Table("assistant_sessions").Where("id = ? AND user_id = ?", id, userID).Delete(nil)
 		if res.Error != nil {

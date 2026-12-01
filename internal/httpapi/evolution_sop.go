@@ -22,10 +22,10 @@ type assistantEditSourceContextKey struct{}
 func catalogEditSource(ctx context.Context) (string, string) {
 	if ctx != nil {
 		if src, ok := ctx.Value(assistantEditSourceContextKey{}).(string); ok && src == domain.EvoVersionChatbot {
-			return domain.EvoVersionChatbot, "通过 Chatbot 修改"
+			return domain.EvoVersionChatbot, "Modify via Chatbot"
 		}
 	}
-	return domain.EvoVersionManual, "手动修改"
+	return domain.EvoVersionManual, "Manual modification"
 }
 
 const evoSOPWindowLimit = 200
@@ -46,13 +46,13 @@ func (h *evolutionHandlers) sopDetail(c *gin.Context) {
 		return
 	}
 	if workflowID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "缺少 workflowId"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing workflowId"})
 		return
 	}
 	days := evoWindowDays(c.Query("days"))
 	detail, ok := h.buildSOPDetail(projectID, workflowID, days)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "SOP 不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "SOP does not exist"})
 		return
 	}
 	c.JSON(http.StatusOK, detail)
@@ -78,7 +78,7 @@ func (h *evolutionHandlers) putSOPPolicy(c *gin.Context) {
 		return
 	}
 	if workflowID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "缺少 workflowId"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing workflowId"})
 		return
 	}
 	wf, exists := h.resolveSOPWorkflow(req.ProjectID, workflowID, nil)
@@ -87,7 +87,7 @@ func (h *evolutionHandlers) putSOPPolicy(c *gin.Context) {
 		wf, exists = h.resolveSOPWorkflow(req.ProjectID, workflowID, runs)
 	}
 	if !exists {
-		c.JSON(http.StatusNotFound, gin.H{"error": "SOP 不存在或不属于当前项目"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "SOP does not exist or does not belong to the current project"})
 		return
 	}
 	cur := h.repo.EvoSOPPolicy(req.ProjectID, wf.ID)
@@ -134,7 +134,7 @@ func (h *evolutionHandlers) putSOPPolicy(c *gin.Context) {
 						}
 						if err == nil && resolved != "" {
 							if len(catalog.Models) > 0 && !inCatalog(resolved) && !inCatalog(norm) {
-								c.JSON(http.StatusBadRequest, gin.H{"error": "所选模型不在当前可用模型列表中，请重新选择"})
+								c.JSON(http.StatusBadRequest, gin.H{"error": "The selected model is not in the currently available model list, please select again"})
 								return
 							}
 							model = resolved
@@ -186,12 +186,12 @@ func (h *evolutionHandlers) optimizeSOP(c *gin.Context) {
 	}
 	current, loggedIn := h.requestUser(c.Request, true)
 	if !loggedIn {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后再发起优化"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Please log in first before initiating optimization"})
 		return
 	}
 	user, ok := h.repo.User(current.ID)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "账号不可用"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Account is unavailable"})
 		return
 	}
 	p, queued, created, err := h.startSOPOptimization(c.Request.Context(), req.ProjectID, workflowID, req.Model, user)
@@ -402,11 +402,11 @@ func (h *evolutionHandlers) startSOPOptimization(ctx context.Context, projectID,
 	runs := h.loadWindowRuns(projectID, evoDefaultWindowDays, evoSOPWindowLimit)
 	wf, ok := h.resolveSOPWorkflow(projectID, workflowID, runs)
 	if !ok {
-		return domain.EvoProposal{}, nil, false, &evoError{status: http.StatusNotFound, msg: "SOP 不存在"}
+		return domain.EvoProposal{}, nil, false, &evoError{status: http.StatusNotFound, msg: "SOP does not exist"}
 	}
 	policy := h.repo.EvoSOPPolicy(projectID, workflowID)
 	if !policy.Enabled {
-		return domain.EvoProposal{}, nil, false, evoConflict("该 SOP 已关闭自动进化，请先开启进化开关")
+		return domain.EvoProposal{}, nil, false, evoConflict("This SOP has turned off automatic evolution. Please turn on the evolution switch first.")
 	}
 	policy.Preferences = evolution.NormalizeSOPPreferences(policy.Preferences)
 	policy.BatchSize = evolution.NormalizeSOPBatchSize(policy.BatchSize)
@@ -422,7 +422,7 @@ func (h *evolutionHandlers) startSOPOptimization(ctx context.Context, projectID,
 	}
 	resolvedUser, resolvedModel, credOK := h.applySOPModelCredentials(ctx, user, model, wf)
 	if !credOK {
-		return domain.EvoProposal{}, nil, false, &evoError{status: http.StatusBadRequest, msg: "请先在个人配置中配置可用的 AI 模型凭据（CodeBuddy / Codex / Claude 等）"}
+		return domain.EvoProposal{}, nil, false, &evoError{status: http.StatusBadRequest, msg: "Please configure the available AI model credentials in your personal configuration first (CodeBuddy / Codex / Claude, etc.)"}
 	}
 	user = resolvedUser
 
@@ -536,14 +536,14 @@ func (h *evolutionHandlers) startSOPOptimization(ctx context.Context, projectID,
 	}
 
 	if targetAsset.ID == "" {
-		return domain.EvoProposal{}, nil, false, evoConflict("当前 SOP 暂无可自动优化的私有角色（共享/平台角色请先复制为项目私有角色）")
+		return domain.EvoProposal{}, nil, false, evoConflict("Currently, there is no private role for automatic optimization in SOP (please copy the shared/platform role as a project private role first)")
 	}
 
 	// Build or enrich finding with the user's prioritized SOP optimization preferences & batch runs
 	// so Token/Tools/Duration/Clean optimization strictly follows P1 > P2 > ... order.
 	if targetFinding.ID == "" {
 		if len(batchRuns) == 0 {
-			return domain.EvoProposal{}, nil, false, evoConflict("当前 SOP 尚无已完成的业务运行样本，至少完成 1 次运行后再优化")
+			return domain.EvoProposal{}, nil, false, evoConflict("Currently, there is no completed business running sample in SOP. Please complete at least 1 run before optimizing.")
 		}
 		f := evolution.BuildSOPPreferenceFinding(projectID, wf, targetAsset.Kind, targetAsset.ID, targetAsset.Name, targetNodeID, policy, batchRuns, batchMetrics)
 		f.ID = "evf-" + randomID()
@@ -555,9 +555,9 @@ func (h *evolutionHandlers) startSOPOptimization(ctx context.Context, projectID,
 		prefFinding := evolution.BuildSOPPreferenceFinding(projectID, wf, targetAsset.Kind, targetAsset.ID, targetAsset.Name, targetNodeID, policy, batchRuns, batchMetrics)
 		priorityText := evolution.SOPPreferencePriorityText(policy.Preferences)
 		guidance := evolution.SOPPreferencePromptGuidance(policy.Preferences)
-		prefNote := fmt.Sprintf("【SOP 优化优先级：%s】近 %d 次运行平均 Token %d、平均工具调用 %.1f 次、平均耗时 %.1fs、一次成功率 %.0f%%。%s",
+		prefNote := fmt.Sprintf("[SOP Optimization priority: %s] The average Token of the last %d runs is %d, the average tool calls are %.1f times, the average time consumption is %.1fs, and the success rate is %.0f%%. %s",
 			priorityText, batchMetrics.Runs, batchMetrics.AvgTokens, batchMetrics.AvgTools, batchMetrics.AvgDuration, batchMetrics.CleanRate*100, guidance)
-		if !strings.Contains(targetFinding.Summary, "SOP 优化优先级") && !strings.Contains(targetFinding.Summary, "SOP 优化偏好") {
+		if !strings.Contains(targetFinding.Summary, "SOP Optimization Priority") && !strings.Contains(targetFinding.Summary, "SOP Optimization Preferences") {
 			if targetFinding.Summary != "" {
 				targetFinding.Summary = prefNote + "\n" + targetFinding.Summary
 			} else {
@@ -596,7 +596,7 @@ func (h *evolutionHandlers) startSOPOptimization(ctx context.Context, projectID,
 		AssetKind:   targetAsset.Kind,
 		AssetID:     targetAsset.ID,
 		AssetName:   targetAsset.Name,
-		Title:       "正在根据偏好生成 SOP 优化提案…",
+		Title:       "Generating SOP optimization proposal based on preferences...",
 		BaseContent: targetAsset.Content,
 		BaseHash:    domain.ContentHash(targetAsset.Content),
 		Status:      domain.EvoProposalDrafting,
@@ -974,22 +974,22 @@ func (h *evolutionHandlers) computeSOPSummary(
 		if lastRun == nil || !lastRun.CreatedAt.After(last.UpdatedAt) {
 			reason := strings.TrimSpace(last.Error)
 			if reason == "" {
-				reason = "优化生成或回放未通过"
+				reason = "Optimization generation or playback failed"
 			}
-			lastNote = "上次优化失败 · " + domain.TrimEvoText(reason, 56)
+			lastNote = "The last optimization failed ·" + domain.TrimEvoText(reason, 56)
 		}
 	}
 	if latestEdit := h.latestSOPExternalEdit(assetKeys); latestEdit != nil {
 		if lastRun == nil || latestEdit.CreatedAt.After(lastRun.CreatedAt) {
-			src := "手动修改"
+			src := "Manual modification"
 			if latestEdit.Source == domain.EvoVersionChatbot {
-				src = "Chatbot 已调整"
+				src = "Chatbot adjusted"
 			}
 			name := latestEdit.AssetName
 			if name == "" {
 				name = latestEdit.AssetID
 			}
-			lastNote = fmt.Sprintf("%s「%s」 · 等待新运行验证", src, name)
+			lastNote = fmt.Sprintf("%s『%s』 · Waiting for new operation verification", src, name)
 		}
 	}
 

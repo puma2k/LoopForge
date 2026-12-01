@@ -169,7 +169,7 @@ func TestDevServerPreviewProxiesTheSandboxPort(t *testing.T) {
 	_, idlePort, _ := net.SplitHostPort(closed.Addr().String())
 	closed.Close()
 	rec = serve("GET", "/devpreview/shared-run/"+idlePort+"/", map[string]string{"Sec-Fetch-Mode": "navigate"})
-	if rec.Code != 502 || !strings.Contains(rec.Body.String(), "没有正在监听") || !strings.Contains(rec.Body.String(), `http-equiv="refresh"`) {
+	if rec.Code != 502 || !strings.Contains(rec.Body.String(), "No development server is listening") || !strings.Contains(rec.Body.String(), `http-equiv="refresh"`) {
 		t.Fatalf("idle port: %d %s", rec.Code, rec.Body.String())
 	}
 

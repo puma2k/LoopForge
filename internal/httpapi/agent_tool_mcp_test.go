@@ -118,7 +118,7 @@ func TestAgentToolMCPProtocolAndSecurity(t *testing.T) {
 	}
 
 	status, body = call(session.Token, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"tapd__proxy_execute_tool","arguments":{"tool_name":"comments_create","tool_args":{"description":"x"}}}}`)
-	if status != http.StatusOK || !strings.Contains(body, "拒绝") && !strings.Contains(body, "不允许") && !strings.Contains(body, "只允许") && !strings.Contains(body, "allow") && !strings.Contains(body, "终态") && !strings.Contains(strings.ToLower(body), "error") {
+	if status != http.StatusOK || !strings.Contains(body, "拒绝") && !strings.Contains(body, "not allowed") && !strings.Contains(body, "只允许") && !strings.Contains(body, "allow") && !strings.Contains(body, "终态") && !strings.Contains(strings.ToLower(body), "error") {
 		t.Fatalf("write tapd call should fail: %d %s", status, body)
 	}
 
@@ -128,11 +128,11 @@ func TestAgentToolMCPProtocolAndSecurity(t *testing.T) {
 	}
 
 	status, body = call(session.Token, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"submit_clarification","arguments":{"summary":"ready now","questions":[],"ready":true}}}`)
-	if status != http.StatusOK || !strings.Contains(body, "提交成功") {
+	if status != http.StatusOK || !strings.Contains(body, "Submitted successfully") {
 		t.Fatalf("submit: %d %s", status, body)
 	}
 	status, body = call(session.Token, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"tapd__stories_get","arguments":{}}}`)
-	if status != http.StatusOK || !strings.Contains(body, "终态已提交") {
+	if status != http.StatusOK || !strings.Contains(body, "The final state has been submitted") {
 		t.Fatalf("post-terminal call: %d %s", status, body)
 	}
 	got, ok := session.takeFinal()
@@ -261,11 +261,11 @@ func TestScheduledAgentToolWritesPlatformAndDefersSOP(t *testing.T) {
 		t.Fatalf("native scheduled write did not persist: %+v", got)
 	}
 	denied := call(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"agentflow__issues_dispatch","arguments":{"path":{"id":"iss-sched"}}}}`)
-	if !strings.Contains(denied, "提示词执行结束后") && !strings.Contains(denied, "不在当前场景") && !strings.Contains(denied, "unknown") {
+	if !strings.Contains(denied, "after the prompt finishes") && !strings.Contains(denied, "not available in this scenario") && !strings.Contains(denied, "unknown") {
 		t.Fatalf("scheduled dispatch should be blocked: %s", denied)
 	}
 	submit := call(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"submit_assistant_reply","arguments":{"message":"done","drafts":[]}}}`)
-	if !strings.Contains(submit, "不允许") && !strings.Contains(submit, "禁止") && !strings.Contains(submit, "不在当前场景") && !strings.Contains(strings.ToLower(submit), "error") {
+	if !strings.Contains(submit, "not allowed") && !strings.Contains(submit, "forbidden") && !strings.Contains(submit, "not available in this scenario") && !strings.Contains(strings.ToLower(submit), "error") {
 		t.Fatalf("scheduled must reject assistant submit tool: %s", submit)
 	}
 }
@@ -323,7 +323,7 @@ func TestScheduledAgentToolAllowsExternalTAPDWrite(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "只允许只读") || strings.Contains(rec.Body.String(), `"isError":true`) {
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "only read-only") || strings.Contains(rec.Body.String(), `"isError":true`) {
 		t.Fatalf("scheduled TAPD write should succeed: %d %s", rec.Code, rec.Body.String())
 	}
 	if inner != "stories_update" {
@@ -426,13 +426,13 @@ func TestConversationMCPFollowsApprovalModeOnly(t *testing.T) {
 	topLevel := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tapd__user_todo_stories_get","arguments":{}}}`
 
 	confirm := assistantExecMode{}
-	if out := call(confirm, "allow", read); strings.Contains(out, "允许列表") || len(called) != 1 {
+	if out := call(confirm, "allow", read); strings.Contains(out, "allowed list") || len(called) != 1 {
 		t.Fatalf("read outside the old list must run: %v %s", called, out)
 	}
 	if out := call(confirm, "allow", topLevel); len(called) != 1 {
 		t.Fatalf("a top-level tool must be callable: %v %s", called, out)
 	}
-	if out := call(confirm, "allow", write); len(called) != 0 || !strings.Contains(out, "审批上下文") {
+	if out := call(confirm, "allow", write); len(called) != 0 || !strings.Contains(out, "approval context") {
 		t.Fatalf("confirm mode needs a live turn for approval: %v %s", called, out)
 	}
 	if out := call(assistantExecMode{AutoWrite: true}, "deny", write); len(called) != 1 || called[0] != "stories_update" {
@@ -451,7 +451,7 @@ func TestConversationMCPFollowsApprovalModeOnly(t *testing.T) {
 	if out := call(readOnly, "allow", read); len(called) != 1 {
 		t.Fatalf("read-only mode must run reads: %v %s", called, out)
 	}
-	if out := call(readOnly, "allow", write); len(called) != 0 || !strings.Contains(out, "只读模式") {
+	if out := call(readOnly, "allow", write); len(called) != 0 || !strings.Contains(out, "read-only") {
 		t.Fatalf("read-only mode must refuse writes: %v %s", called, out)
 	}
 	if assistantPlatformToolAllowed(readOnly, "issues_save") || !assistantPlatformToolAllowed(readOnly, "issues_list") {

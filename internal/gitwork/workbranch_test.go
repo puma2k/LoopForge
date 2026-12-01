@@ -177,7 +177,7 @@ func TestExistingWorkBranchRejectsNonFastForward(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(checkout, "local.txt"), []byte("local work\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PushExistingWorkBranch(context.Background(), checkout, "feature/existing", "local work"); err == nil || !strings.Contains(err.Error(), "拒绝覆盖") {
+	if _, err := PushExistingWorkBranch(context.Background(), checkout, "feature/existing", "local work"); err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
 		t.Fatalf("expected non-fast-forward rejection, got %v", err)
 	}
 	if got := workBranchGit(t, remote, "rev-parse", "refs/heads/feature/existing"); got != remoteHead {

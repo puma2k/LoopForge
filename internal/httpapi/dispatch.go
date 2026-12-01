@@ -76,10 +76,10 @@ func dispatchIssue(d *deps, req dispatchRequest) (domain.Task, error) {
 	scheduled := strings.TrimSpace(req.ScheduleJobID) != ""
 	if issue.WithoutSOP() {
 		if scheduled {
-			return domain.Task{}, HTTPError{http.StatusConflict, "该需求不使用 LOOP"}
+			return domain.Task{}, HTTPError{http.StatusConflict, "This requirement does not use LOOP"}
 		}
 		if strings.TrimSpace(req.WorkflowID) == "" {
-			return domain.Task{}, HTTPError{http.StatusBadRequest, "该需求不使用 LOOP，请先选择要运行的 LOOP"}
+			return domain.Task{}, HTTPError{http.StatusBadRequest, "This requirement does not use LOOP, please select the LOOP to run first"}
 		}
 	}
 	project, _ := d.repo.Project(issue.ProjectID)
@@ -116,13 +116,13 @@ func dispatchIssue(d *deps, req dispatchRequest) (domain.Task, error) {
 	hasSameSOP := d.repo.IssueHasTaskForWorkflow(issue.ID, workflowID)
 	// A schedule only picks up untouched issues; another LOOP lane is a human decision.
 	if scheduled && d.repo.IssueHasTask(issue.ID) {
-		return domain.Task{}, HTTPError{http.StatusConflict, "该需求已经跑过 LOOP"}
+		return domain.Task{}, HTTPError{http.StatusConflict, "The requirement has already gone through LOOP"}
 	}
 	if !scheduled && !req.Rerun && hasSameSOP {
-		return domain.Task{}, HTTPError{http.StatusConflict, "该需求的这条 LOOP 已经跑过，如需重新执行请明确选择重新运行"}
+		return domain.Task{}, HTTPError{http.StatusConflict, "This required LOOP has already been run. If you need to re-execute it, please explicitly choose to re-run it."}
 	}
 	if req.Rerun && !hasSameSOP {
-		return domain.Task{}, HTTPError{http.StatusBadRequest, "该需求尚未运行这条 LOOP，不能使用重新运行"}
+		return domain.Task{}, HTTPError{http.StatusBadRequest, "This requirement has not yet run this LOOP and cannot be rerun."}
 	}
 	repositoryIDs := issue.EffectiveRepositoryIDs()
 	if len(repositoryIDs) == 0 {
@@ -228,9 +228,9 @@ func dispatchIssue(d *deps, req dispatchRequest) (domain.Task, error) {
 	}
 	if !created {
 		if scheduled {
-			return domain.Task{}, HTTPError{http.StatusConflict, "该需求的这条 LOOP 已经跑过"}
+			return domain.Task{}, HTTPError{http.StatusConflict, "The required LOOP has already been run"}
 		}
-		return domain.Task{}, HTTPError{http.StatusConflict, "该需求的这条 LOOP 正在创建或已经完成首次执行，请选择重新运行"}
+		return domain.Task{}, HTTPError{http.StatusConflict, "This LOOP of this requirement is being created or has been executed for the first time. Please choose to rerun it."}
 	}
 	issue.LatestTaskID = stored.ID
 	issue.Status = "in_progress"

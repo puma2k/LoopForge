@@ -20,10 +20,10 @@ func TestLifecycleResetSettleAndForceTerminate(t *testing.T) {
 		"agent":  {NodeID: "agent", Status: "pending_input", Attempt: 1, SessionID: "agent-session"},
 		"done":   {NodeID: "done", Status: "succeeded"},
 	}}
-	if continuingInterruptedAttempt(nil) || continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Error: "x", Activity: "等待恢复"}) || !continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Activity: "等待恢复"}) {
+	if continuingInterruptedAttempt(nil) || continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Error: "x", Activity: "Waiting to recover"}) || !continuingInterruptedAttempt(&domain.NodeRun{Attempt: 1, Activity: "Waiting to recover"}) {
 		t.Fatal("continuing attempt")
 	}
-	resetInFlightNodesForResume(&run, "等待恢复")
+	resetInFlightNodesForResume(&run, "Waiting to recover")
 	if run.Nodes["script"].Status != "pending" || run.Nodes["script"].ResumeSessionID != "" {
 		t.Fatalf("script reset = %+v", run.Nodes["script"])
 	}
@@ -337,7 +337,7 @@ func TestSafeGitRefAndNodeFormattingHelpers(t *testing.T) {
 			t.Fatalf("domain.SafeGitRefSegment(%q)=%q want %q", in, got, want)
 		}
 	}
-	if dockerImageBuildLabel(nil) != "沙箱镜像" {
+	if dockerImageBuildLabel(nil) != "Sandbox image" {
 		t.Fatal("nil docker label")
 	}
 	snap := &domain.RunnerSandboxSpec{Dockerfile: &domain.DockerfileDefinition{ID: "id", Name: " Name "}}
@@ -348,7 +348,7 @@ func TestSafeGitRefAndNodeFormattingHelpers(t *testing.T) {
 	if dockerImageBuildLabel(snap) != "id" || dockerfileID(nil) != "" {
 		t.Fatal("docker ID label")
 	}
-	for d, want := range map[time.Duration]string{-time.Second: "0 秒", 5 * time.Second: "5 秒", time.Minute: "1 分钟", 61 * time.Second: "1 分 1 秒"} {
+	for d, want := range map[time.Duration]string{-time.Second: "0 s", 5 * time.Second: "5 s", time.Minute: "1 min", 61 * time.Second: "1 min 1 s"} {
 		if got := formatElapsedCN(d); got != want {
 			t.Fatalf("elapsed %v = %q", d, got)
 		}

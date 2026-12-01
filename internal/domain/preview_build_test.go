@@ -28,10 +28,10 @@ func TestAttachPreviewBuildUsesSelectedExecutor(t *testing.T) {
 		t.Fatalf("injected node = %+v", last)
 	}
 	prompt := PreviewBuildPrompt(got.Preview)
-	if !strings.Contains(prompt, "base: './'") || !strings.Contains(prompt, "./assets/") || !strings.Contains(prompt, "拦截 fetch/XHR") {
+	if !strings.Contains(prompt, "base: './'") || !strings.Contains(prompt, "./assets/") || !strings.Contains(prompt, "intercepts fetch/XHR") {
 		t.Fatalf("preview build prompt must force a relative asset base and gateway-intercepted backend: %s", prompt)
 	}
-	if !strings.Contains(prompt, "没有前端工程") || !strings.Contains(prompt, "禁止在非前端仓库里编造静态站点") {
+	if !strings.Contains(prompt, "no frontend project") || !strings.Contains(prompt, "Do not invent a static site in a non-frontend repo") {
 		t.Fatalf("preview build prompt must refuse to fabricate a site: %s", prompt)
 	}
 	if len(last.ArtifactOutputs) != 1 || last.ArtifactOutputs[0].Path != "dist/index.html" {

@@ -111,7 +111,7 @@ func TestEvolutionUnsupportedSamplesDoNotCallImprover(t *testing.T) {
 	t.Cleanup(func() { setEvoImproveForTest(nil) })
 	p := requestJSONAuthed[domain.EvoProposal](t, env.router, env.user, http.MethodPost, "/api/evolution/proposals", map[string]any{"projectId": "evo-p", "assetKind": "agent", "assetId": env.agent.ID}, http.StatusAccepted)
 	failed := env.waitProposal(t, p.ID, domain.EvoProposalFailed)
-	if !strings.Contains(failed.Error, "代码仓库") || len(env.store.EvoReplays(p.ID)) != 0 {
+	if !strings.Contains(failed.Error, "code repository") || len(env.store.EvoReplays(p.ID)) != 0 {
 		t.Fatalf("unsupported sample was not rejected early: %+v", failed)
 	}
 	select {

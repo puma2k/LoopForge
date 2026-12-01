@@ -92,11 +92,11 @@ func TestSubmitClarificationValidation(t *testing.T) {
 		t.Fatalf("summary-only not-ready must fail: %v", err)
 	}
 	_, err = parseSubmitClarificationArgs(json.RawMessage(`{"summary":"","questions":[],"ready":false}`))
-	if err == nil || !strings.Contains(err.Error(), "问题") && !strings.Contains(err.Error(), "summary") {
+	if err == nil || !strings.Contains(err.Error(), "questions") && !strings.Contains(err.Error(), "summary") {
 		t.Fatalf("not ready without summary or questions: %v", err)
 	}
 	_, err = parseSubmitClarificationArgs(json.RawMessage(`{"summary":"x","questions":[{"id":"q1","question":"A","options":["1","2"],"multiSelect":false},{"id":"q1","question":"B","options":["1","2"],"multiSelect":false}],"ready":false}`))
-	if err == nil || !strings.Contains(err.Error(), "重复") {
+	if err == nil || !strings.Contains(err.Error(), "Duplicate") {
 		t.Fatalf("duplicate ids: %v", err)
 	}
 	_, err = parseSubmitClarificationArgs(json.RawMessage(`{"summary":"x","questions":[{"id":"q1","question":"A","options":[" "],"multiSelect":false}],"ready":false,"mcpCalls":[{"server":"tapd"}]}`))

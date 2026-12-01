@@ -14,6 +14,9 @@ const (
 // RequirementLaneOrder is the display order for a requirement's role chains.
 var RequirementLaneOrder = []string{SOPLaneProduct, SOPLaneFrontend, SOPLaneBackend}
 
+// NormalizeSOPLane maps lane tokens to enum values.
+// KEEP: Chinese aliases ("产品", "前端", "后端", "设计", "修复", "缺陷", …) accept
+// legacy lane / workflow labels stored on older definitions.
 func NormalizeSOPLane(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case SOPLaneProduct, "产品", "prd":
@@ -36,21 +39,23 @@ func NormalizeSOPLane(raw string) string {
 func SOPLaneLabel(lane string) string {
 	switch NormalizeSOPLane(lane) {
 	case SOPLaneProduct:
-		return "产品"
+		return "Product"
 	case SOPLaneFrontend:
-		return "前端"
+		return "Frontend"
 	case SOPLaneBackend:
-		return "后端"
+		return "Backend"
 	case SOPLaneDesign:
-		return "设计"
+		return "Design"
 	case SOPLaneRepair:
-		return "修复"
+		return "Repair"
 	default:
-		return "其他"
+		return "Other"
 	}
 }
 
 // InferSOPLane prefers the explicit field, then ID / name / generic-source tags.
+// KEEP: Chinese substrings ("产品交付", "前端交付", "设计交付", "后端交付", "需求开发",
+// "缺陷修复", …) match historical Chinese workflow names/tags.
 func InferSOPLane(wf WorkflowDefinition) string {
 	if strings.TrimSpace(wf.SOPLane) != "" {
 		return NormalizeSOPLane(wf.SOPLane)

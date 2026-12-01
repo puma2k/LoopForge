@@ -75,7 +75,7 @@ func (h *botInteractionHandlers) projectManager(c *gin.Context, projectID string
 			}
 		}
 	}
-	c.JSON(403, gin.H{"error": "只有机器人创建者或项目管理员可以处理待核对记录"})
+	c.JSON(403, gin.H{"error": "Only the bot creator or a project manager can handle records awaiting review"})
 	return false
 }
 
@@ -86,7 +86,7 @@ func (h *botInteractionHandlers) projectManager(c *gin.Context, projectID string
 func (h *botInteractionHandlers) act(c *gin.Context) {
 	item, err := h.repo.BotInteraction(c.Param("interactionId"))
 	if err != nil {
-		c.JSON(404, gin.H{"error": "记录不存在"})
+		c.JSON(404, gin.H{"error": "record not found"})
 		return
 	}
 	bot, botErr := h.repo.NotificationBot(item.BotID)
@@ -100,11 +100,11 @@ func (h *botInteractionHandlers) act(c *gin.Context) {
 			return
 		}
 	default:
-		c.JSON(404, gin.H{"error": "记录不存在"})
+		c.JSON(404, gin.H{"error": "record not found"})
 		return
 	}
 	if !botBindingSameOrigin(c) {
-		c.JSON(403, gin.H{"error": "请从平台页面操作"})
+		c.JSON(403, gin.H{"error": "Use the platform page for this action"})
 		return
 	}
 	var req struct {
@@ -116,7 +116,7 @@ func (h *botInteractionHandlers) act(c *gin.Context) {
 	}
 	req.ActionKey = strings.TrimSpace(req.ActionKey)
 	if req.ActionKey == "" || len(req.ActionKey) > 64 {
-		c.JSON(400, gin.H{"error": "缺少操作标识"})
+		c.JSON(400, gin.H{"error": "missing action key"})
 		return
 	}
 	actor := int64(0)
@@ -126,7 +126,7 @@ func (h *botInteractionHandlers) act(c *gin.Context) {
 	var out domain.BotInteraction
 	if strings.HasSuffix(c.Request.URL.Path, "/push-resend") {
 		if botErr != nil || bot.ChannelKind() != domain.BotChannelDingTalk {
-			c.JSON(409, gin.H{"error": "只有钉钉的过期回复可以改用主动单聊发送", "code": "state_conflict"})
+			c.JSON(409, gin.H{"error": "Only expired DingTalk replies can be resent as proactive direct messages", "code": "state_conflict"})
 			return
 		}
 		user, targetErr := h.pushResendUser(bot, item)
@@ -136,7 +136,7 @@ func (h *botInteractionHandlers) act(c *gin.Context) {
 		}
 		out, err = h.repo.PushResendBotInteraction(item.ID, actor, user.ID, req.ActionKey, truncateRunes(strings.TrimSpace(req.Reason), 60))
 		if errors.Is(err, repo.ErrBotPushTargetUnverified) {
-			c.JSON(409, gin.H{"error": "原发送者的绑定已变化或尚未通过主动发送试发，无法改用主动单聊", "code": "push_target_unverified"})
+			c.JSON(409, gin.H{"error": "The original sender's binding changed or has not passed a proactive-send trial; cannot resend as a direct message", "code": "push_target_unverified"})
 			return
 		}
 	} else if strings.HasSuffix(c.Request.URL.Path, "/resend") {
@@ -146,11 +146,11 @@ func (h *botInteractionHandlers) act(c *gin.Context) {
 	}
 	switch {
 	case errors.Is(err, repo.ErrBotDeleted):
-		c.JSON(409, gin.H{"error": "机器人已删除，无法再次发送；可确认已收到", "code": "bot_deleted"})
+		c.JSON(409, gin.H{"error": "Bot was deleted and cannot send again; you can confirm it was received", "code": "bot_deleted"})
 	case errors.Is(err, repo.ErrBotRouteExpired):
-		c.JSON(409, gin.H{"error": "会话回复授权已过期，无法在原会话再次发送", "code": "route_expired"})
+		c.JSON(409, gin.H{"error": "Conversation reply authorization expired; cannot send again in the original conversation", "code": "route_expired"})
 	case errors.Is(err, repo.ErrBotStateConflict):
-		c.JSON(409, gin.H{"error": "记录状态已变化，请刷新后再试", "code": "state_conflict"})
+		c.JSON(409, gin.H{"error": "Record status changed; refresh and try again", "code": "state_conflict"})
 	case err != nil:
 		respond(c, err)
 	default:
@@ -165,7 +165,7 @@ func (h *botInteractionHandlers) act(c *gin.Context) {
 func (h *botInteractionHandlers) pushResendUser(bot domain.NotificationBot, item domain.BotInteraction) (domain.User, error) {
 	binding, err := h.repo.BotPushTarget(bot, item.SenderID)
 	if err != nil || binding.TargetVerifiedAt == nil {
-		return domain.User{}, errors.New("原发送者还不是已试发成功的主动发送目标：请让其完成绑定，并在通知接收人中试发一次")
+		return domain.User{}, errors.New("The original sender is not yet a verified proactive-send target: have them finish binding and run one trial send among notification recipients")
 	}
 	assistant := &assistantHandlers{deps: h.deps}
 	user, err := assistant.botExecutionUser(bot, item.SenderID)
@@ -173,7 +173,7 @@ func (h *botInteractionHandlers) pushResendUser(bot domain.NotificationBot, item
 		return user, err
 	}
 	if user.ID != binding.UserID {
-		return user, errors.New("原发送者的绑定已变化")
+		return user, errors.New("The original sender's binding has changed")
 	}
 	return user, nil
 }

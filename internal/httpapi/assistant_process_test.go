@@ -472,7 +472,7 @@ func TestConversationDispatchRechecksRunnerShareBeforeStarting(t *testing.T) {
 			payload, _ := json.Marshal(runtime.ConversationProcessResult{Root: root})
 			hub.resolveWorkspace(conn, message.RequestID, domain.RunnerWorkspaceResponse{Status: 200, Payload: payload})
 		case err := <-done:
-			if !revoked || !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "会话绑定的执行机器") {
+			if !revoked || !errors.Is(err, runtime.ErrConversationNotStarted) || !strings.Contains(err.Error(), "session-bound execution machine") {
 				t.Fatalf("revoked = %t, dispatch error = %v", revoked, err)
 			}
 			return

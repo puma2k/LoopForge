@@ -43,12 +43,12 @@ func ValidateAgentEffort(effort, executorKind string) error {
 	}
 	levels, ok := ExecutorEffortLevels[strings.TrimSpace(executorKind)]
 	if !ok {
-		return errors.New("当前 CLI 不支持设置思考强度")
+		return errors.New("The current CLI does not support setting reasoning effort")
 	}
 	if slices.Contains(levels, effort) {
 		return nil
 	}
-	return errors.New("思考强度取值不被当前 CLI 支持")
+	return errors.New("Reasoning effort value is not supported by the current CLI")
 }
 
 // BaselineAlignAgentID is the platform-shared role that only merges the

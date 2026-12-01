@@ -13,16 +13,16 @@ import (
 )
 
 const (
-	unsupportedMessageText = "[不支持的消息类型，请发送文字]"
+	unsupportedMessageText = "[Unsupported message type; please send text]"
 	// New channels accept private text up to this many characters.
 	channelTextLimit = 8000
 
 	// The first message of an unlocked configuration only discovers the
 	// candidate enterprise; it is not processed. Say what unblocks it, so the
 	// sender is not left waiting for a retry that cannot succeed.
-	noticeTenantPending = "机器人正在完成企业确认：请 Bot 管理员在平台「项目 → 机器人」打开本 Bot，到第②步「企业确认」点击“确认企业”，然后重发消息。"
-	noticeUnsupported   = "目前只支持文字消息，请发送文字。"
-	noticeTooLong       = "消息超过 8000 字，请精简后重新发送。"
+	noticeTenantPending = "This bot is finishing enterprise confirmation: have a Bot admin open this Bot under Project → Bots on the platform, go to step 2 (Enterprise confirmation), click Confirm enterprise, then resend the message."
+	noticeUnsupported   = "Only text messages are supported right now. Please send text."
+	noticeTooLong       = "Message exceeds 8000 characters. Please shorten it and send again."
 )
 
 // interactionFromEvent validates a channel-neutral event against the Bot
@@ -187,7 +187,7 @@ func (s *Service) acceptCardAction(bot domain.NotificationBot, item domain.BotIn
 		return s.acceptClarifyAction(bot, item, ev)
 	}
 	if ev.Action == "answer" && strings.TrimSpace(ev.Text) == "" {
-		return InboundAck{Ignored: "empty_answer", Toast: "请先填写答案"}, nil
+		return InboundAck{Ignored: "empty_answer", Toast: "Please enter an answer first"}, nil
 	}
 	delivery, err := s.Store.NotificationDelivery(ev.DeliveryID)
 	own := err == nil && delivery.BotID == bot.ID && delivery.ProjectID == bot.ProjectID
@@ -204,9 +204,9 @@ func (s *Service) acceptCardAction(bot domain.NotificationBot, item domain.BotIn
 	if err != nil {
 		return InboundAck{}, err
 	}
-	ack := InboundAck{Accepted: inserted, InteractionID: item.ID, Toast: "已收到，处理结果会以消息发给你"}
+	ack := InboundAck{Accepted: inserted, InteractionID: item.ID, Toast: "Received. The result will be sent to you as a message"}
 	if card := s.PushCardFor(delivery, delivery.Content, ""); card != nil {
-		card.Done(cardActionStatus("", ev) + "，处理结果会以消息发给你")
+		card.Done(cardActionStatus("", ev) + "; the result will be sent to you as a message")
 		ack.Card = card
 	}
 	return ack, nil
@@ -231,7 +231,7 @@ func (s *Service) acceptGroupCardAction(bot domain.NotificationBot, item domain.
 	if err != nil {
 		return InboundAck{}, err
 	}
-	status := cardActionStatus(DisplayName(user)+" ", ev) + "，结果会发在群里"
+	status := cardActionStatus(DisplayName(user)+" ", ev) + "; the result will be posted in the group"
 	ack := InboundAck{Accepted: inserted, InteractionID: item.ID, Toast: status}
 	if card := s.PushCardFor(delivery, delivery.Content, ""); card != nil {
 		card.Done(status)
@@ -251,13 +251,13 @@ func clearCardContent(item *domain.BotInteraction) {
 // cardActionStatus is the status line of a clicked notification card.
 func cardActionStatus(who string, ev InboundEvent) string {
 	if ev.Action == "answer" {
-		return who + "已提交答案：" + cardText(ev.Text, 100)
+		return who + "submitted an answer: " + cardText(ev.Text, 100)
 	}
-	return who + "已提交「" + pushCardActionLabel(ev.Action) + "」"
+	return who + "submitted \"" + pushCardActionLabel(ev.Action) + "\""
 }
 
 func pushCardActionLabel(key string) string {
-	if label := map[string]string{"answer": "提交答案", "approve": "通过", "retry": "重试", "reject": "返工", "pass": "手动通过", "resume": "继续", "decline": "不重试"}[key]; label != "" {
+	if label := map[string]string{"answer": "Submit answer", "approve": "Approve", "retry": "Retry", "reject": "Rework", "pass": "Pass manually", "resume": "Continue", "decline": "Do not retry"}[key]; label != "" {
 		return label
 	}
 	return key
@@ -269,10 +269,10 @@ func (s *Service) acceptDraftAction(bot domain.NotificationBot, item domain.BotI
 	now := time.Now().UTC()
 	draft, err := s.Store.BotPendingDraft(ev.DeliveryID, now)
 	if err != nil || draft.ConfigID != bot.ID {
-		return InboundAck{Ignored: "draft_unknown", Toast: "这张卡片已失效，请重新发起"}, nil
+		return InboundAck{Ignored: "draft_unknown", Toast: "This card is no longer valid; please start again"}, nil
 	}
 	if draft.SenderID != ev.SenderID {
-		return InboundAck{Ignored: "not_requester", Toast: "只有发起人可以确认这份操作"}, nil
+		return InboundAck{Ignored: "not_requester", Toast: "Only the requester can confirm this action"}, nil
 	}
 	if draft.Status != repo.BotDraftPending {
 		return InboundAck{Ignored: "draft_settled", Toast: draftStatusLine(draft), Card: s.draftCardByID(draft)}, nil
@@ -282,34 +282,34 @@ func (s *Service) acceptDraftAction(bot domain.NotificationBot, item domain.BotI
 		// operation: store them first, with the same checks as a pick.
 		if pick, ok := ev.Selections[DraftActionRepo]; ok && pick != "" && pick != draft.SelectedRepository() {
 			if draft, err = s.Store.SetBotPendingDraftRepository(draft.ID, bot.ID, ev.SenderID, pick, now); err != nil {
-				return InboundAck{Ignored: "repo_refused", Toast: "所选仓库不可用，请重新发起"}, nil
+				return InboundAck{Ignored: "repo_refused", Toast: "The selected repository is unavailable; please start again"}, nil
 			}
 		}
 		if pick, ok := ev.Selections[DraftActionSOP]; ok && pick != "" && pick != draft.Selected() {
 			if draft, err = s.Store.SetBotPendingDraftChoice(draft.ID, bot.ID, ev.SenderID, pick, now); err != nil {
-				return InboundAck{Ignored: "sop_refused", Toast: "所选 LOOP 不可用，请重新发起"}, nil
+				return InboundAck{Ignored: "sop_refused", Toast: "The selected LOOP is unavailable; please start again"}, nil
 			}
 		}
 	}
 	if ev.Action == DraftActionSOP {
 		picked, err := s.Store.SetBotPendingDraftChoice(draft.ID, bot.ID, ev.SenderID, strings.TrimSpace(ev.Option), now)
 		if errors.Is(err, repo.ErrBotDraftNotPending) {
-			return InboundAck{Ignored: "sop_refused", Toast: "这个 LOOP 不可选", Card: s.draftCardByID(draft)}, nil
+			return InboundAck{Ignored: "sop_refused", Toast: "This LOOP cannot be selected", Card: s.draftCardByID(draft)}, nil
 		}
 		if err != nil {
 			return InboundAck{}, err
 		}
-		return InboundAck{Toast: "已选择 LOOP", Card: s.draftCardByID(picked)}, nil
+		return InboundAck{Toast: "LOOP selected", Card: s.draftCardByID(picked)}, nil
 	}
 	if ev.Action == DraftActionRepo {
 		picked, err := s.Store.SetBotPendingDraftRepository(draft.ID, bot.ID, ev.SenderID, strings.TrimSpace(ev.Option), now)
 		if errors.Is(err, repo.ErrBotDraftNotPending) {
-			return InboundAck{Ignored: "repo_refused", Toast: "这个仓库不可选", Card: s.draftCardByID(draft)}, nil
+			return InboundAck{Ignored: "repo_refused", Toast: "This repository cannot be selected", Card: s.draftCardByID(draft)}, nil
 		}
 		if err != nil {
 			return InboundAck{}, err
 		}
-		return InboundAck{Toast: "已选择仓库", Card: s.draftCardByID(picked)}, nil
+		return InboundAck{Toast: "Repository selected", Card: s.draftCardByID(picked)}, nil
 	}
 	// Answer where the request was made: its conversation, threaded under
 	// the card (or the request when the card's message is unknown).
@@ -337,10 +337,10 @@ func (s *Service) acceptDraftAction(bot domain.NotificationBot, item domain.BotI
 	if err != nil {
 		return InboundAck{}, err
 	}
-	status := map[string]string{DraftActionConfirm: "已提交「确认执行」，正在执行，结果会回复在会话里", DraftActionConfirmStart: "已提交「确认并启动 LOOP」，正在执行，结果会回复在会话里", DraftActionCancel: "已取消，没有执行"}[ev.Action]
+	status := map[string]string{DraftActionConfirm: "Submitted \"Confirm\"; running now. Results will reply in this chat", DraftActionConfirmStart: "Submitted \"Confirm and start LOOP\"; running now. Results will reply in this chat", DraftActionCancel: "Cancelled; nothing was executed"}[ev.Action]
 	card := s.draftCardByID(draft)
 	card.Done(status)
-	return InboundAck{Accepted: inserted, InteractionID: item.ID, Toast: "已收到", Card: card}, nil
+	return InboundAck{Accepted: inserted, InteractionID: item.ID, Toast: "Received", Card: card}, nil
 }
 
 // tenantGate enforces the enterprise scope of new channels. A locked scope

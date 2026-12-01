@@ -35,9 +35,9 @@ func TestRunnerDefaultRejectsOfflineAndOutdatedMachines(t *testing.T) {
 	for _, tc := range []struct {
 		name, status, version, want string
 	}{
-		{"offline", domain.RunnerStatusOffline, domain.RunnerVersionDefaultSelection, "机器离线"},
-		{"outdated", domain.RunnerStatusOnline, "0.1.0", "0.1.0 过低"},
-		{"unknown version", domain.RunnerStatusOnline, "", "未知 过低"},
+		{"offline", domain.RunnerStatusOffline, domain.RunnerVersionDefaultSelection, "Machine is offline"},
+		{"outdated", domain.RunnerStatusOnline, "0.1.0", "0.1.0 is too low"},
+		{"unknown version", domain.RunnerStatusOnline, "", "unknown is too low"},
 	} {
 		save(tc.status, tc.version)
 		code, out := put(runnerID)
@@ -54,8 +54,8 @@ func TestRunnerDefaultRejectsOfflineAndOutdatedMachines(t *testing.T) {
 	if code, out := put(runnerID); code != http.StatusOK || out["runnerId"] != runnerID {
 		t.Fatalf("eligible machine: PUT default = %d %v", code, out)
 	}
-	if code, out := put(""); code != http.StatusOK || out["message"] != "已切回云端执行" {
-		t.Fatalf("clear default = %d %v, want 已切回云端执行", code, out)
+	if code, out := put(""); code != http.StatusOK || out["message"] != "Switched back to cloud execution" {
+		t.Fatalf("clear default = %d %v, want Switched back to cloud execution", code, out)
 	}
 
 	rec := cvBRequest(t, f, http.MethodGet, "/api/runners/default", nil, true)

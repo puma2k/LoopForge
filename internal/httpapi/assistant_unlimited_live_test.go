@@ -111,7 +111,7 @@ func TestAssistantUnlimitedTurnsLive(t *testing.T) {
 			job, ok := h.repo.AssistantGeneration(actor.ID, session.ID)
 			if ok && job.Status != "running" {
 				if h.generate != nil {
-					if job.Status != "failed" || !strings.Contains(job.Error, "未返回完整回答") {
+					if job.Status != "failed" || !strings.Contains(job.Error, "without a full answer") {
 						t.Fatalf("injected failure was not persisted: %s", job.Status)
 					}
 				} else if job.Status != "completed" {

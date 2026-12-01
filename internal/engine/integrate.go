@@ -76,7 +76,7 @@ func (e *Engine) integrateScheduledRun(id string) (bool, error) {
 	if !onRunner {
 		if missing := e.verifyDeliveryCompleteness(r, env.Workspace()); len(missing) > 0 {
 			e.updateRun(id, func(c *domain.Run) {
-				e.event(c, "", "delivery.incomplete", fmt.Sprintf("交付完整性警告: 以下文件在上游节点产物中产出但未进入交付工作区（可能因跨实例接管丢失），请人工核对 MR 是否包含全部交付物: %s", strings.Join(missing, ", ")))
+				e.event(c, "", "delivery.incomplete", fmt.Sprintf("Delivery integrity warning: these files were produced in upstream node artifacts but are missing from the delivery workspace (possibly lost during cross-instance takeover). Manually verify the MR includes all deliverables: %s", strings.Join(missing, ", ")))
 			})
 		}
 	}
@@ -133,7 +133,7 @@ func (e *Engine) integrationRunner(r domain.Run) (domain.Runner, bool, error) {
 	}
 	runner, ok := e.repo.Runner(runnerID)
 	if !ok {
-		return domain.Runner{}, false, fmt.Errorf("执行机器 %s 不存在", runnerID)
+		return domain.Runner{}, false, fmt.Errorf("Executor machine %s does not exist", runnerID)
 	}
 	return runner, runner.SupportsIntegrate(), nil
 }
@@ -164,12 +164,12 @@ func (e *Engine) mergeWorkBranchIntoIntegrate(id string, r domain.Run, rc domain
 		ref, err := e.MergeIntoBranch(rc.GongfengProjectID, work, integrate, title, integrateMRDescription(r, work, integrate))
 		if err != nil {
 			e.updateRun(id, func(c *domain.Run) {
-				e.event(c, "", "mr.auto_merge_failed", fmt.Sprintf("已推送仓库 %s 的工作分支 %s，基线 MR（%s → %s）自动合并失败（不会直推基线）: %v", rc.Name, work, work, integrate, err))
+				e.event(c, "", "mr.auto_merge_failed", fmt.Sprintf("Pushed work branch %s for repository %s; baseline MR (%s → %s) auto-merge failed (baseline will not be direct-pushed): %v", rc.Name, work, work, integrate, err))
 			})
 			return fmt.Errorf("merge integrate MR %s → %s: %w", work, integrate, err)
 		}
 		e.updateRun(id, func(c *domain.Run) {
-			e.event(c, "", "integration.succeeded", fmt.Sprintf("仓库 %s 已通过 MR %s 合入 %s（%s）", rc.Name, ref, integrate, title))
+			e.event(c, "", "integration.succeeded", fmt.Sprintf("Repository %s was merged into %s via MR %s (%s)", rc.Name, ref, integrate, title))
 		})
 		return nil
 	}
@@ -177,7 +177,7 @@ func (e *Engine) mergeWorkBranchIntoIntegrate(id string, r domain.Run, rc domain
 		return fmt.Errorf("push integration branch %s: %w", integrate, err)
 	}
 	e.updateRun(id, func(c *domain.Run) {
-		e.event(c, "", "integration.succeeded", "已直推合入 "+integrate+"（未配置 PR 合入集成）")
+		e.event(c, "", "integration.succeeded", "Direct-pushed and merged "+integrate+" (PR merge integration not configured)")
 	})
 	return nil
 }
@@ -188,7 +188,7 @@ func integrateMRTitle(r domain.Run, rc domain.RepositoryContext, work, integrate
 		if def == "" {
 			def = work
 		}
-		return fmt.Sprintf("LoopForge: 对齐 %s → %s", def, integrate)
+		return fmt.Sprintf("LoopForge: align %s → %s", def, integrate)
 	}
 	label := integrationCommitLabel(r)
 	if label == "" || label == "scheduled LOOP work" {
@@ -257,7 +257,7 @@ func (e *Engine) requeueIntegrationConflict(id, targetBranch string, files []str
 	if targetBranch == "" {
 		targetBranch = r.Repository.IntegrateBranch
 	}
-	feedback := fmt.Sprintf("合入 %s 时发生冲突（第 %d/%d 次）：%s。请保留前序需求的有效实现，解决全部 Git 冲突并完成 git add/commit；下游评审、测试和 MR 会重新执行。", targetBranch, r.Repository.IntegrationReworks+1, maxIntegrationReworks, strings.Join(files, ","))
+	feedback := fmt.Sprintf("Conflict while merging into %s (attempt %d/%d): %s. Keep valid implementations from prior requirements, resolve all Git conflicts, and finish git add/commit; downstream review, tests, and MR will rerun.", targetBranch, r.Repository.IntegrationReworks+1, maxIntegrationReworks, strings.Join(files, ","))
 	var stale []string
 	e.updateRun(id, func(c *domain.Run) {
 		stale = stale[:0]

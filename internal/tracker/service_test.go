@@ -328,7 +328,7 @@ func TestScheduledTAPDIssueIDsOnlyReturnsPulledStoriesInProject(t *testing.T) {
 }
 
 func TestActionableAuthError(t *testing.T) {
-	got := actionableAuthError("工蜂", assertError("backend HTTP 401"))
+	got := actionableAuthError("Gongfeng", assertError("backend HTTP 401"))
 	if got == "backend HTTP 401" {
 		t.Fatalf("expected actionable authentication error")
 	}

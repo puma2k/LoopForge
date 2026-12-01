@@ -32,7 +32,7 @@ type PushCard struct {
 	Body         string
 	DetailsLabel string
 	Title        string
-	Tag          string // 待人工确认 or 执行失败
+	Tag          string // Awaiting human confirmation or Execution failed
 	Reason       string
 	Required     string
 	Rows         [][2]string
@@ -49,7 +49,7 @@ type PushCard struct {
 	ClarifyID string
 	// Hint is shown below the rows (how to answer a node question).
 	Hint string
-	// RequiredLabel replaces "待处理" before Required.
+	// RequiredLabel replaces "Action needed" before Required.
 	RequiredLabel string
 	// lockedSelects are the drop-downs of a handled card (Done).
 	lockedSelects []*PushCardSelect
@@ -122,17 +122,17 @@ func (s *Service) PushCardFor(item domain.NotificationDelivery, content, details
 	reason, required := cardReason(run, item, content)
 	issue := notificationCardIssue(content)
 	title := issue
-	if title == "未关联需求" {
+	if isNoLinkedIssue(title) {
 		title = run.WorkflowSnapshot.Name
 	}
-	card := &PushCard{DeliveryID: item.ID, Title: cardText(title, 60), Tag: map[string]string{"waiting": "待人工确认", "failed": "执行失败"}[item.EventType], Reason: cardText(reason, 300), Required: cardText(required, 120), DetailsURL: detailsURL}
-	card.Rows = [][2]string{{"需求", cardText(issue, 60)}, {"节点", cardText(item.SourceName, 60)}, {"LOOP", cardText(run.WorkflowSnapshot.Name, 60)}}
-	if question := run.Nodes[item.NodeID].Question(); question != "" && item.EventType == "waiting" {
-		card.Tag, card.Required, card.RequiredLabel = "需要补充信息", cardText(question, 300), "问题"
+	card := &PushCard{DeliveryID: item.ID, Title: cardText(title, 60), Tag: map[string]string{"waiting": "Awaiting human confirmation", "failed": "Execution failed"}[item.EventType], Reason: cardText(reason, 300), Required: cardText(required, 120), DetailsURL: detailsURL}
+	card.Rows = [][2]string{{"Issue", cardText(issue, 60)}, {"Node", cardText(item.SourceName, 60)}, {"LOOP", cardText(run.WorkflowSnapshot.Name, 60)}}
+	if question := nodeQuestion(run.Nodes[item.NodeID]); question != "" && item.EventType == "waiting" {
+		card.Tag, card.Required, card.RequiredLabel = "More information needed", cardText(question, 300), "Question"
 		if bot, err := s.Store.NotificationBot(item.BotID); err == nil {
 			card.Hint = domain.NodeAnswerHint(bot.ChannelKind(), item.TargetType)
 			if bot.ChannelKind() == domain.BotChannelFeishu {
-				card.Hint = "在下方填写答案并提交，答案会提交给这个节点，节点按流程继续。"
+				card.Hint = "Enter your answer below and submit. It goes to this node, and the flow continues."
 			}
 		}
 	}
@@ -143,7 +143,7 @@ func (s *Service) PushCardFor(item domain.NotificationDelivery, content, details
 		style, _ := b["style"].(int)
 		if key == "reject" {
 			if target := cardReworkTarget(run, item.NodeID); target != "" {
-				card.Rows = append(card.Rows, [2]string{"返工到", cardText(target, 60)})
+				card.Rows = append(card.Rows, [2]string{"Rework to", cardText(target, 60)})
 			}
 		}
 		card.Actions = append(card.Actions, PushCardAction{Key: key, Text: text, Danger: style == 4})
@@ -168,23 +168,23 @@ func (c *PushCard) requiredLabel() string {
 	if c.RequiredLabel != "" {
 		return c.RequiredLabel
 	}
-	return "待处理"
+	return "Action needed"
 }
 
 // PlainText is the card as plain text, used where cards are unavailable.
 func (c *PushCard) PlainText() string {
-	lines := []string{c.Tag + "：" + c.Title, "原因：" + c.Reason}
+	lines := []string{c.Tag + ": " + c.Title, "Reason: " + c.Reason}
 	if c.Required != "" {
-		lines = append(lines, c.requiredLabel()+"："+c.Required)
+		lines = append(lines, c.requiredLabel()+": "+c.Required)
 	}
 	for _, row := range c.Rows {
-		lines = append(lines, row[0]+"："+row[1])
+		lines = append(lines, row[0]+": "+row[1])
 	}
 	if c.Hint != "" {
 		lines = append(lines, c.Hint)
 	}
 	if c.DetailsURL != "" {
-		lines = append(lines, "查看详情：", c.DetailsURL)
+		lines = append(lines, "View details:", c.DetailsURL)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -199,14 +199,14 @@ func feishuCardJSON(c *PushCard) []byte {
 		elements = append(elements, map[string]any{"tag": "div", "text": plain(c.Body)})
 	}
 	if c.Reason != "" {
-		elements = append(elements, map[string]any{"tag": "div", "text": plain("原因：" + c.Reason)})
+		elements = append(elements, map[string]any{"tag": "div", "text": plain("Reason: " + c.Reason)})
 	}
 	if c.Required != "" {
-		elements = append(elements, map[string]any{"tag": "div", "text": plain(c.requiredLabel() + "：" + c.Required)})
+		elements = append(elements, map[string]any{"tag": "div", "text": plain(c.requiredLabel() + ": " + c.Required)})
 	}
 	fields := []any{}
 	for _, row := range c.Rows {
-		fields = append(fields, map[string]any{"is_short": true, "text": plain(row[0] + "：" + row[1])})
+		fields = append(fields, map[string]any{"is_short": true, "text": plain(row[0] + ": " + row[1])})
 	}
 	if len(fields) > 0 {
 		elements = append(elements, map[string]any{"tag": "div", "fields": fields})
@@ -242,7 +242,7 @@ func feishuCardJSON(c *PushCard) []byte {
 		if a.Key == "answer" {
 			// Card JSON 1.0 form: the input comes back as form_value.
 			elements = append(elements, map[string]any{"tag": "form", "name": "af_answer_form", "elements": []any{
-				map[string]any{"tag": "input", "name": PushCardAnswerField, "placeholder": plain("填写答案"), "max_length": 1000, "width": "fill"},
+				map[string]any{"tag": "input", "name": PushCardAnswerField, "placeholder": plain("Enter answer"), "max_length": 1000, "width": "fill"},
 				map[string]any{"tag": "button", "text": plain(a.Text), "type": "primary", "action_type": "form_submit", "name": "af_answer_submit", "value": value(a.Key, a.Ref)},
 			}})
 			continue
@@ -256,7 +256,7 @@ func feishuCardJSON(c *PushCard) []byte {
 	if c.DetailsURL != "" {
 		label := c.DetailsLabel
 		if label == "" {
-			label = "查看详情"
+			label = "View details"
 		}
 		buttons = append(buttons, map[string]any{"tag": "button", "text": plain(label), "type": "default", "url": c.DetailsURL})
 	}
@@ -267,7 +267,7 @@ func feishuCardJSON(c *PushCard) []byte {
 	switch {
 	case c.Status != "":
 		template = "grey"
-	case c.Tag == "执行失败":
+	case c.Tag == "Execution failed":
 		template = "red"
 	case c.DraftID != "" || c.ClarifyID != "":
 		template = "blue"
@@ -285,17 +285,17 @@ func feishuCardJSON(c *PushCard) []byte {
 // template (see docs/im-channels.md): title, content (Markdown), detail_url,
 // status and one show_<action> switch per button.
 func dingtalkCardParams(c *PushCard) map[string]string {
-	lines := []string{"**原因**：" + dingtalkMarkdownText(c.Reason)}
+	lines := []string{"**Reason**: " + dingtalkMarkdownText(c.Reason)}
 	if c.Required != "" {
-		lines = append(lines, "**"+c.requiredLabel()+"**："+dingtalkMarkdownText(c.Required))
+		lines = append(lines, "**"+c.requiredLabel()+"**: "+dingtalkMarkdownText(c.Required))
 	}
 	for _, row := range c.Rows {
-		lines = append(lines, "**"+row[0]+"**："+dingtalkMarkdownText(row[1]))
+		lines = append(lines, "**"+row[0]+"**: "+dingtalkMarkdownText(row[1]))
 	}
 	if c.Hint != "" {
 		lines = append(lines, dingtalkMarkdownText(c.Hint))
 	}
-	params := map[string]string{"title": c.Tag + "：" + c.Title, "content": strings.Join(lines, "\n\n"), "detail_url": c.DetailsURL, "status": ""}
+	params := map[string]string{"title": c.Tag + ": " + c.Title, "content": strings.Join(lines, "\n\n"), "detail_url": c.DetailsURL, "status": ""}
 	for _, key := range PushCardKeys {
 		params["show_"+key] = "false"
 	}
@@ -339,7 +339,7 @@ func (d *dingtalkChannel) deliverCard(ctx context.Context, bot domain.Notificati
 		"callbackType":            "STREAM",
 		"cardData":                map[string]any{"cardParamMap": dingtalkCardParams(msg.Card)},
 		"openSpaceId":             "dtv1.card//IM_ROBOT." + msg.ChatID,
-		"imRobotOpenSpaceModel":   map[string]any{"supportForward": false, "lastMessageI18n": map[string]string{"ZH_CN": cardText(msg.Card.Tag+"："+msg.Card.Title, 60)}},
+		"imRobotOpenSpaceModel":   map[string]any{"supportForward": false, "lastMessageI18n": map[string]string{"ZH_CN": cardText(msg.Card.Tag+": "+msg.Card.Title, 60)}},
 		"imRobotOpenDeliverModel": map[string]any{"spaceType": "IM_ROBOT", "robotCode": bot.BotID},
 		"userIdType":              1,
 	}
@@ -348,13 +348,13 @@ func (d *dingtalkChannel) deliverCard(ctx context.Context, bot domain.Notificati
 		delete(body, "imRobotOpenSpaceModel")
 		delete(body, "imRobotOpenDeliverModel")
 		body["openSpaceId"] = "dtv1.card//IM_GROUP." + msg.ChatID
-		body["imGroupOpenSpaceModel"] = map[string]any{"supportForward": false, "lastMessageI18n": map[string]string{"ZH_CN": cardText(msg.Card.Tag+"："+msg.Card.Title, 60)}}
+		body["imGroupOpenSpaceModel"] = map[string]any{"supportForward": false, "lastMessageI18n": map[string]string{"ZH_CN": cardText(msg.Card.Tag+": "+msg.Card.Title, 60)}}
 		body["imGroupOpenDeliverModel"] = map[string]any{"robotCode": bot.BotID}
 	}
 	raw, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.api+"/v1.0/card/instances/createAndDeliver", bytes.NewReader(raw))
 	if err != nil {
-		return SendResult{Outcome: NotDelivered, Code: "request", SafeDetail: "钉钉请求无法构造"}
+		return SendResult{Outcome: NotDelivered, Code: "request", SafeDetail: "could not build DingTalk request"}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -386,35 +386,36 @@ func classifyDingTalkCard(status int, data []byte) SendResult {
 	_ = json.Unmarshal(data, &out)
 	switch {
 	case status == http.StatusTooManyRequests:
-		return SendResult{Outcome: NotDelivered, Code: "429", Retryable: true, SafeDetail: "钉钉限流，稍后重试"}
+		return SendResult{Outcome: NotDelivered, Code: "429", Retryable: true, SafeDetail: "DingTalk rate limited; retry later"}
 	case status >= 500:
-		return SendResult{Outcome: Unknown, Code: strconv.Itoa(status), SafeDetail: "钉钉返回服务端错误，卡片送达结果未知"}
+		return SendResult{Outcome: Unknown, Code: strconv.Itoa(status), SafeDetail: "DingTalk returned a server error; card delivery unknown"}
 	case status == http.StatusUnauthorized || (status >= 400 && strings.Contains(strings.ToLower(out.Code), "accesstoken")):
-		return SendResult{Outcome: NotDelivered, Code: "token_invalid", Retryable: true, SafeDetail: "钉钉访问凭证已失效，稍后重试"}
+		return SendResult{Outcome: NotDelivered, Code: "token_invalid", Retryable: true, SafeDetail: "DingTalk access token expired; retry later"}
 	case status != http.StatusOK:
 		code := out.Code
 		if code == "" {
 			code = strconv.Itoa(status)
 		}
-		detail := "钉钉拒绝了这张卡片（" + truncate(code, 64) + "）"
+		detail := "DingTalk rejected this card (" + truncate(code, 64) + ")"
 		if strings.Contains(code, "template") {
-			detail += "：请检查互动卡片模板 ID 是否正确、模板是否已发布"
+			detail += ": check that the interactive card template ID is correct and the template is published"
 		}
 		return SendResult{Outcome: Rejected, Code: truncate(code, 64), SafeDetail: detail}
 	}
 	if len(out.Result.DeliverResults) == 0 {
-		return SendResult{Outcome: Unknown, Code: "unparsed", SafeDetail: "钉钉卡片响应无法识别，送达结果未知"}
+		return SendResult{Outcome: Unknown, Code: "unparsed", SafeDetail: "DingTalk card response unrecognized; delivery unknown"}
 	}
 	first := out.Result.DeliverResults[0]
 	if !first.Success {
-		return SendResult{Outcome: Rejected, Code: "deliver_failed", SafeDetail: "钉钉未能投放卡片：" + truncate(first.ErrorMsg, 120)}
+		return SendResult{Outcome: Rejected, Code: "deliver_failed", SafeDetail: "DingTalk failed to deliver the card: " + truncate(first.ErrorMsg, 120)}
 	}
 	return SendResult{Outcome: Delivered, PlatformMessageID: truncate(first.CarrierID, 191)}
 }
 
 // draftConfirmMarker starts the confirmation section the platform appends to
 // a chat reply with write drafts (see httpapi.confirmBotDrafts).
-const draftConfirmMarker = "\n\n以下操作需要你在平台确认后才会执行"
+const draftConfirmMarker = "\n\nThese actions need your confirmation on the platform before they run"
+const draftConfirmMarkerZH = "\n\n以下操作需要你在平台确认后才会执行"
 
 // DraftCardFor builds the write-confirmation card of a chat reply, or nil
 // when the reply produced no pending draft.
@@ -437,18 +438,21 @@ func (s *Service) draftCardByID(draft domain.BotPendingDraft) *PushCard {
 
 // draftChoiceSuffix is the repository and LOOP note of a new requirement in
 // the summary; on the card they are chosen in the drop-downs instead.
-var draftChoiceSuffix = regexp.MustCompile(`(（仓库：[^）]*）)?（(?:LOOP|SOP)：[^）]*）$`)
+var draftChoiceSuffix = regexp.MustCompile(`(?:(?:（仓库：[^）]*）)|(?: \(Repo: [^)]*\)))?(?:(?:（(?:LOOP|SOP)：[^）]*）)|(?: \((?:LOOP|SOP): [^)]*\)))$`)
 
 // draftCard is the model's explanation, the frozen operations, a LOOP
 // selection when the draft creates one requirement, confirm /
 // confirm-and-start / cancel buttons and a link to the confirmation page.
 func draftCard(draft domain.BotPendingDraft, reply, publicURL string) *PushCard {
 	body := reply
-	if i := strings.Index(body, draftConfirmMarker); i >= 0 {
-		body = body[:i]
+	for _, marker := range []string{draftConfirmMarker, draftConfirmMarkerZH} {
+		if i := strings.Index(body, marker); i >= 0 {
+			body = body[:i]
+			break
+		}
 	}
 	ops := strings.Split(strings.TrimSpace(draft.Summary), "\n")
-	card := &PushCard{DraftID: draft.ID, Tag: "待你确认", Title: fmt.Sprintf("%d 项操作", len(ops)), Body: strings.TrimSpace(body)}
+	card := &PushCard{DraftID: draft.ID, Tag: "Awaiting your confirmation", Title: fmt.Sprintf("%d action(s)", len(ops)), Body: strings.TrimSpace(body)}
 	for i, op := range ops {
 		if op = strings.TrimSpace(op); op == "" {
 			continue
@@ -457,36 +461,36 @@ func draftCard(draft domain.BotPendingDraft, reply, publicURL string) *PushCard 
 			// The LOOP is chosen in the selection below.
 			op = draftChoiceSuffix.ReplaceAllString(op, "")
 		}
-		card.Rows = append(card.Rows, [2]string{"操作", op})
+		card.Rows = append(card.Rows, [2]string{"Action", op})
 	}
 	if draft.SOP != nil {
 		if len(draft.SOP.Repositories) > 0 {
-			def := "不绑定仓库（项目未设默认仓库）"
+			def := "No repository (project has no default repository)"
 			if draft.SOP.DefaultRepositoryName != "" {
-				def = "项目默认仓库（" + draft.SOP.DefaultRepositoryName + "）"
+				def = "Project default repository (" + draft.SOP.DefaultRepositoryName + ")"
 			}
-			repo := &PushCardSelect{Key: DraftActionRepo, Label: "仓库", Initial: draft.SelectedRepository(), Placeholder: "选择仓库"}
+			repo := &PushCardSelect{Key: DraftActionRepo, Label: "Repository", Initial: draft.SelectedRepository(), Placeholder: "Select repository"}
 			repo.Options = append(repo.Options, PushCardOption{Value: domain.BotDraftDefaultSOP, Text: def})
 			for _, r := range draft.SOP.Repositories {
 				repo.Options = append(repo.Options, PushCardOption{Value: r.ID, Text: r.Name})
 			}
 			card.Selects = append(card.Selects, repo)
 		}
-		sel := &PushCardSelect{Key: DraftActionSOP, Label: "LOOP", Initial: draft.Selected(), Placeholder: "选择 LOOP"}
-		sel.Options = append(sel.Options, PushCardOption{Value: domain.BotDraftDefaultSOP, Text: "项目默认 LOOP（" + draft.SOP.DefaultName + "）"})
+		sel := &PushCardSelect{Key: DraftActionSOP, Label: "LOOP", Initial: draft.Selected(), Placeholder: "Select LOOP"}
+		sel.Options = append(sel.Options, PushCardOption{Value: domain.BotDraftDefaultSOP, Text: "Project default LOOP (" + draft.SOP.DefaultName + ")"})
 		for _, wf := range draft.SOP.Workflows {
 			sel.Options = append(sel.Options, PushCardOption{Value: wf.ID, Text: wf.Name})
 		}
 		card.Selects = append(card.Selects, sel)
 	}
-	card.Required = fmt.Sprintf("%d 分钟内有效，只有发起人可以确认；每份操作只执行一次", int(repo.BotDraftTTL.Minutes()))
-	card.Actions = []PushCardAction{{Key: DraftActionConfirm, Text: "确认执行"}}
-	if strings.Contains(draft.Summary, "（LOOP：") || strings.Contains(draft.Summary, "（SOP：") {
-		card.Actions = append(card.Actions, PushCardAction{Key: DraftActionConfirmStart, Text: "确认并启动 LOOP"})
+	card.Required = fmt.Sprintf("Valid for %d minutes; only the requester can confirm; each action runs once", int(repo.BotDraftTTL.Minutes()))
+	card.Actions = []PushCardAction{{Key: DraftActionConfirm, Text: "Confirm"}}
+	if strings.Contains(draft.Summary, "（LOOP：") || strings.Contains(draft.Summary, "（SOP：") || strings.Contains(draft.Summary, "(LOOP:") || strings.Contains(draft.Summary, "(SOP:") {
+		card.Actions = append(card.Actions, PushCardAction{Key: DraftActionConfirmStart, Text: "Confirm and start LOOP"})
 	}
-	card.Actions = append(card.Actions, PushCardAction{Key: DraftActionCancel, Text: "取消", Danger: true})
+	card.Actions = append(card.Actions, PushCardAction{Key: DraftActionCancel, Text: "Cancel", Danger: true})
 	if base := strings.TrimRight(publicURL, "/"); base != "" {
-		card.DetailsURL, card.DetailsLabel = base+"/bot-approve.html#draft="+draft.ID, "在平台确认"
+		card.DetailsURL, card.DetailsLabel = base+"/bot-approve.html#draft="+draft.ID, "Confirm on platform"
 	}
 	if draft.Status != repo.BotDraftPending {
 		card.Done(draftStatusLine(draft))
@@ -498,17 +502,17 @@ func draftCard(draft domain.BotPendingDraft, reply, publicURL string) *PushCard 
 func draftStatusLine(d domain.BotPendingDraft) string {
 	switch d.Status {
 	case repo.BotDraftExecuting:
-		return "正在执行，结果会回复在会话里"
+		return "Running; results will reply in this chat"
 	case repo.BotDraftExecuted:
-		return "已执行，结果见会话里的回复"
+		return "Executed; see the reply in this chat"
 	case repo.BotDraftFailed:
-		return "已处理，部分或全部未完成，详情见会话里的回复"
+		return "Handled; some or all actions did not finish. See the reply in this chat"
 	case repo.BotDraftCancelled:
-		return "已取消，没有执行"
+		return "Cancelled; nothing was executed"
 	case repo.BotDraftExpired:
-		return "已过期，没有执行"
+		return "Expired; nothing was executed"
 	}
-	return "这份操作已处理"
+	return "This action was already handled"
 }
 
 // Done turns the card into its handled state: the status line replaces the
@@ -536,9 +540,9 @@ func (s *Service) publicURL() string {
 func (c *PushCard) headerTitle() string {
 	tag := c.Tag
 	if c.Status != "" {
-		tag = "已处理"
+		tag = "Handled"
 	}
-	return tag + "：" + c.Title
+	return tag + ": " + c.Title
 }
 
 // feishuCardObject is the card as a JSON object (callback responses).

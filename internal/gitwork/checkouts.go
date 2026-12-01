@@ -119,18 +119,18 @@ func ExistingSOPCheckout(ctx context.Context, dir, remote string) (bool, error) 
 		return false, err
 	}
 	if !info.IsDir() {
-		return false, fmt.Errorf("检出路径 %q 不是普通目录", filepath.Base(dir))
+		return false, fmt.Errorf("Checkout path %q is not a regular directory", filepath.Base(dir))
 	}
 	if gitDir, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && gitDir.IsDir() {
 		origin, err := checkoutGit(ctx, dir, "config", "--local", "--no-includes", "--get", "remote.origin.url")
 		if err != nil || !SameCheckoutOrigin(origin, remote) {
-			return false, fmt.Errorf("检出目录 %q 已有其他来源的仓库", filepath.Base(dir))
+			return false, fmt.Errorf("Checkout directory %q already has a repository from another source", filepath.Base(dir))
 		}
 		return true, nil
 	}
 	entries, err := os.ReadDir(dir)
 	if err == nil && len(entries) > 0 {
-		err = fmt.Errorf("检出目录 %q 已有文件，请整理工作区后重试", filepath.Base(dir))
+		err = fmt.Errorf("Checkout directory %q already has files; clean the workspace and retry", filepath.Base(dir))
 	}
 	return false, err
 }
@@ -150,7 +150,7 @@ func ContinueSOPCheckout(ctx context.Context, dir, branch string) error {
 		args = []string{"checkout", "--quiet", branch}
 	}
 	if _, err := checkoutGit(ctx, dir, args...); err != nil {
-		return fmt.Errorf("保留对话改动时无法切换到工作分支 %s：%w", branch, err)
+		return fmt.Errorf("Cannot switch to work branch %s while preserving conversation changes: %w", branch, err)
 	}
 	return nil
 }

@@ -11,9 +11,9 @@ import (
 
 func diagnosisTestRun() domain.Run {
 	prompt := strings.Repeat("节点任务说明，", 400)
-	wf := domain.WorkflowDefinition{ID: "wf", Name: "通用后端交付 LOOP"}
+	wf := domain.WorkflowDefinition{ID: "wf", Name: "Generic backend delivery LOOP"}
 	for _, n := range []struct{ id, name, typ string }{
-		{"requirement", "需求分析", "agent"}, {"design", "方案设计", "agent"}, {"implement", "代码实现", "agent"},
+		{"requirement", "needs analysis", "agent"}, {"design", "Solution design", "agent"}, {"implement", "代码实现", "agent"},
 		{"review", "代码评审", "agent"}, {"mr", "提交 MR", "agent"}, {"approve", "上线确认", "approval"},
 	} {
 		wf.Nodes = append(wf.Nodes, domain.WorkflowNode{ID: n.id, Name: n.name, Type: n.typ, TaskPrompt: prompt})
@@ -48,14 +48,14 @@ func TestAssistantRunDetailKeepsDiagnosis(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &view); err != nil {
 		t.Fatal(err)
 	}
-	if view.WorkflowName != "通用后端交付 LOOP" || len(view.Nodes) != 6 || view.Nodes[1].ID != "design" || view.Nodes[1].Name != "方案设计" {
+	if view.WorkflowName != "Generic backend delivery LOOP" || len(view.Nodes) != 6 || view.Nodes[1].ID != "design" || view.Nodes[1].Name != "Solution design" {
 		t.Fatalf("nodes must follow workflow order with names: %+v", view.Nodes)
 	}
 	if len(view.Problems) != 3 {
 		t.Fatalf("problems = %+v", view.Problems)
 	}
 	design, mr, approve := view.Problems[0], view.Problems[1], view.Problems[2]
-	if design.NodeName != "方案设计" || design.Kind != "failed" || !strings.Contains(design.Reason, "could not read Username") {
+	if design.NodeName != "Solution design" || design.Kind != "failed" || !strings.Contains(design.Reason, "could not read Username") {
 		t.Fatalf("design problem = %+v", design)
 	}
 	if design.Credential == nil || design.Credential.Field != "gitToken" || !strings.Contains(strings.Join(design.Credential.Steps, ""), "Pull requests") {
@@ -64,7 +64,7 @@ func TestAssistantRunDetailKeepsDiagnosis(t *testing.T) {
 	if mr.Kind != "waiting_approval" || !strings.Contains(mr.Reason, "没有写权限") || !strings.Contains(mr.Reason, "Developer") {
 		t.Fatalf("human gate must explain what it waits for: %+v", mr)
 	}
-	if !strings.Contains(approve.Reason, "人工门禁") || !strings.Contains(approve.Reason, "「提交 MR」已完成") || !strings.Contains(approve.Reason, "确认后运行结束") {
+	if !strings.Contains(approve.Reason, "human gate") || !strings.Contains(approve.Reason, `"提交 MR" finished`) || !strings.Contains(approve.Reason, "after confirmation the run ends") {
 		t.Fatalf("approval node reason = %q", approve.Reason)
 	}
 }
@@ -125,7 +125,7 @@ func TestAssistantCredentialProblemPointsCodeBuddyAtEveryKeyPage(t *testing.T) {
 		t.Fatalf("fix = %+v", fix)
 	}
 	steps := strings.Join(fix.Steps, "\n")
-	for _, want := range []string{"https://www.codebuddy.ai/profile/keys", "https://copilot.tencent.com/profile/", "https://tencent.sso.copilot.tencent.com/profile/keys", "网络环境", "第三方"} {
+	for _, want := range []string{"https://www.codebuddy.ai/profile/keys", "https://copilot.tencent.com/profile/", "https://tencent.sso.copilot.tencent.com/profile/keys", "network environment", "third-party"} {
 		if !strings.Contains(steps, want) {
 			t.Fatalf("CodeBuddy steps miss %q: %s", want, steps)
 		}

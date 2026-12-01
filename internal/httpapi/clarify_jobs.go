@@ -75,9 +75,9 @@ func testClarifyExec(ctx context.Context, issue domain.Issue, request chatClarif
 		emit("thought", map[string]string{"kind": "thinking", "text": "test-analyze " + issue.Title})
 	}
 	parsed := map[string]any{
-		"summary": "需要补充可验证的验收标准",
+		"summary": "Verifiable acceptance criteria need to be supplemented",
 		"questions": []any{
-			map[string]any{"id": "q1", "question": "验收怎么确认？", "options": []any{"接口回归", "手工验收"}, "multiSelect": false},
+			map[string]any{"id": "q1", "question": "How to confirm acceptance?", "options": []any{"Interface regression", "Manual acceptance"}, "multiSelect": false},
 		},
 		"ready": false,
 	}
@@ -204,7 +204,7 @@ func (h *streamHandlers) startClarifyJob(issue domain.Issue, request chatClarify
 	if h.predecessorActive() {
 		if current, ok := h.repo.Issue(issue.ID); ok && current.Clarification.Status == domain.ClarificationAnalyzing {
 			h.jobs.mu.Unlock()
-			return nil, fmt.Errorf("澄清仍在进行（服务升级中），请稍后刷新查看结果")
+			return nil, fmt.Errorf("Clarification is still in progress (service upgrade is in progress), please refresh later to view the results")
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), clarifyJobTimeout)
@@ -287,7 +287,7 @@ func (h *streamHandlers) ensureComposerJob(issue domain.Issue, request chatClari
 		defer untrack()
 		h.runComposerClarifyJob(ctx, job, issue, request)
 	}()
-	job.publish("thought", map[string]string{"kind": "status", "text": "正在准备分析…"})
+	job.publish("thought", map[string]string{"kind": "status", "text": "Preparing for analysis…"})
 	return job, nil
 }
 
@@ -306,11 +306,11 @@ func (h *streamHandlers) runComposerClarifyJob(ctx context.Context, job *clarify
 	select {
 	case h.jobs.tokens <- struct{}{}:
 	default:
-		job.publish("thought", map[string]string{"kind": "status", "text": "分析排队中…"})
+		job.publish("thought", map[string]string{"kind": "status", "text": "Analysis queued..."})
 		select {
 		case h.jobs.tokens <- struct{}{}:
 		case <-ctx.Done():
-			job.fail("分析已取消")
+			job.fail("Analysis canceled")
 			return
 		}
 	}
@@ -322,11 +322,11 @@ func (h *streamHandlers) runComposerClarifyJob(ctx context.Context, job *clarify
 	}
 	parsed, raw, repoInfo, err := h.jobs.runner()(ctx, issue, request, emit)
 	if err != nil {
-		msg := "AI 分析失败: " + err.Error()
+		msg := "AI analysis failed:" + err.Error()
 		if ctx.Err() == context.DeadlineExceeded {
-			msg = "AI 分析超时（10 分钟），请重试或简化需求描述"
+			msg = "AI analysis timed out (10 minutes), please try again or simplify the requirement description"
 		} else if ctx.Err() != nil {
-			msg = "分析已取消"
+			msg = "Analysis canceled"
 		}
 		job.fail(msg)
 		job.publish("error", map[string]string{"error": msg})
@@ -370,7 +370,7 @@ func (h *streamHandlers) handleComposerClarify(c *gin.Context, issue domain.Issu
 		job.mu.Unlock()
 		if errMsg != "" {
 			status := http.StatusInternalServerError
-			if strings.Contains(errMsg, "超时") {
+			if strings.Contains(errMsg, "time out") {
 				status = http.StatusGatewayTimeout
 			}
 			c.JSON(status, map[string]string{"error": errMsg})
@@ -389,7 +389,7 @@ func (h *streamHandlers) attachChatClarify(c *gin.Context) {
 		return
 	}
 	if h.jobs == nil {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "没有正在进行的分析"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "No analysis ongoing"})
 		return
 	}
 	jobID := composerJobKey(rawID)
@@ -397,7 +397,7 @@ func (h *streamHandlers) attachChatClarify(c *gin.Context) {
 	job := h.jobs.jobs[jobID]
 	h.jobs.mu.Unlock()
 	if job == nil {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "没有正在进行的分析"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "No analysis ongoing"})
 		return
 	}
 	h.subscribeClarifySSE(c, job)
@@ -450,15 +450,15 @@ func (h *streamHandlers) runClarifyJob(ctx context.Context, job *clarifyJob, iss
 	case h.jobs.tokens <- struct{}{}:
 		defer func() { <-h.jobs.tokens }()
 	case <-ctx.Done():
-		job.fail("澄清已取消")
+		job.fail("Clarification canceled")
 		h.revertAnalyzing(issueID, ctx.Err())
-		done(clarifyModelResult{}, fmt.Errorf("澄清已取消"))
+		done(clarifyModelResult{}, fmt.Errorf("Clarification canceled"))
 		return
 	}
 	issue, ok := h.repo.Issue(issueID)
 	if !ok {
 		job.fail("issue not found")
-		done(clarifyModelResult{}, fmt.Errorf("需求不存在"))
+		done(clarifyModelResult{}, fmt.Errorf("demand does not exist"))
 		return
 	}
 	emit := func(event string, payload any) {
@@ -470,9 +470,9 @@ func (h *streamHandlers) runClarifyJob(ctx context.Context, job *clarifyJob, iss
 	if err != nil {
 		msg := err.Error()
 		if ctx.Err() == context.DeadlineExceeded {
-			msg = "AI 分析超时（10 分钟），请重试或简化需求描述"
+			msg = "AI analysis timed out (10 minutes), please try again or simplify the requirement description"
 		} else if ctx.Err() != nil {
-			msg = "澄清已取消"
+			msg = "Clarification canceled"
 		}
 		job.fail(msg)
 		h.revertAnalyzing(issueID, err)
@@ -587,7 +587,7 @@ func (h *streamHandlers) revertAnalyzing(issueID string, cause error) {
 // back to in progress until an authorized member saves the conclusion.
 func (h *streamHandlers) holdClarifyConclusion(issueID string, model clarifyModelResult) (domain.Issue, error) {
 	if err := model.userFacingOK(); err != nil {
-		return domain.Issue{}, fmt.Errorf("澄清结果无效，未保存原文: %w", err)
+		return domain.Issue{}, fmt.Errorf("The clarification result is invalid and the original text is not saved: %w", err)
 	}
 	encoded, _ := json.Marshal(stripClarifyMCPCalls(model.raw))
 	return h.repo.PatchIssue(issueID, func(issue *domain.Issue) error {
@@ -601,7 +601,7 @@ func (h *streamHandlers) holdClarifyConclusion(issueID string, model clarifyMode
 func (h *streamHandlers) persistClarifyOutcome(issueID string, parsed any, raw string) (domain.Issue, error) {
 	model := parseClarifyModel(parsed, raw)
 	if err := model.userFacingOK(); err != nil {
-		return domain.Issue{}, fmt.Errorf("澄清结果无效，未保存原文: %w", err)
+		return domain.Issue{}, fmt.Errorf("The clarification result is invalid and the original text is not saved: %w", err)
 	}
 	stored, err := h.saveClarificationAssessment(issueID, model)
 	if err != nil {
@@ -666,14 +666,14 @@ func parseClarifyModel(parsed any, raw string) clarifyModelResult {
 
 func (r clarifyModelResult) userFacingOK() error {
 	if r.raw == nil {
-		return fmt.Errorf("模型未返回 JSON")
+		return fmt.Errorf("Model not returning JSON")
 	}
 	if _, hasCalls := r.raw["mcpCalls"]; hasCalls && !r.Ready && len(r.Questions) == 0 {
-		return fmt.Errorf("既没有 questions 也没有结论")
+		return fmt.Errorf("There are neither questions nor conclusions")
 	}
 	if r.Ready {
 		if strings.TrimSpace(r.Summary) == "" {
-			return fmt.Errorf("ready 结论缺少 summary")
+			return fmt.Errorf("ready conclusion is missing summary")
 		}
 		return nil
 	}
@@ -917,7 +917,7 @@ func (h *streamHandlers) handleIssueClarify(c *gin.Context, issue domain.Issue, 
 		status := http.StatusBadRequest
 		if strings.Contains(err.Error(), "not found") {
 			status = http.StatusNotFound
-		} else if strings.Contains(err.Error(), "项目未配置") || strings.Contains(err.Error(), "责任人") {
+		} else if strings.Contains(err.Error(), "Project is not configured") || strings.Contains(err.Error(), "Responsible person") {
 			status = http.StatusConflict
 		}
 		c.JSON(status, map[string]string{"error": err.Error()})
@@ -935,7 +935,7 @@ func (h *streamHandlers) handleIssueClarify(c *gin.Context, issue domain.Issue, 
 		job.mu.Unlock()
 		if errMsg != "" {
 			status := http.StatusInternalServerError
-			if strings.Contains(errMsg, "超时") {
+			if strings.Contains(errMsg, "time out") {
 				status = http.StatusGatewayTimeout
 			}
 			c.JSON(status, map[string]string{"error": errMsg})
@@ -965,7 +965,7 @@ func (h *streamHandlers) attachIssueClarify(c *gin.Context, issue domain.Issue) 
 				return
 			}
 		} else {
-			c.JSON(http.StatusNotFound, map[string]string{"error": "没有正在进行的澄清"})
+			c.JSON(http.StatusNotFound, map[string]string{"error": "No clarification ongoing"})
 			return
 		}
 	}
@@ -996,7 +996,7 @@ func (h *streamHandlers) followPredecessorClarify(c *gin.Context, issueID string
 		fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, data)
 		c.Writer.Flush()
 	}
-	send("thought", map[string]string{"kind": "status", "text": "服务升级中，澄清仍在继续…"})
+	send("thought", map[string]string{"kind": "status", "text": "The service is being upgraded and clarifications are still continuing..."})
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	ping := time.NewTicker(15 * time.Second)

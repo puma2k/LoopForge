@@ -151,7 +151,7 @@ func HandleBrowser(ctx context.Context, runID string, req domain.BrowserRequest)
 		}
 		return state, err
 	default:
-		return view.state(req.After), fmt.Errorf("不支持的浏览器操作 %q", req.Operation)
+		return view.state(req.After), fmt.Errorf("Unsupported browser operation %q", req.Operation)
 	}
 	if !browserViewReads[req.Operation] {
 		view.mu.Lock()
@@ -183,7 +183,7 @@ func openBrowserView(ctx context.Context, runID string) (*browserView, error) {
 	}
 	endpoint, ok := lookupBrowserEndpoint(ctx, runID)
 	if !ok {
-		return nil, errors.New("Agent 浏览器尚未启动：Agent 用到时会自动启动，也可以现在手动启动")
+		return nil, errors.New("Agent browser has not started: it starts automatically when the Agent needs it, or you can start it manually now")
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -412,7 +412,7 @@ func (v *browserView) activeID() string {
 
 func (v *browserView) attach(ctx context.Context, targetID string) error {
 	if targetID == "" {
-		return errors.New("标签页不存在")
+		return errors.New("Tab does not exist")
 	}
 	v.mu.Lock()
 	if v.active == targetID && v.session != "" {
@@ -631,7 +631,7 @@ func (v *browserView) state(after int64) domain.BrowserState {
 	state := domain.BrowserState{Available: !v.client.closed(), Kind: v.endpoint.Kind, Seq: v.seq, Width: v.width, Height: v.height,
 		ScrollX: v.scrollX, ScrollY: v.scrollY, ContentWidth: v.contentWidth, ContentHeight: v.contentHeight}
 	if !state.Available {
-		state.Reason = "浏览器连接已断开"
+		state.Reason = "Browser connection disconnected"
 	}
 	if v.seq > after {
 		state.Frame = v.frame
@@ -664,7 +664,7 @@ func (v *browserView) pageCall(ctx context.Context, method string, params any) e
 	session := v.session
 	v.mu.Unlock()
 	if session == "" {
-		return errors.New("没有可操作的标签页")
+		return errors.New("No operable browser tab")
 	}
 	return v.client.call(ctx, session, method, params, nil)
 }
@@ -672,7 +672,7 @@ func (v *browserView) pageCall(ctx context.Context, method string, params any) e
 func (v *browserView) navigate(ctx context.Context, raw string) error {
 	target := strings.TrimSpace(raw)
 	if target == "" {
-		return errors.New("请输入网址")
+		return errors.New("Enter a URL")
 	}
 	if !strings.Contains(target, "://") && !strings.HasPrefix(target, "about:") {
 		if strings.Contains(target, " ") || !strings.Contains(target, ".") && !strings.HasPrefix(target, "localhost") {
@@ -699,7 +699,7 @@ func (v *browserView) navigationHistory(ctx context.Context) (cdpHistory, error)
 	v.mu.Unlock()
 	var history cdpHistory
 	if session == "" {
-		return history, errors.New("没有可操作的标签页")
+		return history, errors.New("No operable browser tab")
 	}
 	err := v.client.call(ctx, session, "Page.getNavigationHistory", nil, &history)
 	return history, err
@@ -734,11 +734,11 @@ func (v *browserView) history(ctx context.Context, back bool) error {
 // Playwright session sees the same viewport the user is looking at.
 func (v *browserView) resize(ctx context.Context, width, height int) error {
 	if width < 800 || height < 400 || width > 2560 || height > 2560 {
-		return errors.New("窗口尺寸超出范围")
+		return errors.New("Window size out of range")
 	}
 	target := v.activeID()
 	if target == "" {
-		return errors.New("没有可操作的标签页")
+		return errors.New("No operable browser tab")
 	}
 	var window struct {
 		WindowID int `json:"windowId"`

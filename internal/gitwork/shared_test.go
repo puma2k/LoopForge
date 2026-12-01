@@ -104,10 +104,10 @@ func TestMergeWorkIntoSharedBranchReportsConflicts(t *testing.T) {
 
 func TestMergeWorkIntoSharedBranchNeedsExistingTarget(t *testing.T) {
 	_, checkout := sharedBranchFixture(t)
-	if _, _, err := MergeWorkIntoSharedBranch(context.Background(), checkout, "feature/existing", "nope"); err == nil || !strings.Contains(err.Error(), "拉取共享分支") {
+	if _, _, err := MergeWorkIntoSharedBranch(context.Background(), checkout, "feature/existing", "nope"); err == nil || !strings.Contains(err.Error(), "Failed to fetch shared branch") {
 		t.Fatalf("missing remote branch must be reported: %v", err)
 	}
-	if _, _, err := MergeWorkIntoSharedBranch(context.Background(), checkout, "feature/existing", "feature/existing"); err == nil || !strings.Contains(err.Error(), "不能直推") {
+	if _, _, err := MergeWorkIntoSharedBranch(context.Background(), checkout, "feature/existing", "feature/existing"); err == nil || !strings.Contains(err.Error(), "cannot direct-push") {
 		t.Fatalf("pushing a branch into itself must be refused: %v", err)
 	}
 }

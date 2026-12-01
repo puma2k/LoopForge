@@ -217,7 +217,7 @@ func TestSharedNativeSessionOffersMentionedRolesAsSubagents(t *testing.T) {
 		t.Fatal("a role mention must stay in the Main Bot session")
 	}
 	agent, err := os.ReadFile(filepath.Join(assistantSharedSessionRoot(session.ID), "home", ".codebuddy", "agents", "role-dev.md"))
-	if err != nil || !strings.Contains(string(agent), "按 （运行时提供） 实现") {
+	if err != nil || !strings.Contains(string(agent), "按 (provided at runtime) 实现") {
 		t.Fatalf("role not offered as subagent: %s %v", agent, err)
 	}
 	if !strings.Contains(got[1].prompt(), "subagent_type=role-dev") {
@@ -380,7 +380,7 @@ func TestSharedNativeSessionFencesAStaleWriter(t *testing.T) {
 	body, _ := json.Marshal(assistantRequest{ProjectID: session.ProjectID, RunID: session.RunID, SessionID: session.ID, Messages: messages})
 	c, w := workbenchContext(b, "POST", "/api/assistant/chat", bytes.NewBuffer(body))
 	(&assistantHandlers{deps: h.deps}).chat(c)
-	if w.Code != 409 || len(calls()) != 1 || !strings.Contains(w.Body.String(), "SHARED_SESSION_BUSY") || !strings.Contains(w.Body.String(), "另一进程中生成") {
+	if w.Code != 409 || len(calls()) != 1 || !strings.Contains(w.Body.String(), "SHARED_SESSION_BUSY") || !strings.Contains(w.Body.String(), "another process") {
 		t.Fatalf("stale writer was not fenced or reported accurately: %d %s", w.Code, w.Body.String())
 	}
 	if target, err := os.Readlink(link); err != nil || target != "original" {
@@ -415,7 +415,7 @@ func TestSharedNativeSessionContinuesAfterSkillInstallSymlink(t *testing.T) {
 	}
 	reply := session.Messages[len(session.Messages)-1]
 	for _, event := range reply.Activity {
-		if event.Kind == "status" && strings.Contains(event.Text, linkPath) && strings.Contains(event.Text, "符号链接") {
+		if event.Kind == "status" && strings.Contains(event.Text, linkPath) && strings.Contains(event.Text, "symlink") {
 			return
 		}
 	}
@@ -434,7 +434,7 @@ func TestSharedNativeSessionReportsCacheReadFailure(t *testing.T) {
 	c, w := workbenchContext(a, "POST", "/api/assistant/chat", bytes.NewBuffer(body))
 	h.chat(c)
 	got := w.Body.String()
-	if w.Code != 500 || len(calls()) > 0 || !strings.Contains(got, "CONVERSATION_STATE_ERROR") || !strings.Contains(got, "读取共享会话缓存") || !strings.Contains(got, "session.json") || !strings.Contains(got, "is a directory") || strings.Contains(got, root) {
+	if w.Code != 500 || len(calls()) > 0 || !strings.Contains(got, "CONVERSATION_STATE_ERROR") || !strings.Contains(got, "read shared session cache") || !strings.Contains(got, "session.json") || !strings.Contains(got, "is a directory") || strings.Contains(got, root) {
 		t.Fatalf("cache read failure lost its specific cause: %d %s", w.Code, got)
 	}
 }

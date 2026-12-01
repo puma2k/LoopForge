@@ -7,9 +7,11 @@ import (
 	"agentflow/internal/domain"
 )
 
-// scheduledAssistantTitlePrefix is how scheduled conversations were named
-// before the source column existed.
-const scheduledAssistantTitlePrefix = "定时 · "
+// scheduledAssistantTitlePrefix is how scheduled conversations are named.
+// scheduledAssistantTitlePrefixLegacy keeps matching titles written before
+// the Chinese→English prompt migration (still produced by older httpapi paths).
+const scheduledAssistantTitlePrefix = "Scheduled · "
+const scheduledAssistantTitlePrefixLegacy = "定时 · "
 
 // ListAssistantSessionsBySource returns conversation metadata for one source
 // (chat / sop / scheduled). Transcripts stay in the database.
@@ -69,7 +71,8 @@ func inferredAssistantSessionSource(item domain.AssistantSession) string {
 	if item.Shared && strings.TrimSpace(item.RunID) != "" {
 		return domain.AssistantSourceSOP
 	}
-	if !item.TitleEdited && strings.HasPrefix(strings.TrimSpace(item.Title), scheduledAssistantTitlePrefix) {
+	title := strings.TrimSpace(item.Title)
+	if !item.TitleEdited && (strings.HasPrefix(title, scheduledAssistantTitlePrefix) || strings.HasPrefix(title, scheduledAssistantTitlePrefixLegacy)) {
 		return domain.AssistantSourceScheduled
 	}
 	return domain.AssistantSourceChat

@@ -39,7 +39,7 @@ func TestScheduledAssistantNotificationUsesModelOutputWithoutExtraCalls(t *testi
 	h := &assistantHandlers{deps: &deps{repo: s}}
 	h.generate = func(ctx context.Context, prompt string, user domain.User) (string, error) {
 		calls++
-		if !strings.Contains(prompt, "两句话总结") || !strings.Contains(prompt, "分享通知内容") {
+		if !strings.Contains(prompt, "两句话总结") || !strings.Contains(prompt, "Share notification content") {
 			t.Error("AI instructions missing")
 		}
 		return "日报报告\n```notification\n{\"title\":\"日报\",\"summary\":\"今日完成登录优化\",\"body\":\"详细进展\"}\n```", nil
@@ -73,7 +73,7 @@ func TestNotificationPreviewDoesNotSendOrMutate(t *testing.T) {
 	req := httptest.NewRequest("POST", "/preview", strings.NewReader(`{"projectId":"preview-project","sourceType":"schedule_job","binding":{"events":["succeeded"],"template":"{{task.name}} 完成\n{{ai.summary}}"}}`))
 	rec := httptest.NewRecorder()
 	g.ServeHTTP(rec, req)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "每日进度汇总 完成") || provider.sent != 0 {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Daily progress summary 完成") || provider.sent != 0 {
 		t.Fatalf("preview %d %s", rec.Code, rec.Body.String())
 	}
 	items, _ := s.NotificationDeliveries("preview-project")

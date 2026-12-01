@@ -26,9 +26,9 @@ func TestAssistantProgressSubmissionCannotEndToolExecution(t *testing.T) {
 		if _, ok := session.takeFinal(); ok {
 			t.Fatal("progress reply became the final answer")
 		}
-		result, err = gateway.callTerminal(session, submitAssistantReplyTool, json.RawMessage(`{"message":"创建需求","drafts":[{"body":{"title":"演练需求"}}]}`))
+		result, err = gateway.callTerminal(session, submitAssistantReplyTool, json.RawMessage(`{"message":"Create requirements","drafts":[{"body":{"title":"演练需求"}}]}`))
 		encoded, _ := json.Marshal(result)
-		if err != nil || result["isError"] != true || !strings.Contains(string(encoded), "tool 字段") || session.finished() || cancelled {
+		if err != nil || result["isError"] != true || !strings.Contains(string(encoded), "tool field") || session.finished() || cancelled {
 			t.Fatalf("missing tool did not give recoverable validation: result=%v err=%v", result, err)
 		}
 		// Read tools must remain callable so the model can finish preparing its draft.
@@ -134,7 +134,7 @@ func TestAssistantPromptsNameCallableMCPSubmissionTool(t *testing.T) {
 	name := "mcp__agentflow_session__" + submitAssistantReplyTool
 	for _, mode := range []string{AssistantApprovalConfirm, AssistantApprovalAssisted, AssistantApprovalAuto} {
 		prompt := assistantSystemPromptForMode(mode)
-		if !strings.Contains(prompt, name) || !strings.Contains(prompt, "不要把 submit_assistant_reply 裸名当成内置工具") {
+		if !strings.Contains(prompt, name) || !strings.Contains(prompt, "do not hand the bare submit_assistant_reply name") {
 			t.Fatalf("mode %s lacks qualified submission guidance", mode)
 		}
 	}
@@ -143,7 +143,7 @@ func TestAssistantPromptsNameCallableMCPSubmissionTool(t *testing.T) {
 	}
 	h := &assistantHandlers{}
 	prompt := h.turnPrompt(assistantRequest{Messages: []assistantMessage{{Role: "user", Content: "save"}}}, t.TempDir(), true)
-	if !strings.Contains(prompt, "待确认的平台写入仍须通过 "+name) {
+	if !strings.Contains(prompt, "Pending platform writes must still be submitted as drafts via "+name) {
 		t.Fatal("resumed turns must refresh the qualified submission name")
 	}
 }
@@ -155,7 +155,7 @@ func TestAssistantDeferredWorkCannotDependOnSessionCron(t *testing.T) {
 		}
 	}
 	prompt := assistantSystemPromptForMode(AssistantApprovalAuto)
-	if !strings.Contains(prompt, "平台持久化定时任务") || !strings.Contains(prompt, "未实际保存成功不得承诺") {
+	if !strings.Contains(prompt, "platform persistent scheduled tasks") || !strings.Contains(prompt, "do not promise automatic retries or reminders unless the save actually succeeded") {
 		t.Fatal("missing durable scheduling contract")
 	}
 }

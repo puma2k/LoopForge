@@ -85,7 +85,7 @@ func TestSharedRunConversationVisibilityAndAttribution(t *testing.T) {
 		}
 		return "角色回复", nil
 	}
-	h.repo.PutAgent(domain.AgentDefinition{ID: "dev", ProjectID: "workbench", Name: "实现工程师", Prompt: "分析开发方案"})
+	h.repo.PutAgent(domain.AgentDefinition{ID: "dev", ProjectID: "workbench", Name: "Implementation engineer", Prompt: "分析开发方案"})
 	messages := append(s.Messages, assistantMessage{Role: "user", Content: "你做了什么", AuthorID: a.ID, AuthorName: "forged", References: []domain.AssistantReference{{Type: "agent", ID: "dev"}}})
 	body, _ := json.Marshal(assistantRequest{ProjectID: "workbench", RunID: "shared-run", SessionID: s.ID, Messages: messages})
 	c, w = workbenchContext(b, "POST", "/api/assistant/chat", bytes.NewBuffer(body))
@@ -146,7 +146,7 @@ func TestRoleAgentFile(t *testing.T) {
 		Rules:  []domain.RuleDefinition{{Name: "低优先", Content: "LOW", Priority: 1}, {Name: "高优先", Content: "HIGH", Priority: 9}},
 		Skills: []domain.SkillDefinition{{ID: "Unit_Test_Gen"}},
 	})
-	for _, want := range []string{"---\nname: role-unit-test\n", `description: "角色「单元测试工程师」：生成增量单测: 只改测试"`, "skills:\n  - unittestgen\n---\n", "覆盖 （运行时提供）", "## Rules"} {
+	for _, want := range []string{"---\nname: role-unit-test\n", `description: "role \"单元测试工程师\": 生成增量单测: 只改测试"`, "skills:\n  - unittestgen\n---\n", "覆盖 (provided at runtime)", "## Rules"} {
 		if !strings.Contains(file, want) {
 			t.Fatalf("missing %q in\n%s", want, file)
 		}
@@ -161,7 +161,7 @@ func TestRoleMentionKeepsMainBotSession(t *testing.T) {
 	h.engine = engine.New(h.repo, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces")))
 	for _, skill := range []domain.SkillDefinition{
 		{ID: "project-skill", Name: "project-skill", ProjectID: "workbench", Content: "项目技能", Files: map[string]string{"scripts/run.sh": "echo project"}},
-		{ID: "role-skill", Name: "role-skill", ProjectID: "workbench", Content: "角色技能"},
+		{ID: "role-skill", Name: "role-skill", ProjectID: "workbench", Content: "roleskill"},
 		{ID: "foreign-skill", Name: "foreign-skill", ProjectID: "elsewhere", Content: "别的项目"},
 	} {
 		if err := h.repo.PutSkill(skill); err != nil {
@@ -171,7 +171,7 @@ func TestRoleMentionKeepsMainBotSession(t *testing.T) {
 	if err := h.repo.PutRule(domain.RuleDefinition{ID: "dev-rule", Name: "提交规则", ProjectID: "workbench", Content: "只改测试文件"}); err != nil {
 		t.Fatal(err)
 	}
-	role := domain.AgentDefinition{ID: "real-dev", ProjectID: "workbench", Name: "实现工程师", Prompt: "先分析开发方案，再给出测试依据", Rules: []string{"dev-rule"}, Skills: []string{"role-skill"}}
+	role := domain.AgentDefinition{ID: "real-dev", ProjectID: "workbench", Name: "Implementation engineer", Prompt: "先分析开发方案，再给出测试依据", Rules: []string{"dev-rule"}, Skills: []string{"role-skill"}}
 	if err := h.repo.PutAgent(role); err != nil {
 		t.Fatal(err)
 	}

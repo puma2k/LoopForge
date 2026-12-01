@@ -90,7 +90,7 @@ func bindProjectUserTrackerMCP(kind string, cfg domain.SyncConfig, servers []dom
 	projectID = strings.TrimSpace(projectID)
 	role = strings.TrimSpace(role)
 	if role == "" {
-		role = "用户"
+		role = "user"
 	}
 	projectServers := make([]domain.MCPServerDefinition, 0)
 	for _, server := range servers {
@@ -100,10 +100,10 @@ func bindProjectUserTrackerMCP(kind string, cfg domain.SyncConfig, servers []dom
 	}
 	binding := bindTrackerMCP(kind, cfg, projectServers, "")
 	if strings.TrimSpace(binding.URL) == "" {
-		return binding, fmt.Errorf("项目 %s 未配置 %s MCP 地址", projectID, trackerDisplayName(kind))
+		return binding, fmt.Errorf("project %s has no %s MCP URL configured", projectID, trackerDisplayName(kind))
 	}
 	if !headerHas(binding.Headers, "Authorization") {
-		return binding, fmt.Errorf("项目 %s 的 %s MCP 未配置认证：请在 MCP Headers 中提供 Authorization（%s %s）", projectID, trackerDisplayName(kind), role, strings.TrimSpace(user.LoginName))
+		return binding, fmt.Errorf("project %s %s MCP has no auth configured: set Authorization in MCP Headers (%s %s)", projectID, trackerDisplayName(kind), role, strings.TrimSpace(user.LoginName))
 	}
 	binding.Headers = maps.Clone(binding.Headers)
 	binding.Source = "project-user:" + strings.TrimSpace(user.LoginName)
@@ -133,7 +133,7 @@ func trackerDisplayName(kind string) string {
 	if strings.EqualFold(strings.TrimSpace(kind), "tapd") {
 		return "TAPD"
 	}
-	return "工蜂"
+	return "Gongfeng"
 }
 
 func findCatalogHTTP(servers []domain.MCPServerDefinition, exactIDs, needles []string) (domain.MCPServerDefinition, bool) {

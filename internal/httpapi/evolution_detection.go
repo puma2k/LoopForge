@@ -26,7 +26,7 @@ const (
 func (h *evolutionHandlers) putSOPDetection(c *gin.Context) {
 	projectID := strings.TrimSpace(c.Query("projectId"))
 	if projectID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请选择项目"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please select an item"})
 		return
 	}
 	if !h.requireProjectReader(c, projectID) || !h.requireProjectWriter(c, projectID) {
@@ -34,7 +34,7 @@ func (h *evolutionHandlers) putSOPDetection(c *gin.Context) {
 	}
 	project, ok := h.repo.Project(projectID)
 	if !ok || project.ArchivedAt != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "项目不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Project does not exist"})
 		return
 	}
 	var setting domain.EvoSOPDetectionSetting
@@ -45,16 +45,16 @@ func (h *evolutionHandlers) putSOPDetection(c *gin.Context) {
 	if setting.Enabled {
 		current, loggedIn := h.requestUser(c.Request, true)
 		if !loggedIn {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "请登录并选择检测模型"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Please log in and select a detection model"})
 			return
 		}
 		user, ok := h.repo.User(current.ID)
 		if !ok {
-			c.JSON(http.StatusForbidden, gin.H{"error": "配置账号不可用"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "Configuration account is unavailable"})
 			return
 		}
 		if assistantModelUnspecified(setting.Model) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "请选择检测模型"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Please select a detection model"})
 			return
 		}
 		model, err := resolveFeatureModel(user, setting.Model)
@@ -262,7 +262,7 @@ func (h *evolutionHandlers) detectSOPRunWithConfig(ctx context.Context, projectI
 func (h *evolutionHandlers) evaluateSOPTrace(ctx context.Context, projectID string, cfg domain.SOPDetectionConfig, run domain.Run) (domain.RunEvalResult, error) {
 	user, exists := h.repo.User(cfg.ConfiguredBy)
 	if !exists || !h.speakerProjectWriter(projectID, user, cfg.ConfiguredBy) {
-		return domain.RunEvalResult{}, fmt.Errorf("检测配置账号已失去项目权限")
+		return domain.RunEvalResult{}, fmt.Errorf("Detection configuration account has lost project permissions")
 	}
 	model, err := resolveFeatureModel(user, cfg.Model)
 	if err != nil {
@@ -278,7 +278,7 @@ func (h *evolutionHandlers) evaluateSOPTrace(ctx context.Context, projectID stri
 		Prompt: prompt, SystemPrompt: system, Model: model, UserID: user.ID, ReviewOnly: true,
 	}, user, func(assistantStreamEvent) {})
 	if err != nil {
-		return domain.RunEvalResult{}, fmt.Errorf("检测模型调用失败，请检查模型、执行器及账号配置")
+		return domain.RunEvalResult{}, fmt.Errorf("Detection model call failed, please check the model, executor and account configuration")
 	}
 	return runeval.ParseSOPTraceResult(raw, evidence)
 }

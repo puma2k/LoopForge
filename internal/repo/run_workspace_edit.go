@@ -19,7 +19,7 @@ func workspacePaused(row runRow) bool {
 // anything — any project writer may edit while the run is HumanEditable.
 func (r *RunsRepo) AcquireWorkspaceEditor(runID string, userID int64) error {
 	if userID <= 0 {
-		return fmt.Errorf("请先登录")
+		return fmt.Errorf("Please sign in first")
 	}
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		row, err := r.takeRunForUpdate(tx, runID)
@@ -28,7 +28,7 @@ func (r *RunsRepo) AcquireWorkspaceEditor(runID string, userID int64) error {
 		}
 		// People edit beside running agents, so running nodes do not block this.
 		if !runFromRow(row).HumanEditable() {
-			return fmt.Errorf("工作区已清理或正在取消，无法编辑")
+			return fmt.Errorf("Workspace was cleaned up or is cancelling; cannot edit")
 		}
 		// Clear any stale lease columns so resume paths stay clean.
 		return tx.Model(&runRow{}).Where("id = ?", runID).Updates(map[string]any{
@@ -50,7 +50,7 @@ func (r *RunsRepo) WithMainBotWorkspace(runID string, userID int64, fn func(doma
 }
 func (r *RunsRepo) withWorkspaceWriter(runID string, userID int64, mainBot bool, fn func(domain.Run) error) error {
 	if userID <= 0 {
-		return fmt.Errorf("请先登录")
+		return fmt.Errorf("Please sign in first")
 	}
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		row, err := r.takeRunForUpdate(tx, runID)
@@ -63,7 +63,7 @@ func (r *RunsRepo) withWorkspaceWriter(runID string, userID int64, mainBot bool,
 			allowed = workspacePaused(row) || run.LiveWorkspace()
 		}
 		if !allowed {
-			return fmt.Errorf("请先停止 LOOP 执行后再编辑工作区")
+			return fmt.Errorf("Stop the LOOP run before editing the workspace")
 		}
 		return fn(run)
 	})

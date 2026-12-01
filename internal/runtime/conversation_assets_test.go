@@ -124,7 +124,7 @@ func TestConversationSkillPreparationKeepsProtectedPathChecks(t *testing.T) {
 	}
 	var stateErr *ConversationStateError
 	removed, err := RemoveConversationSkillLinks(root)
-	if len(removed) != 0 || !errors.As(err, &stateErr) || !strings.Contains(err.Error(), guardLink) || !strings.Contains(err.Error(), "不支持符号链接") || strings.Contains(err.Error(), root) {
+	if len(removed) != 0 || !errors.As(err, &stateErr) || !strings.Contains(err.Error(), guardLink) || !strings.Contains(err.Error(), "Symlinks are not supported") || strings.Contains(err.Error(), root) {
 		t.Fatalf("protected path did not block preparation with its relative path: %v %v", removed, err)
 	}
 	for _, rel := range []string{skillLink, guardLink} {

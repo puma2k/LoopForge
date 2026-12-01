@@ -96,7 +96,7 @@ exit 0
 	if strings.Contains(text, "Failed to connect to bus") {
 		t.Fatalf("dbus error leaked to the installer output:\n%s", text)
 	}
-	if !strings.Contains(text, "已接通 systemd 用户总线") || !strings.Contains(text, "systemd 服务已安装并启动") {
+	if !strings.Contains(text, "Connected to the systemd user bus") || !strings.Contains(text, "systemd service installed and started") {
 		t.Fatalf("user bus was not brought up:\n%s", text)
 	}
 	log, err := os.ReadFile(serviceLog)
@@ -262,7 +262,7 @@ func TestBindCLIServiceLeavesCrontabAloneWhenReadFails(t *testing.T) {
 		body, _ := os.ReadFile(cronFile)
 		t.Fatalf("crontab was rewritten after a failed read: %q\n%s", body, text)
 	}
-	if !strings.Contains(text, "读取 crontab 失败") || !strings.Contains(text, "Permission denied") {
+	if !strings.Contains(text, "Failed to read crontab") || !strings.Contains(text, "Permission denied") {
 		t.Fatalf("read failure not reported:\n%s", text)
 	}
 }
@@ -345,10 +345,10 @@ exit 22
 		t.Fatalf("service install failed: %v\n%s", err, out)
 	}
 	text := string(out)
-	if strings.Contains(text, "Failed to connect to bus") || strings.Contains(text, "不能安装常驻服务") {
+	if strings.Contains(text, "Failed to connect to bus") || strings.Contains(text, "cannot install a persistent service") {
 		t.Fatalf("installer stopped on a missing init system:\n%s", text)
 	}
-	if !strings.Contains(text, "安装完成，已在后台运行") {
+	if !strings.Contains(text, "Install complete; running in the background") {
 		t.Fatalf("background start not reported:\n%s", text)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -462,7 +462,7 @@ exit 0
 	if err != nil {
 		t.Fatalf("service install failed: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "退出登录后服务仍会保持运行") || !strings.Contains(out, "systemd 服务已安装并启动") {
+	if !strings.Contains(out, "the service will keep running after logout") || !strings.Contains(out, "systemd service installed and started") {
 		t.Fatalf("linger was not reported:\n%s", out)
 	}
 	if !strings.Contains(log, "loginctl enable-linger tester") || !strings.Contains(log, "sudo -n systemctl start user@4242.service") || !strings.Contains(log, "systemctl --user enable agentflow-runner.service") {

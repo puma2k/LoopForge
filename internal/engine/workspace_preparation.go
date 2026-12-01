@@ -42,11 +42,11 @@ func (e *Engine) acquireConversationEnvironment(ctx context.Context, run domain.
 		run = latest
 	}
 	if e.foreignWorkspaceBind(run) || e.defaultExecutionRunner(run) != "" {
-		return nil, fmt.Errorf("工作区属于其他执行实例")
+		return nil, fmt.Errorf("Workspace belongs to another execution instance")
 	}
 	if !run.WorkspaceCleanedAt.IsZero() {
 		if meta, saved := e.repo.WorkspaceCheckpoint(run.ID); saved && meta.SavedAt != nil {
-			return nil, fmt.Errorf("工作区已回收，请先恢复快照后再打开环境")
+			return nil, fmt.Errorf("Workspace was reclaimed; restore a snapshot before opening the environment")
 		}
 	}
 	e.runEnvMu.Lock()
@@ -121,18 +121,18 @@ func (e *Engine) preparedWorkspaceRequest(run domain.Run, request domain.RunnerW
 	var runner domain.Runner
 	if runnerID != "" {
 		if run.ExecutionContext.RunnerWorkspaceLayout != domain.RunnerWorkspaceLayoutShared && len(runtime.PreparationNodes(runtime.WorkspacePreparationWorkflow(run.WorkflowSnapshot))) > 0 {
-			return request, fmt.Errorf("此历史运行使用逐节点工作区，不能自动重建共享环境；请重新发起一次运行")
+			return request, fmt.Errorf("This historical run used per-node workspaces and cannot automatically rebuild a shared environment; start a new run")
 		}
 		var ok bool
 		runner, ok = e.repo.Runner(runnerID)
 		if run.IsWorkspace() && (!ok || !runner.SupportsConversationWorkspace()) {
-			return request, fmt.Errorf("对话工作区需要执行机器升级至 %s", domain.RunnerVersionConversationWorkspace)
+			return request, fmt.Errorf("Conversation workspaces require executor machine version %s", domain.RunnerVersionConversationWorkspace)
 		}
 		if !ok || !runner.SupportsWorkspacePreparation() {
-			return request, fmt.Errorf("执行机器需升级至 %s 才能准备环境或打开沙箱终端", domain.RunnerVersionWorkspacePreparation)
+			return request, fmt.Errorf("Executor machine must be upgraded to %s to prepare the environment or open a sandbox terminal", domain.RunnerVersionWorkspacePreparation)
 		}
 		if sharesWorkspace(run) && !runner.SupportsWorkspaceOwnerPreparation() {
-			return request, fmt.Errorf("执行机器需升级至 %s 才能操作共享父工作区中的子 LOOP 环境", domain.RunnerVersionWorkspaceOwnerPreparation)
+			return request, fmt.Errorf("Executor machine must be upgraded to %s to operate child LOOP environments in a shared parent workspace", domain.RunnerVersionWorkspaceOwnerPreparation)
 		}
 	}
 	spec, err := e.runnerSandboxSpec(run)
@@ -156,7 +156,7 @@ func (e *Engine) preparedWorkspaceRequest(run domain.Run, request domain.RunnerW
 			}
 		}
 		if !found {
-			return request, fmt.Errorf("节点未启用工作区重建执行")
+			return request, fmt.Errorf("Node does not enable workspace rebuild execution")
 		}
 	}
 	request.Workflow = &wf
@@ -228,7 +228,7 @@ func (e *Engine) remoteWorkspacePreparation(ctx context.Context, run domain.Run,
 		return state, runnerWorkspaceResponseError(response)
 	}
 	if state.Status == "" {
-		return state, fmt.Errorf("执行端尚不支持工作区准备，请更新执行器")
+		return state, fmt.Errorf("Executor does not support workspace preparation yet; update the executor")
 	}
 	return state, nil
 }
@@ -238,7 +238,7 @@ func (e *Engine) remoteWorkspacePreparation(ctx context.Context, run domain.Run,
 func (e *Engine) WorkspacePreparationStatus(ctx context.Context, id string) (runtime.WorkspacePreparationStatus, error) {
 	run, ok := e.repo.RunState(id)
 	if !ok {
-		return runtime.WorkspacePreparationStatus{}, fmt.Errorf("运行不存在")
+		return runtime.WorkspacePreparationStatus{}, fmt.Errorf("run not found")
 	}
 	if e.defaultExecutionRunner(run) != "" || e.foreignWorkspaceBind(run) {
 		return e.remoteWorkspacePreparation(ctx, run, domain.RunnerWorkspaceOperationPreparationStatus)
@@ -251,7 +251,7 @@ func (e *Engine) WorkspacePreparationStatus(ctx context.Context, id string) (run
 	scopeEnv := e.runEnvs[id]
 	e.runEnvMu.Unlock()
 	if scopeEnv == nil {
-		return runtime.WorkspacePreparationStatus{Status: "unprepared", Error: "执行环境尚未检查；文件仍可浏览", Steps: []runtime.WorkspacePreparationStep{}}, nil
+		return runtime.WorkspacePreparationStatus{Status: "unprepared", Error: "Execution environment not checked yet; files can still be browsed", Steps: []runtime.WorkspacePreparationStep{}}, nil
 	}
 	state := runtime.ReadWorkspacePreparationStatus(root, scopeEnv.ID())
 	if state.Status == "preparing" {
@@ -261,7 +261,7 @@ func (e *Engine) WorkspacePreparationStatus(ctx context.Context, id string) (run
 		e.runEnvMu.Unlock()
 		if !active {
 			state.Status = "unprepared"
-			state.Error = "上次工作区准备已中断，请重新准备"
+			state.Error = "Previous workspace preparation was interrupted; prepare again"
 		}
 	}
 
@@ -271,11 +271,11 @@ func (e *Engine) WorkspacePreparationStatus(ctx context.Context, id string) (run
 		e.runEnvMu.Unlock()
 		reason := ""
 		if env == nil {
-			reason = "执行环境尚未检查；文件仍可浏览"
+			reason = "Execution environment not checked yet; files can still be browsed"
 		} else {
 			epoch, err := runtime.ReadSandboxEnvironmentIdentity(ctx, env.sandbox)
 			if err != nil || !runtime.WorkspacePreparationReusable(state, workspacePreparationPlan(run), run.RepositoryContexts(), epoch) {
-				reason = "执行环境或准备配置已变化，需要重新准备"
+				reason = "Execution environment or preparation config changed; prepare again"
 			}
 		}
 		if reason != "" {
@@ -295,7 +295,7 @@ func (e *Engine) WorkspacePreparationStatus(ctx context.Context, id string) (run
 func (e *Engine) EnsureWorkspaceReady(ctx context.Context, id string) (runtime.WorkspacePreparationStatus, error) {
 	run, ok := e.repo.RunState(id)
 	if !ok {
-		return runtime.WorkspacePreparationStatus{}, fmt.Errorf("运行不存在")
+		return runtime.WorkspacePreparationStatus{}, fmt.Errorf("run not found")
 	}
 	if e.defaultExecutionRunner(run) != "" || e.foreignWorkspaceBind(run) {
 		return e.remoteWorkspacePreparation(ctx, run, domain.RunnerWorkspaceOperationPrepare)
@@ -319,7 +319,7 @@ func (e *Engine) EnsureWorkspaceReady(ctx context.Context, id string) (runtime.W
 		if state.Status != "preparing" && runtime.WorkspacePreparationTrivial(workspacePreparationPlan(run)) {
 			return runtime.WorkspacePreparationStatus{Status: "ready", Steps: []runtime.WorkspacePreparationStep{}}, nil
 		}
-		return runtime.WorkspacePreparationStatus{Status: "unprepared", Error: "成员或终端正在使用工作区，请结束当前操作后重新准备", Steps: []runtime.WorkspacePreparationStep{}}, fmt.Errorf("成员或终端正在使用工作区，请结束当前操作后重新准备")
+		return runtime.WorkspacePreparationStatus{Status: "unprepared", Error: "A member or terminal is using the workspace; finish the current operation before preparing again", Steps: []runtime.WorkspacePreparationStep{}}, fmt.Errorf("A member or terminal is using the workspace; finish the current operation before preparing again")
 	}
 	return e.prepareLocalEnvironment(ctx, run, env)
 }
@@ -353,7 +353,7 @@ func (e *Engine) PrepareNodeWorkspace(ctx context.Context, run domain.Run, env *
 		if err == nil && runtime.WorkspacePreparationReusable(state, workspacePreparationPlan(run), run.RepositoryContexts(), epoch) {
 			return state, nil
 		}
-		return state, fmt.Errorf("正在协作的工作区环境发生变化，请等待当前分工结束后重新准备")
+		return state, fmt.Errorf("The collaborative workspace environment changed; wait until the current assignment ends, then prepare again")
 	}
 	return e.prepareLocalEnvironment(ctx, run, env)
 }
@@ -404,7 +404,7 @@ func (e *Engine) HandlePreparedWorkspaceTerminal(ctx context.Context, run domain
 	env := e.runEnvs[id]
 	e.runEnvMu.Unlock()
 	if env == nil {
-		return runtime.TerminalResult{}, fmt.Errorf("工作区环境尚未准备，请重新打开终端")
+		return runtime.TerminalResult{}, fmt.Errorf("Workspace environment is not prepared yet; reopen the terminal")
 	}
 	if env.Driver() == domain.SandboxDriverDocker {
 		// Keep the readiness check and PTY launch on the same container. This
@@ -419,7 +419,7 @@ func (e *Engine) HandlePreparedWorkspaceTerminal(ctx context.Context, run domain
 	epoch, err := runtime.ReadSandboxEnvironmentIdentity(ctx, env.sandbox)
 	trivial := len(run.WorkflowSnapshot.Nodes) > 0 && runtime.WorkspacePreparationTrivial(workspacePreparationPlan(run))
 	if !trivial && (err != nil || state.Status != "ready" || state.Environment != epoch) {
-		return runtime.TerminalResult{}, fmt.Errorf("工作区执行环境已变化，请重新准备后打开终端")
+		return runtime.TerminalResult{}, fmt.Errorf("Workspace execution environment changed; prepare again before opening a terminal")
 	}
 	return pool.HandleSandboxWithGit(e.withSSHKnownHosts(ctx), env.sandbox, scope, req, nil, credentials)
 }
@@ -429,7 +429,7 @@ func (e *Engine) HandlePreparedWorkspaceTerminal(ctx context.Context, run domain
 func (e *Engine) TrustedWorkspaceRequest(id string, request domain.RunnerWorkspaceRequest) (domain.RunnerWorkspaceRequest, error) {
 	run, ok := e.repo.RunState(id)
 	if !ok {
-		return request, fmt.Errorf("运行不存在")
+		return request, fmt.Errorf("run not found")
 	}
 	return e.preparedWorkspaceRequest(run, request)
 }
@@ -514,7 +514,7 @@ func (e *Engine) recordNodeWorkspacePreparation(ctx context.Context, run domain.
 			return err
 		}
 		if response.Error != "" {
-			return fmt.Errorf("记录工作区重建步骤失败：%s", response.Error)
+			return fmt.Errorf("Failed to record workspace rebuild step: %s", response.Error)
 		}
 		return nil
 	}

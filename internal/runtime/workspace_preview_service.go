@@ -21,7 +21,7 @@ func WorkspacePreviewService(ctx context.Context, sandbox Sandbox, req domain.Wo
 	}
 	sb, ok := unwrapSandbox(sandbox).(*dockerSandbox)
 	if !ok {
-		return state, errors.New("持续预览仅支持 Docker 工作区")
+		return state, errors.New("Persistent preview supports only Docker workspaces")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -30,10 +30,10 @@ func WorkspacePreviewService(ctx context.Context, sandbox Sandbox, req domain.Wo
 		dockerConversationProcessSupervisor, dockerConversationProcessStop,
 	}}, nil)
 	if err != nil {
-		return state, fmt.Errorf("操作预览服务 %s 失败: %w: %s", req.Name, err, strings.TrimSpace(out))
+		return state, fmt.Errorf("Failed to operate preview service %s: %w: %s", req.Name, err, strings.TrimSpace(out))
 	}
 	if err := json.Unmarshal([]byte(out), &state); err != nil {
-		return state, fmt.Errorf("读取预览服务 %s 状态失败: %w", req.Name, err)
+		return state, fmt.Errorf("Failed to read preview service %s status: %w", req.Name, err)
 	}
 	return state, nil
 }
@@ -84,7 +84,7 @@ def stop_service():
             result=subprocess.run([sys.executable,'-c',stop,record_path],
                 capture_output=True,text=True,timeout=9)
             if result.returncode!=0 and supervisor_status(record_path)=='running':
-                raise RuntimeError(result.stderr.strip() or '预览服务未停止')
+                raise RuntimeError(result.stderr.strip() or 'preview service did not stop')
 
 def start():
     stop_service()
@@ -96,12 +96,12 @@ def start():
     deadline=time.monotonic()+5
     while not os.path.exists(path):
         if process.poll() is not None:
-            raise RuntimeError('预览服务进程未启动')
+            raise RuntimeError('preview service process did not start')
         if time.monotonic()>=deadline:
             process.terminate()
             process.wait(timeout=7)
             clear()
-            raise RuntimeError('预览服务启动超时')
+            raise RuntimeError('preview service start timed out')
         time.sleep(0.02)
 
 with open(os.path.join(directory,'lock'),'a') as lock:

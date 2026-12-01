@@ -11,11 +11,11 @@ func TestPlatformRequirementTAPDIDIsMetricsOnly(t *testing.T) {
 		t.Fatalf("metric TAPD ID = %q", got)
 	}
 	block := issue.IdentityBlock()
-	if !strings.Contains(block, "统计关联 TAPD ID：1001") || strings.Contains(block, "回写") {
+	if !strings.Contains(block, "Analytics-linked TAPD ID: 1001") || strings.Contains(block, "回写") {
 		t.Fatalf("manual metrics link must not instruct write-back: %s", block)
 	}
 	issue.TapdID = ""
-	if issue.RequirementTAPDID() != "" || !strings.Contains(issue.IdentityBlock(), "外部 ID：无") {
+	if issue.RequirementTAPDID() != "" || !strings.Contains(issue.IdentityBlock(), "External ID: none") {
 		t.Fatalf("unbound platform issue is valid: %+v", issue)
 	}
 	issue.Source = "tapd"

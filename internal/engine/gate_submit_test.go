@@ -53,7 +53,7 @@ func TestSubmitGateInstructionExplainsReworkAvailability(t *testing.T) {
 		}
 	}
 	withoutTarget := appendSubmitGateInstruction("task", "", false)
-	if !strings.Contains(withoutTarget, "rework：本节点没有配置返工目标，不可选择") {
+	if !strings.Contains(withoutTarget, "rework: this node has no reject target configured, so rework is not allowed") {
 		t.Fatalf("missing no-target warning:\n%s", withoutTarget)
 	}
 }

@@ -29,7 +29,7 @@ func (h *assistantHandlers) newExecutionTarget(userID int64, projectID string, r
 	switch target.Pool {
 	case domain.ExecutionModeCloud:
 		if target.RunnerID != "" {
-			return nil, fmt.Errorf("云端机器由平台分配")
+			return nil, fmt.Errorf("Cloud machines are assigned by the platform")
 		}
 		if h.engine != nil {
 			var err error
@@ -41,13 +41,13 @@ func (h *assistantHandlers) newExecutionTarget(userID int64, projectID string, r
 	case domain.ExecutionModeRunner:
 		runner, ok := h.repo.Runner(target.RunnerID)
 		if !ok || !h.repo.CanUseConversationRunner(runner, projectID, userID) {
-			return nil, fmt.Errorf("无权使用此执行机器")
+			return nil, fmt.Errorf("No permission to use this execution machine")
 		}
 		if !runner.SupportsConversationCLI() {
-			return nil, fmt.Errorf("执行机器需升级至 %s 才能执行对话", domain.RunnerVersionConversationCLI)
+			return nil, fmt.Errorf("Upgrade the execution machine to %s to run conversations", domain.RunnerVersionConversationCLI)
 		}
 	default:
-		return nil, fmt.Errorf("无效的执行机器")
+		return nil, fmt.Errorf("Invalid execution machine")
 	}
 	return &target, nil
 }
@@ -123,7 +123,7 @@ func assistantSupportsRunnerLogin(engine string) bool {
 func (h *assistantHandlers) sessionMode(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return
 	}
 	owner, _, err := h.conversationScope(c, c.Param("id"), "", "", user.ID)
@@ -133,11 +133,11 @@ func (h *assistantHandlers) sessionMode(c *gin.Context) {
 	}
 	saved, ok := h.repo.AssistantSession(owner, c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "会话不存在"})
+		c.JSON(404, gin.H{"error": "Session not found"})
 		return
 	}
 	if g, ok := h.readGeneration(owner, saved.ID); ok && g.Status == "running" {
-		c.JSON(409, gin.H{"error": "请先停止当前生成再切换模式"})
+		c.JSON(409, gin.H{"error": "Stop the current generation before switching modes"})
 		return
 	}
 	var body struct {
@@ -153,24 +153,24 @@ func (h *assistantHandlers) sessionMode(c *gin.Context) {
 		}
 		run, exists := h.repo.RunState(runID)
 		if !exists || run.ExecutionContext.ExecutionRunnerID != saved.Execution().RunnerID {
-			c.JSON(409, gin.H{"error": "工作区与会话不在同一执行机器"})
+			c.JSON(409, gin.H{"error": "Workspace and session are not on the same execution machine"})
 			return
 		}
 		if run.IsPersonalWorkspace() && (user.ID != saved.UserID || !conversationMayBind(saved, run, saved.ProjectID)) {
-			c.JSON(403, gin.H{"error": "无权访问个人工作区"})
+			c.JSON(403, gin.H{"error": "No access to personal workspace"})
 			return
 		}
 		if !run.IsWorkspace() && !sopStopped(run) {
-			c.JSON(409, gin.H{"error": "请先暂停或接管 LOOP，再进入工作区模式"})
+			c.JSON(409, gin.H{"error": "Pause or take over the LOOP before entering workspace mode"})
 			return
 		}
 		if h.engine == nil {
-			c.JSON(409, gin.H{"error": "工作区引擎不可用"})
+			c.JSON(409, gin.H{"error": "Workspace engine unavailable"})
 			return
 		}
 		request, err := h.engine.TrustedWorkspaceRequest(runID, domain.RunnerWorkspaceRequest{})
 		if err != nil || request.Sandbox == nil || !domain.ConversationSandboxDriver(request.Sandbox.Profile.Driver) {
-			c.JSON(409, gin.H{"error": "对话工作区只支持 Docker 或 native 沙箱"})
+			c.JSON(409, gin.H{"error": "Conversation workspaces only support Docker or native sandboxes"})
 			return
 		}
 	}

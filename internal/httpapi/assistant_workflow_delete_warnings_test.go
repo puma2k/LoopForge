@@ -19,7 +19,7 @@ func TestWorkflowDeleteWarnings(t *testing.T) {
 	}
 	h := &assistantHandlers{deps: &deps{repo: st}}
 
-	if warnings := h.workflowDeleteWarnings("no-such"); len(warnings) != 1 || !strings.Contains(warnings[0], "不存在") {
+	if warnings := h.workflowDeleteWarnings("no-such"); len(warnings) != 1 || !strings.Contains(warnings[0], "does not exist") {
 		t.Fatalf("missing workflow warnings = %#v", warnings)
 	}
 
@@ -51,10 +51,10 @@ func TestWorkflowDeleteWarnings(t *testing.T) {
 	if len(warnings) != 2 {
 		t.Fatalf("warnings = %#v", warnings)
 	}
-	if !strings.Contains(warnings[0], "还有 2 个进行中的运行") {
+	if !strings.Contains(warnings[0], "2 in-progress runs") {
 		t.Fatalf("running warning = %q", warnings[0])
 	}
-	if !strings.Contains(warnings[1], "1 个未关闭的 Issue 绑定（i-open）") {
+	if !strings.Contains(warnings[1], "open Issues (i-open)") {
 		t.Fatalf("bound issue warning = %q", warnings[1])
 	}
 	if got := h.assistantDraftWarnings(assistantDraft{Tool: "workflows_delete", Query: map[string]any{"id": "wf"}}); strings.Join(got, "|") != strings.Join(warnings, "|") {

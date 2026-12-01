@@ -163,7 +163,7 @@ func (e *Engine) downloadConversationCheckpoint(ctx context.Context, run domain.
 			return err
 		}
 		if len(legacy.Checkpoint) == 0 || len(legacy.Checkpoint) > runtime.WorkspaceCheckpointMaxBytes {
-			return fmt.Errorf("执行机器返回无效工作区快照；请更新执行器以支持分块快照")
+			return fmt.Errorf("Executor machine returned an invalid workspace snapshot; update the executor to support chunked snapshots")
 		}
 		_, err = destination.Write(legacy.Checkpoint)
 		return err

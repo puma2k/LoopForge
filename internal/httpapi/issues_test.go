@@ -54,7 +54,7 @@ func TestIssueDispatchCreatesTaskAndRun(t *testing.T) {
 	if !ok {
 		t.Fatal("dispatch did not create workflow run")
 	}
-	if !strings.Contains(run.Input, "需求身份（平台权威，禁止忽略）") || !strings.Contains(run.Input, "平台工作项：iss-audit") || !strings.Contains(run.Input, "来源：本地") || strings.Contains(run.Input, "回写") {
+	if !strings.Contains(run.Input, "Issue identity (platform authoritative; do not ignore)") || !strings.Contains(run.Input, "Platform work item: iss-audit") || !strings.Contains(run.Input, "Source: Local") || strings.Contains(run.Input, "回写") {
 		t.Fatalf("local issue identity missing from input: %s", run.Input)
 	}
 	deadline := time.Now().Add(2 * time.Second)
@@ -106,8 +106,8 @@ func TestDispatchTAPDIssuePutsStoryIdentityInInput(t *testing.T) {
 		t.Fatal("dispatch did not create run")
 	}
 	for _, want := range []string{
-		"需求身份（平台权威，禁止忽略）",
-		"外部 ID：1010000000100001887",
+		"Issue identity (platform authoritative; do not ignore)",
+		"External ID: 1010000000100001887",
 		"https://tapd.example.com/tapd_fe/10000000/story/detail/1010000000100001887",
 	} {
 		if !strings.Contains(run.Input, want) {
@@ -250,7 +250,7 @@ func TestIssueDispatchRejectsMissingOwnerAndResponsibleUser(t *testing.T) {
 	}
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	result := requestJSON[map[string]string](t, h, http.MethodPost, "/api/issues/ownerless-issue/dispatch", map[string]any{}, http.StatusConflict)
-	if !strings.Contains(result["error"], "项目未配置 Owner") {
+	if !strings.Contains(result["error"], "Project has no Owner") {
 		t.Fatalf("unexpected error: %q", result["error"])
 	}
 }
@@ -559,7 +559,7 @@ func TestAgentAPIOnlyAcceptsBuiltInCLIs(t *testing.T) {
 	h := New(s, engine.New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 
 	rejected := requestJSON[map[string]string](t, h, http.MethodPut, "/api/agents", map[string]any{"id": "custom-cli", "name": "Custom CLI", "projectId": "platform", "executorId": "custom"}, http.StatusBadRequest)
-	if !strings.Contains(rejected["error"], "不支持的 CLI") {
+	if !strings.Contains(rejected["error"], "Unsupported CLI") {
 		t.Fatalf("unknown CLI error = %q", rejected["error"])
 	}
 	for _, executor := range repo.BuiltInExecutors() {
@@ -1064,7 +1064,7 @@ func TestIssueStatusFromLatestTask(t *testing.T) {
 	if got := issueStatusFromLatestTask(closed, "completed"); got != "closed" {
 		t.Fatalf("closed Gongfeng issue should stay closed, got %q", got)
 	}
-	tapdClosed := domain.Issue{Source: "tapd", Status: "blocked", ExternalRef: &domain.ExternalRef{Source: "tapd", ExternalState: "已关闭"}}
+	tapdClosed := domain.Issue{Source: "tapd", Status: "blocked", ExternalRef: &domain.ExternalRef{Source: "tapd", ExternalState: "closed"}}
 	if got := issueStatusFromLatestTask(tapdClosed, "running"); got != "closed" {
 		t.Fatalf("closed TAPD issue should stay closed, got %q", got)
 	}
@@ -1303,7 +1303,7 @@ func TestGongfengClosedIssueRejectsDispatch(t *testing.T) {
 	}
 	resp := requestJSON[map[string]any](t, h, http.MethodPost, "/api/issues/"+closed.ID+"/dispatch", map[string]any{}, http.StatusConflict)
 	errMsg, _ := resp["error"].(string)
-	if !strings.Contains(errMsg, "已关闭") {
+	if !strings.Contains(errMsg, "closed") {
 		t.Fatalf("unexpected error: %+v", resp)
 	}
 	stored, _ := s.Issue(closed.ID)
@@ -1357,7 +1357,7 @@ func TestGongfengClosedIssueRejectsRetry(t *testing.T) {
 
 	resp := requestJSON[map[string]any](t, h, http.MethodPost, "/api/runs/run-failed/retry", map[string]any{"reason": "from UI"}, http.StatusConflict)
 	errMsg, _ := resp["error"].(string)
-	if !strings.Contains(errMsg, "已关闭") {
+	if !strings.Contains(errMsg, "closed") {
 		t.Fatalf("retry on closed issue must 409, got %+v", resp)
 	}
 	run, _ := s.Run("run-failed")
@@ -1387,7 +1387,7 @@ func TestMergedTAPDDeliveryRequiresExplicitReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocked := requestJSON[map[string]any](t, h, http.MethodPost, "/api/issues/"+issue.ID+"/dispatch", map[string]any{"rerun": true}, http.StatusConflict)
-	if !strings.Contains(blocked["error"].(string), "重新打开") {
+	if !strings.Contains(blocked["error"].(string), "reopen it before starting a LOOP") {
 		t.Fatalf("unexpected dispatch error: %+v", blocked)
 	}
 	reopened := requestJSON[domain.Issue](t, h, http.MethodPost, "/api/issues/"+issue.ID+"/reopen", map[string]any{}, http.StatusOK)
@@ -1530,7 +1530,7 @@ func TestAppendClarificationDescriptionReplacesPreviousBlock(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	got = appendClarificationDescription(got, "第二轮结论")
-	if strings.Count(got, "## LoopForge 澄清结论") != 1 || strings.Contains(got, "第一轮结论") || !strings.Contains(got, "第二轮结论") {
+	if strings.Count(got, "## LoopForge Clarify conclusion") != 1 || strings.Contains(got, "第一轮结论") || !strings.Contains(got, "第二轮结论") {
 		t.Fatalf("replace failed: %q", got)
 	}
 }
@@ -1820,7 +1820,7 @@ func TestSaveAfterClarificationDoesNotRecreateOrDeleteTAPDIssue(t *testing.T) {
 		"id":          issue.ID,
 		"projectId":   "platform",
 		"title":       "澄清后改标题",
-		"description": "补充说明",
+		"description": " a note",
 		"priority":    "high",
 		"status":      "todo",
 		"kind":        "requirement",
@@ -1994,7 +1994,7 @@ func TestImportTAPDIssueUsesHandlerThenImporter(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	for _, user := range []domain.User{
-		{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "项目负责人"},
+		{StaffID: 3101, LoginName: "tapd-owner", ChineseName: "Project owner"},
 		{StaffID: 3102, LoginName: "importer", ChineseName: "导入人"},
 		{StaffID: 3103, LoginName: "example-maintainer", ChineseName: "示例用户"},
 	} {
@@ -2194,7 +2194,7 @@ func TestCodeBuddyInternetEnvironmentIsNormalizedOrRejected(t *testing.T) {
 	// A typo would make the CLI quietly call the international edition, so nothing is saved.
 	for _, raw := range []string{"intranet", "selfhosted", "国内"} {
 		rec := put(raw)
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "网络环境") {
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "network environment") {
 			t.Fatalf("environment %q status=%d body=%s", raw, rec.Code, rec.Body.String())
 		}
 	}

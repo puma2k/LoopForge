@@ -18,7 +18,7 @@ func normalizeIssueBaseBranch(raw string) (string, error) {
 		return "", nil
 	}
 	if !domain.ValidGitBranchName(branch) {
-		return "", fmt.Errorf("工作分支名称无效，请填写已有分支名称，例如 feature/my-feature")
+		return "", fmt.Errorf("The working branch name is invalid, please fill in the existing branch name, such as feature/my-feature")
 	}
 	return branch, nil
 }
@@ -28,13 +28,13 @@ func validateIssueBaseBranchRepositories(branch string, repositories []domain.Re
 		return nil
 	}
 	if len(repositories) == 0 {
-		return fmt.Errorf("指定已有工作分支前请先选择代码仓库")
+		return fmt.Errorf("Please select a code repository before specifying an existing working branch.")
 	}
 	if len(repositories) > 1 {
-		return fmt.Errorf("baseBranch 仅支持单个代码仓库；多个仓库请通过 repositoryBranches 分别指定继续开发分支")
+		return fmt.Errorf("baseBranch only supports a single code repository; for multiple repositories, please specify separate development branches through repositoryBranches")
 	}
 	if issueSharedBranch(branch, repositories[0]) {
-		return fmt.Errorf("不能直接在共享分支 %s 上开发，请填写已有功能分支或留空从配置主分支新建工作分支", branch)
+		return fmt.Errorf("You cannot develop directly on the shared branch %s. Please fill in the existing function branch or leave it blank to create a new working branch from the configuration master branch.", branch)
 	}
 	return nil
 }
@@ -73,14 +73,14 @@ func normalizeIssueRepositoryBranches(issue *domain.Issue, repositories []domain
 	for id, raw := range issue.RepositoryBranches {
 		repository, ok := bound[id]
 		if !ok {
-			return fmt.Errorf("继续开发分支指定了未绑定的代码仓库 %s", id)
+			return fmt.Errorf("The continued development branch specifies an unbound code repository %s", id)
 		}
 		branch, err := normalizeIssueBaseBranch(raw)
 		if err == nil {
 			err = validateIssueBaseBranchRepositories(branch, []domain.Repository{repository})
 		}
 		if err != nil {
-			return fmt.Errorf("仓库 %s：%w", repository.Name, err)
+			return fmt.Errorf("Repository %s: %w", repository.Name, err)
 		}
 		if branch != "" {
 			branches[id] = branch

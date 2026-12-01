@@ -32,7 +32,7 @@ func TestConversationRequirementIssueDefaults(t *testing.T) {
 	if op.Actor != "爱丽丝" || op.ActorUserID != 7 || op.Action != "create" || op.At.IsZero() {
 		t.Fatalf("operation = %+v", op)
 	}
-	if op.Detail != "对话「修登录页」中识别为需求并创建，在对话工作区 ws-1 直接改代码" {
+	if op.Detail != `conversation "修登录页" recognized and created as an issue in the conversation workspace ws-1 edit code directly` {
 		t.Fatalf("detail = %q", op.Detail)
 	}
 }
@@ -52,12 +52,12 @@ func TestConversationRequirementIssueFallbacks(t *testing.T) {
 	if op.Actor != "alice" {
 		t.Fatalf("actor must fall back to the login name, got %q", op.Actor)
 	}
-	if op.Detail != "对话中识别为需求并创建，在对话工作区 ws-2 直接改代码" {
+	if op.Detail != "Recognized and created as an issue in chat, in the conversation workspace ws-2 edit code directly" {
 		t.Fatalf("detail = %q", op.Detail)
 	}
 
 	titled := conversationRequirementIssue(s, domain.Run{ID: "ws-3"}, domain.AssistantSession{Title: strings.Repeat("题", 50)}, conversationRequirement{Title: "t"})
-	want := "对话「" + truncateRunes(strings.Repeat("题", 50), 40) + "」中识别为需求并创建，在对话工作区 ws-3 直接改代码"
+	want := "conversation \"" + truncateRunes(strings.Repeat("题", 50), 40) + "\" recognized and created as an issue in the conversation workspace ws-3 edit code directly"
 	if got := titled.Operations[0].Detail; got != want {
 		t.Fatalf("detail = %q, want %q", got, want)
 	}

@@ -51,7 +51,7 @@ func TestReceiptBeforeModelAndFinalReplacesSameStream(t *testing.T) {
 	service.URL = "ws" + strings.TrimPrefix(srv.URL, "http")
 	release := make(chan struct{})
 	service.Generate = func(ctx context.Context, _ domain.NotificationBot, _ domain.BotConversation, _ []domain.BotInteraction, _ domain.BotInteraction) (string, error) {
-		ReportProgress(ctx, "正在查询平台")
+		ReportProgress(ctx, "Querying the platform")
 		select {
 		case <-release:
 			return "实际查询结果", nil
@@ -81,7 +81,7 @@ func TestReceiptBeforeModelAndFinalReplacesSameStream(t *testing.T) {
 	if err = json.Unmarshal(first.Body, &initial); err != nil {
 		t.Fatal(err)
 	}
-	if first.Cmd != "aibot_respond_msg" || first.Headers.RequestID != "original-request" || initial.Stream.Finish || initial.Stream.Content != "已收到，正在处理…" {
+	if first.Cmd != "aibot_respond_msg" || first.Headers.RequestID != "original-request" || initial.Stream.Finish || initial.Stream.Content != "Received; processing…" {
 		t.Fatalf("receipt: %+v %s", first, first.Body)
 	}
 	intermediate := read()
@@ -92,7 +92,7 @@ func TestReceiptBeforeModelAndFinalReplacesSameStream(t *testing.T) {
 		}
 	}
 	_ = json.Unmarshal(intermediate.Body, &progress)
-	if progress.Stream.ID != initial.Stream.ID || progress.Stream.Finish || !strings.Contains(progress.Stream.Content, "正在查询平台") {
+	if progress.Stream.ID != initial.Stream.ID || progress.Stream.Finish || !strings.Contains(progress.Stream.Content, "Querying the platform") {
 		t.Fatalf("progress: %s", intermediate.Body)
 	}
 	close(release)
@@ -155,7 +155,7 @@ func TestCanceledProgressStillFinishesOriginalStream(t *testing.T) {
 	if err = ws.stream(expired, item, "正在处理", false); err == nil {
 		t.Fatal("expected cancellation")
 	}
-	if err = ws.stream(ctx, item, "本次处理已超时", true); err != nil {
+	if err = ws.stream(ctx, item, "This turn timed out", true); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
@@ -168,7 +168,7 @@ func TestCanceledProgressStillFinishesOriginalStream(t *testing.T) {
 			}
 		}
 		_ = json.Unmarshal(f.Body, &body)
-		if body.Stream.ID != item.ID || (i == 1 && (!body.Stream.Finish || body.Stream.Content != "本次处理已超时")) {
+		if body.Stream.ID != item.ID || (i == 1 && (!body.Stream.Finish || body.Stream.Content != "This turn timed out")) {
 			t.Fatal(string(f.Body))
 		}
 	}

@@ -53,7 +53,7 @@ func TestMainBotLegacyArtifactRepairExplainsPartialRebuild(t *testing.T) {
 		Restored []string `json:"restoredArtifacts"`
 		Snapshot bool     `json:"workspaceRestored"`
 	}
-	if json.Unmarshal([]byte(raw), &payload) != nil || payload.Snapshot || len(payload.Restored) != 1 || !strings.Contains(payload.Notice, "不是完整历史工作区快照恢复") {
+	if json.Unmarshal([]byte(raw), &payload) != nil || payload.Snapshot || len(payload.Restored) != 1 || !strings.Contains(payload.Notice, "not a full historical workspace snapshot") {
 		t.Fatal(raw)
 	}
 	if design, _ := os.ReadFile(filepath.Join(workspace, "design.md")); string(design) != "historical design" {

@@ -58,7 +58,7 @@ func TestBotUsesBoundSenderIdentityAutoModeAndSharedChatContext(t *testing.T) {
 		if user.ID != 43 || user.CodeBuddyAPIKey != "other-key" || user.CodeBuddyInternetEnvironment != "ioa" {
 			t.Fatal("wrong credentials")
 		}
-		if !strings.Contains(prompt, "当前审批模式为「完全权限」") || !strings.Contains(prompt, "发送者 new-wecom-user") || !strings.Contains(prompt, "历史回复") {
+		if !strings.Contains(prompt, "Full access") || !strings.Contains(prompt, "Sender new-wecom-user") || !strings.Contains(prompt, "历史回复") {
 			t.Fatal("missing shared context or auto mode")
 		}
 		agentToolSessions.mu.Lock()
@@ -194,7 +194,7 @@ func TestCardActionsAreScopedAndCannotApproveAnotherAttempt(t *testing.T) {
 		t.Fatal("foreign chat used card")
 	}
 	reply, err := h.handleBotCardAction(context.Background(), bot, item, conv)
-	if err != nil || !strings.Contains(reply, "操作已完成") {
+	if err != nil || !strings.Contains(reply, "action completed") {
 		t.Fatal(reply, err)
 	}
 	updated, _ := s.RunState(run.ID)
@@ -202,7 +202,7 @@ func TestCardActionsAreScopedAndCannotApproveAnotherAttempt(t *testing.T) {
 		t.Fatal("button did not approve")
 	}
 	reply, _ = h.handleBotCardAction(context.Background(), bot, item, conv)
-	if !strings.Contains(reply, "过期") {
+	if !strings.Contains(reply, "expired") {
 		t.Fatal("duplicate card remained actionable")
 	}
 	updated.Status = "waiting"
@@ -239,7 +239,7 @@ func TestBotMissingSubmissionRetriesOnlyTerminalStep(t *testing.T) {
 		if calls == 1 {
 			return "请稍等，我正在查询项目的运行记录。", nil
 		}
-		if strings.Contains(prompt, "原始查询标记") || !strings.Contains(prompt, "不要重新查询") {
+		if strings.Contains(prompt, "原始查询标记") || !strings.Contains(prompt, "do not re-query") {
 			t.Fatal("retry restarted task", prompt)
 		}
 		agentToolSessions.mu.Lock()
@@ -298,7 +298,7 @@ func TestBotUnboundAndMissingCredentialsNeverUseOwner(t *testing.T) {
 		t.Fatal("unbound actor reached model")
 		return "", nil
 	}
-	reply, err := h.generateBotReply(context.Background(), bot, domain.BotConversation{}, nil, domain.BotInteraction{SenderID: "unknown", Content: "创建需求"})
+	reply, err := h.generateBotReply(context.Background(), bot, domain.BotConversation{}, nil, domain.BotInteraction{SenderID: "unknown", Content: "Create requirements"})
 	if err != nil || !strings.Contains(reply, "bot-bind.html#request=") {
 		t.Fatal(reply, err)
 	}
@@ -306,8 +306,8 @@ func TestBotUnboundAndMissingCredentialsNeverUseOwner(t *testing.T) {
 		t.Fatal("unbound user used owner")
 	}
 	s.UpdateUserCredentials(43, repo.UserCredentialUpdate{CodeBuddyAPIKeyClear: true})
-	reply, err = h.generateBotReply(context.Background(), bot, domain.BotConversation{}, nil, domain.BotInteraction{SenderID: "new-wecom-user", Content: "创建需求"})
-	if err != nil || !strings.Contains(reply, "你的平台账号尚未配置") {
+	reply, err = h.generateBotReply(context.Background(), bot, domain.BotConversation{}, nil, domain.BotInteraction{SenderID: "new-wecom-user", Content: "Create requirements"})
+	if err != nil || !strings.Contains(reply, "Your platform account has no credentials") {
 		t.Fatal(reply, err)
 	}
 	project, _ := s.Project("p")
@@ -324,7 +324,7 @@ func TestUnboundCardActorCannotMutateRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply, err := h.handleBotCardAction(context.Background(), bot, domain.BotInteraction{SenderID: "unknown", Action: "approve"}, domain.BotConversation{})
-	if err != botinteraction.ErrCardActionDeferred || !strings.Contains(reply, "关联你的平台账号") {
+	if err != botinteraction.ErrCardActionDeferred || !strings.Contains(reply, "platform account") {
 		t.Fatal(reply, err)
 	}
 	after, _ := s.RunState(run.ID)

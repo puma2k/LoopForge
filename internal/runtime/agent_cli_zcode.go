@@ -79,7 +79,7 @@ func applyZCodeCredential(home AgentCLIHome, homeEnv, key, baseURL, protocol, mo
 	// endpoint, while a custom endpoint has no model we could guess.
 	if model == "" || model == "default" {
 		if baseURL != "" {
-			return nil, nil, fmt.Errorf("%s 需要指定模型", AgentCLILabel(AgentCLIZCode))
+			return nil, nil, fmt.Errorf("%s requires a model to be specified", AgentCLILabel(AgentCLIZCode))
 		}
 		model = zcodeDefaultModel
 	}
@@ -226,7 +226,7 @@ func (z *zcodeStream) translate(s *ClaudeStream, raw map[string]any) []string {
 		failure, _ := payload["error"].(map[string]any)
 		message := stringValue(failure["message"])
 		if message == "" {
-			message = "ZCode 本轮执行失败"
+			message = "ZCode failed for this turn"
 		}
 		// assistant_failure.go recognises a rejected key by this wording.
 		if attribution, _ := failure["attribution"].(map[string]any); int64Value(attribution["statusCode"]) == 401 {

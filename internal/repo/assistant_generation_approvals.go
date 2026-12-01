@@ -37,10 +37,10 @@ func (r *AssistantRepo) updateNativeApprovals(owner int64, session, generation s
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		var row assistantGenerationRow
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ? AND user_id = ? AND generation_id = ?", session, owner, generation).Take(&row).Error; err != nil {
-			return fmt.Errorf("本轮已结束，审批已失效")
+			return fmt.Errorf("This round has ended; the approval is no longer valid")
 		}
 		if requireLive && !r.nativeApprovalGenerationActive(tx, row) {
-			return fmt.Errorf("本轮已结束，审批已失效")
+			return fmt.Errorf("This round has ended; the approval is no longer valid")
 		}
 		payload := generationPayload(row)
 		if err := update(&payload); err != nil {
@@ -54,7 +54,7 @@ func (r *AssistantRepo) updateNativeApprovals(owner int64, session, generation s
 
 func (r *AssistantRepo) CreateNativeApproval(owner int64, session, phase string, item domain.AssistantNativeApproval) error {
 	if item.GenerationID == "" || item.ID == "" || phase == "" || item.ActorID <= 0 || item.Tool == "" || !json.Valid(item.Input) {
-		return fmt.Errorf("原生工具审批参数无效")
+		return fmt.Errorf("Native tool approval parameters are invalid")
 	}
 	digest := sha256.Sum256(item.Input)
 	inputDigest := hex.EncodeToString(digest[:])
@@ -64,7 +64,7 @@ func (r *AssistantRepo) CreateNativeApproval(owner int64, session, phase string,
 				continue
 			}
 			if old.Phase != phase || old.ActorID != item.ActorID || old.Tool != item.Tool || old.InputDigest != inputDigest {
-				return fmt.Errorf("审批调用标识已被其他操作使用")
+				return fmt.Errorf("Approval call id is already used by another operation")
 			}
 			return nil // A transport retry is still the same invocation.
 		}
@@ -106,11 +106,11 @@ func (r *AssistantRepo) PendingNativeApprovals(owner int64, session string) []do
 
 func (r *AssistantRepo) DecideNativeApproval(owner, actor int64, session, id, decision string) error {
 	if decision != "allow" && decision != "deny" {
-		return fmt.Errorf("无效审批结果")
+		return fmt.Errorf("Invalid approval result")
 	}
 	var row assistantGenerationRow
 	if err := r.DB.Where("session_id = ? AND user_id = ?", session, owner).Take(&row).Error; err != nil {
-		return fmt.Errorf("本轮已结束，审批已失效")
+		return fmt.Errorf("This round has ended; the approval is no longer valid")
 	}
 	return r.updateNativeApprovals(owner, session, row.GenerationID, true, func(payload *assistantGenerationPayload) error {
 		for i := range payload.NativeApprovals {
@@ -119,7 +119,7 @@ func (r *AssistantRepo) DecideNativeApproval(owner, actor int64, session, id, de
 				continue
 			}
 			if item.Decision != "pending" && item.Decision != decision {
-				return fmt.Errorf("审批已作出不同决定")
+				return fmt.Errorf("A different approval decision was already made")
 			}
 			item.Decision = decision
 			// Keep only the exact-input digest for transport retries once the
@@ -127,7 +127,7 @@ func (r *AssistantRepo) DecideNativeApproval(owner, actor int64, session, id, de
 			item.Input = nil
 			return nil
 		}
-		return fmt.Errorf("审批已失效或不属于当前发起人")
+		return fmt.Errorf("Approval is invalid or does not belong to the current initiator")
 	})
 }
 

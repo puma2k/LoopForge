@@ -45,11 +45,11 @@ func assistantPlatformResultForModel(tool, text string) string {
 	return fitAssistantToolResult(tool, beijingTimestamps(text))
 }
 
-var assistantWeekdays = [...]string{"日", "一", "二", "三", "四", "五", "六"}
+var assistantWeekdays = [...]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
 // assistantClockNote tells the model the current Beijing time and how to state
 // times, so "today", "just now" and run timings match the user's clock.
 func assistantClockNote() string {
 	now := assistantNow().In(assistantClock)
-	return "\n当前北京时间：" + now.Format("2006-01-02 15:04") + "（星期" + assistantWeekdays[now.Weekday()] + "）。回复里的时间一律用北京时间（UTC+8）表述，不要写 UTC；平台工具结果里的时间戳已换算为 +08:00，直接照读即可。"
+	return "\nCurrent Beijing time: " + now.Format("2006-01-02 15:04") + " (" + assistantWeekdays[now.Weekday()] + "). Always express times in the reply as Beijing time (UTC+8), never UTC; timestamps in platform tool results are already converted to +08:00—read them as-is."
 }

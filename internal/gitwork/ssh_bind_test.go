@@ -166,7 +166,7 @@ func TestPlatformSSHKnownHostsAreScopedAndTakePrecedence(t *testing.T) {
 		t.Fatalf("revocation was lost on dispatch: %+v", revoked)
 	}
 	t.Setenv(SSHKnownHostsEnv, "")
-	if _, err := sshHostKeys(WithSSHKnownHosts(t.Context(), revoked), []SSHRemote{repo}); err == nil || !strings.Contains(err.Error(), "未获信任") {
+	if _, err := sshHostKeys(WithSSHKnownHosts(t.Context(), revoked), []SSHRemote{repo}); err == nil || !strings.Contains(err.Error(), "is not trusted") {
 		t.Fatalf("a revocation was treated as a trusted host key: %v", err)
 	}
 }
@@ -211,7 +211,7 @@ func TestUnreadablePlatformSSHKnownHostsFailsClosed(t *testing.T) {
 	}
 	t.Setenv(SSHKnownHostsEnv, "")
 	ctx := WithSSHKnownHosts(t.Context(), platform)
-	if _, err := sshHostKeys(ctx, []SSHRemote{{Host: "github.com", Port: "22"}}); err == nil || !strings.Contains(err.Error(), "无法读取平台") {
+	if _, err := sshHostKeys(ctx, []SSHRemote{{Host: "github.com", Port: "22"}}); err == nil || !strings.Contains(err.Error(), "Could not read the host key file specified by platform") {
 		t.Fatalf("platform read failure was hidden: %v", err)
 	}
 }
@@ -284,7 +284,7 @@ func TestOversizedPlatformSSHKnownHostsFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := WithSSHKnownHosts(t.Context(), platform)
-	if _, err := sshHostKeys(ctx, []SSHRemote{{Host: host, Port: "22"}}); err == nil || !strings.Contains(err.Error(), "超过大小上限") {
+	if _, err := sshHostKeys(ctx, []SSHRemote{{Host: host, Port: "22"}}); err == nil || !strings.Contains(err.Error(), "exceed the size limit") {
 		t.Fatalf("oversized platform pins were silently bypassed: %v", err)
 	}
 }

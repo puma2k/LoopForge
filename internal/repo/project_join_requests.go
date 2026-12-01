@@ -37,7 +37,7 @@ func (r *ProjectsRepo) CreateProjectJoinRequest(projectID string, userID int64, 
 		var project projectRow
 		if err := r.locking(tx).Where("id = ?", projectID).Take(&project).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return apperr.New(apperr.NotFound, "项目不存在")
+				return apperr.New(apperr.NotFound, "Project does not exist")
 			}
 			return err
 		}
@@ -46,22 +46,22 @@ func (r *ProjectsRepo) CreateProjectJoinRequest(projectID string, userID int64, 
 		}
 		_ = jsonUnmarshal(project.Payload, &archived)
 		if archived.ArchivedAt != nil {
-			return apperr.New(apperr.NotFound, "项目不存在或已删除")
+			return apperr.New(apperr.NotFound, "Project does not exist or was deleted")
 		}
 		if project.OwnerUserID != nil && *project.OwnerUserID == userID {
-			return apperr.New(apperr.Conflict, "你已经是该项目的 Owner")
+			return apperr.New(apperr.Conflict, "You are already an Owner of this project")
 		}
 		var members int64
 		if err := tx.Model(&projectMemberRow{}).Where("project_id = ? AND user_id = ?", projectID, userID).Count(&members).Error; err != nil {
 			return err
 		}
 		if members > 0 {
-			return apperr.New(apperr.Conflict, "你已经是该项目的成员")
+			return apperr.New(apperr.Conflict, "You are already a member of this project")
 		}
 		var pending projectJoinRequestRow
 		err := tx.Where("project_id = ? AND user_id = ? AND status = ?", projectID, userID, domain.JoinRequestPending).Take(&pending).Error
 		if err == nil {
-			return apperr.New(apperr.Conflict, "已有待审批的申请，请等待处理").With("requestId", pending.ID)
+			return apperr.New(apperr.Conflict, "A pending request already exists; wait for it to be handled").With("requestId", pending.ID)
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -117,17 +117,17 @@ func (r *ProjectsRepo) ReviewProjectJoinRequest(id, reviewerID int64, admin, app
 	err := r.DB.Transaction(func(tx *gorm.DB) error {
 		if err := r.locking(tx).Where("id = ?", id).Take(&out).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return apperr.New(apperr.NotFound, "申请不存在")
+				return apperr.New(apperr.NotFound, "Request does not exist")
 			}
 			return err
 		}
 		if out.Status != domain.JoinRequestPending {
-			return apperr.New(apperr.Conflict, "申请已处理，请刷新后查看")
+			return apperr.New(apperr.Conflict, "Request already handled; refresh to view")
 		}
 		var project projectRow
 		if err := r.locking(tx).Where("id = ?", out.ProjectID).Take(&project).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return apperr.New(apperr.NotFound, "项目不存在或已删除")
+				return apperr.New(apperr.NotFound, "Project does not exist or was deleted")
 			}
 			return err
 		}
@@ -136,7 +136,7 @@ func (r *ProjectsRepo) ReviewProjectJoinRequest(id, reviewerID int64, admin, app
 			return err
 		}
 		if p.ArchivedAt != nil {
-			return apperr.New(apperr.NotFound, "项目不存在或已删除")
+			return apperr.New(apperr.NotFound, "Project does not exist or was deleted")
 		}
 		p.OwnerID = 0
 		if project.OwnerUserID != nil {
@@ -148,19 +148,19 @@ func (r *ProjectsRepo) ReviewProjectJoinRequest(id, reviewerID int64, admin, app
 			return err
 		}
 		if !admin && !domain.CanReviewProjectJoin(p, reviewerID) {
-			return apperr.New(apperr.Forbidden, "只有项目 Owner、维护者或平台管理员可以审批加入申请")
+			return apperr.New(apperr.Forbidden, "Only project Owners, maintainers, or platform admins can approve join requests")
 		}
 		if approve {
 			var valid bool
 			role, valid = domain.NormalizeProjectMemberRole(role)
 			if !valid {
-				return apperr.New(apperr.Invalid, "角色只能是 maintainer、member 或 viewer")
+				return apperr.New(apperr.Invalid, "Role must be maintainer, member, or viewer")
 			}
 			if role == domain.ProjectRoleMaintainer && !admin && p.OwnerID != reviewerID {
-				return apperr.New(apperr.Forbidden, "只有项目 Owner 或平台管理员可以授予维护者角色")
+				return apperr.New(apperr.Forbidden, "Only project Owners or platform admins can grant the maintainer role")
 			}
 			if p.OwnerID == out.UserID || domain.ProjectMemberRole(p, out.UserID) != "" {
-				return apperr.New(apperr.Conflict, "申请人已是项目 Owner 或成员，请刷新后查看")
+				return apperr.New(apperr.Conflict, "Applicant is already a project Owner or member; refresh to view")
 			}
 		}
 		now := timePtr(time.Now().UTC())
@@ -190,12 +190,12 @@ func (r *ProjectsRepo) WithdrawProjectJoinRequest(id, userID int64) (domain.Proj
 	err := r.DB.Transaction(func(tx *gorm.DB) error {
 		if err := r.locking(tx).Where("id = ?", id).Take(&out).Error; err != nil || out.UserID != userID {
 			if err == nil || errors.Is(err, gorm.ErrRecordNotFound) {
-				return apperr.New(apperr.NotFound, "申请不存在")
+				return apperr.New(apperr.NotFound, "Request does not exist")
 			}
 			return err
 		}
 		if out.Status != domain.JoinRequestPending {
-			return apperr.New(apperr.Conflict, "申请已处理，无法撤回")
+			return apperr.New(apperr.Conflict, "Request already handled; cannot withdraw")
 		}
 		now := timePtr(time.Now().UTC())
 		out.Status, out.Updated = domain.JoinRequestWithdrawn, now

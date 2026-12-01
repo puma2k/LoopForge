@@ -35,7 +35,7 @@ func TestPickedPageElementsBecomeTurnContext(t *testing.T) {
 	if ref.ProjectID != "" || ref.Element == nil || len([]rune(ref.Element.HTML)) > 4001 {
 		t.Fatalf("canonical %+v", ref)
 	}
-	for _, want := range []string{"原生预览", "button#save 「保存」", "src/Settings.tsx:42", "SaveButton", "http://localhost:5173/settings", `"selector":"#save"`} {
+	for _, want := range []string{"native preview", "button#save 「保存」", "src/Settings.tsx:42", "SaveButton", "http://localhost:5173/settings", `"selector":"#save"`} {
 		if !strings.Contains(req.contextText, want) {
 			t.Fatalf("context misses %q: %s", want, req.contextText)
 		}

@@ -40,7 +40,7 @@ func TestPutAssistantTaskStoresNormalizedReferences(t *testing.T) {
 
 	c, rec = cvAContext(t, http.MethodPut, "/api/assistant/tasks", `{"id":"ref-bad","name":"job","prompt":"do it","projectId":"ref-put-home","intervalSec":60,"references":[{"type":"element","id":"x"}]}`, &user)
 	h.putTask(c)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "无效") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Invalid") {
 		t.Fatalf("invalid reference put = %d %s", rec.Code, rec.Body.String())
 	}
 	if _, err := loadAssistantTask(h.repo, user.ID, "ref-bad"); err == nil {

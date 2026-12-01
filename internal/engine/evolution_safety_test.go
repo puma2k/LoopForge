@@ -30,7 +30,7 @@ func TestEvolutionReplayRejectsExternalWorkflows(t *testing.T) {
 	}{
 		{"repository", func(_ *domain.WorkflowDefinition, _ *domain.AgentDefinition, r *domain.Run) {
 			r.Repository.RepositoryID = "bound-repo"
-		}, "代码仓库"},
+		}, "code repository"},
 		{"current script", func(w *domain.WorkflowDefinition, _ *domain.AgentDefinition, _ *domain.Run) {
 			w.Nodes[0].Type = "script"
 			w.Nodes[0].Script = "exit 0"
@@ -38,13 +38,13 @@ func TestEvolutionReplayRejectsExternalWorkflows(t *testing.T) {
 		{"nested SOP", func(w *domain.WorkflowDefinition, _ *domain.AgentDefinition, _ *domain.Run) { w.Nodes[0].Type = "sop" }, "sop"},
 		{"external credential", func(w *domain.WorkflowDefinition, _ *domain.AgentDefinition, _ *domain.Run) {
 			w.Nodes[0].CredentialEnv = map[string]string{"TOKEN": "deployment"}
-		}, "外部凭据"},
+		}, "external credentials"},
 		{"hook", func(_ *domain.WorkflowDefinition, a *domain.AgentDefinition, _ *domain.Run) {
 			a.Hooks = []domain.AgentHook{{ID: "hook", Name: "Hook", Event: "Stop", Language: "shell", Script: "exit 0"}}
-		}, "生命周期脚本"},
+		}, "lifecycle scripts"},
 		{"MR verification", func(_ *domain.WorkflowDefinition, a *domain.AgentDefinition, _ *domain.Run) {
 			a.Verification = []domain.VerificationGate{{ID: "mr", Mode: "mr"}}
-		}, "MR 验证"},
+		}, "MR verification"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w, a := wf, agent
@@ -188,7 +188,7 @@ func TestEvolutionReplayRunnerDispatchHasNoExternalBindings(t *testing.T) {
 	run.ExecutionContext.ProjectID, run.ExecutionContext.Purpose = "welcome", domain.RunPurposeEvolutionReplay
 	node := domain.WorkflowNode{ID: "work", Type: "agent"}
 	sb := &runEnvironment{credentials: runtime.RunCredentials{Codex: runtime.ProviderCredential{APIKey: "model-test"}}}
-	if _, err := e.dispatchRunnerTask(context.Background(), runner.ID, run, node, sb, "workspace", domain.ExecutorDefinition{Kind: "codex"}, domain.AgentDefinition{ID: "role"}, domain.AgentAssetBundle{}, "test", "inv", runtime.InvocationOptions{}, nil); err == nil || !strings.Contains(err.Error(), "本机登录") {
+	if _, err := e.dispatchRunnerTask(context.Background(), runner.ID, run, node, sb, "workspace", domain.ExecutorDefinition{Kind: "codex"}, domain.AgentDefinition{ID: "role"}, domain.AgentAssetBundle{}, "test", "inv", runtime.InvocationOptions{}, nil); err == nil || !strings.Contains(err.Error(), "local login") {
 		t.Fatalf("replay used machine login: %v", err)
 	}
 	runner.Runtimes[0].AuthMode = domain.RuntimeAuthPersonal

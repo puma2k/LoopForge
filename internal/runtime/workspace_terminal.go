@@ -48,7 +48,7 @@ type TerminalResult struct {
 func (p *TerminalPool) Handle(root, scope string, req domain.WorkspaceTerminalRequest, release func()) (TerminalResult, error) {
 	return p.handle(scope, req, release, func() (*exec.Cmd, string, error) {
 		if info, err := os.Stat(root); err != nil || !info.IsDir() {
-			return nil, "", fmt.Errorf("工作区不可用")
+			return nil, "", fmt.Errorf("Workspace unavailable")
 		}
 		home, err := os.MkdirTemp("", "agentflow-terminal-home-")
 		if err != nil {
@@ -142,7 +142,7 @@ func (p *TerminalPool) handle(scope string, req domain.WorkspaceTerminalRequest,
 			}
 		}
 		if count >= 2 || len(p.sessions) >= 64 {
-			return TerminalResult{}, fmt.Errorf("终端数量已达上限，请先关闭已有终端")
+			return TerminalResult{}, fmt.Errorf("Terminal limit reached; close an existing terminal first")
 		}
 		cmd, home, err := openCommand()
 		if err != nil {
@@ -170,7 +170,7 @@ func (p *TerminalPool) handle(scope string, req domain.WorkspaceTerminalRequest,
 				if n > 0 {
 					s.mu.Lock()
 					if len(s.output)+n > 256*1024 {
-						s.output = []byte("\r\n[输出过多，较早内容已省略]\r\n")
+						s.output = []byte("\r\n[Output truncated; earlier content omitted]\r\n")
 					}
 					s.output = append(s.output, buf[:n]...)
 					s.mu.Unlock()
@@ -185,7 +185,7 @@ func (p *TerminalPool) handle(scope string, req domain.WorkspaceTerminalRequest,
 	}
 	s := p.sessions[req.ID]
 	if s == nil || s.scope != scope {
-		return TerminalResult{}, fmt.Errorf("终端已关闭或无权访问")
+		return TerminalResult{}, fmt.Errorf("Terminal is closed or access is denied")
 	}
 	s.timer.Reset(ttl)
 	switch req.Operation {
@@ -206,7 +206,7 @@ func (p *TerminalPool) handle(scope string, req domain.WorkspaceTerminalRequest,
 		return result, nil
 	case "input":
 		if len(req.Data) > 32768 {
-			return TerminalResult{}, fmt.Errorf("终端输入过长")
+			return TerminalResult{}, fmt.Errorf("Terminal input too long")
 		}
 		written := make(chan error, 1)
 		go func() { _, err := s.file.Write([]byte(req.Data)); written <- err }()
@@ -217,7 +217,7 @@ func (p *TerminalPool) handle(scope string, req domain.WorkspaceTerminalRequest,
 			}
 		case <-time.After(2 * time.Second):
 			s.stop()
-			return TerminalResult{}, fmt.Errorf("终端输入超时，连接已关闭")
+			return TerminalResult{}, fmt.Errorf("Terminal input timed out; connection closed")
 		}
 
 	case "resize":
@@ -229,7 +229,7 @@ func (p *TerminalPool) handle(scope string, req domain.WorkspaceTerminalRequest,
 		s.timer.Stop()
 		s.stop()
 	default:
-		return TerminalResult{}, fmt.Errorf("未知终端操作")
+		return TerminalResult{}, fmt.Errorf("Unknown terminal operation")
 	}
 	return TerminalResult{ID: req.ID}, nil
 }
@@ -238,7 +238,7 @@ func terminalTTL(req domain.WorkspaceTerminalRequest) (time.Duration, error) {
 	if !req.ExpiresAt.IsZero() {
 		left := time.Until(req.ExpiresAt) - time.Second
 		if left <= 0 {
-			return 0, fmt.Errorf("工作区编辑会话已过期，请重新打开终端")
+			return 0, fmt.Errorf("Workspace edit session expired; reopen the terminal")
 		}
 		if left < ttl {
 			ttl = left

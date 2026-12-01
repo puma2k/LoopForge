@@ -24,7 +24,7 @@ func (h *assistantHandlers) handleDiscordTask(ctx context.Context, bot domain.No
 		return "", false
 	}
 	if desc == "" {
-		return "用法：`/task 需求描述`\n会在当前项目创建需求并按频道/默认/项目 SOP 启动。描述当作普通文本，不会当命令执行。", true
+		return "Usage: `/task requirement description`\nThe requirement will be created in the current project and started by channel/default/project SOP. The description is treated as ordinary text and will not be executed as a command.", true
 	}
 	if utf8.RuneCountInString(desc) > discordTaskDescMax {
 		desc = truncateRunes(desc, discordTaskDescMax)
@@ -42,7 +42,7 @@ func (h *assistantHandlers) handleDiscordTask(ctx context.Context, bot domain.No
 
 	switch bot.EffectiveWriteApproval() {
 	case domain.BotWriteReadOnly:
-		return "当前 Bot 为只读模式：`/task` 需要创建需求并启动 SOP。请到平台页面操作，或让管理员将写入策略改为「网页确认」或「自动执行」。", true
+		return "Currently Bot is in read-only mode: `/task` needs to create requirements and start SOP. Please go to the platform page to operate, or ask the administrator to change the writing strategy to \"Webpage Confirmation\" or \"Automatic Execution\".", true
 	case domain.BotWriteConfirm:
 		body, err := json.Marshal(map[string]any{
 			"projectId": bot.ProjectID, "title": title, "description": desc,
@@ -50,9 +50,9 @@ func (h *assistantHandlers) handleDiscordTask(ctx context.Context, bot domain.No
 			"assigneeUserId": user.ID, "priority": "medium", "status": "todo",
 		})
 		if err != nil {
-			return "准备需求草稿失败，请稍后重试或到平台页面手动创建。", true
+			return "Failed to prepare the requirement draft, please try again later or go to the platform page to create it manually.", true
 		}
-		head := "已准备创建需求「" + title + "」。"
+		head := "Ready to create requirement \"" + title + "\"."
 		return head + h.confirmBotDrafts(ctx, bot, user, item, []assistantDraft{{Tool: "issues_save", Body: body}}), true
 	}
 
@@ -74,11 +74,11 @@ func (h *assistantHandlers) handleDiscordTask(ctx context.Context, bot domain.No
 	}
 	issue.AppendOperation(domain.IssueOperation{
 		Actor: actor, ActorUserID: user.ID, Action: "create",
-		Detail: "Discord /task 创建需求",
+		Detail: "Discord /task created requirement",
 		ActorChannel: bot.ChannelKind(), ActorSender: item.SenderID, ActorSenderName: item.SenderName,
 	})
 	if err := h.repo.PutIssue(issue); err != nil {
-		return "创建需求失败，请稍后重试或到平台页面手动创建。", true
+		return "Failed to create the requirement, please try again later or go to the platform page to create it manually.", true
 	}
 	stored, ok := h.repo.Issue(issue.ID)
 	if !ok {
@@ -102,10 +102,10 @@ func (h *assistantHandlers) handleDiscordTask(ctx context.Context, bot domain.No
 	})
 	label := h.botIssueTitle(stored)
 	if err != nil {
-		return "已创建需求 " + label + "，但启动 SOP 失败：" + truncateRunes(err.Error(), 200) + "。可在平台手动启动。", true
+		return "Created requirement " + label + ", but failed to start SOP: " + truncateRunes(err.Error(), 200) + ". You can start it manually on the platform.", true
 	}
 	runURL, issueURL := discordTaskLinks(h, stored, task)
-	steps := []string{"已创建需求 " + label, "已启动 SOP" + botRunLabel(task.RunID)}
+	steps := []string{"Created requirement " + label, "Started SOP " + botRunLabel(task.RunID)}
 	return FormatDiscordTaskProgress(steps, runURL, issueURL, ""), true
 }
 
@@ -185,26 +185,26 @@ func FormatDiscordTaskProgress(steps []string, runURL, prURL, errMsg string) str
 		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString("运行：")
+		b.WriteString("Run: ")
 		b.WriteString(u)
 	}
 	if u := strings.TrimSpace(prURL); u != "" {
 		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString("链接：")
+		b.WriteString("Link: ")
 		b.WriteString(u)
 	}
 	if msg := strings.TrimSpace(errMsg); msg != "" {
 		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString("错误：")
+		b.WriteString("Error: ")
 		b.WriteString(msg)
 	}
 	out := b.String()
 	if out == "" {
-		out = "任务已受理。"
+		out = "The task has been accepted."
 	}
 	chunks := botinteraction.ChunkDiscordMessage(out, botinteraction.DiscordMaxTextLength)
 	if len(chunks) == 0 {

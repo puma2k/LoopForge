@@ -21,11 +21,11 @@ import (
 func DiscoverRunnerLoginModels(ctx context.Context, provider, binary string) ([]domain.CLIModel, error) {
 	login, ok := runnerLoginSpec(provider)
 	if !ok {
-		return nil, fmt.Errorf("该 CLI 暂不支持获取账号模型")
+		return nil, fmt.Errorf("This CLI does not support listing account models yet")
 	}
 	root, err := os.MkdirTemp("", "loopforge-login-models-")
 	if err != nil {
-		return nil, fmt.Errorf("无法创建模型查询目录")
+		return nil, fmt.Errorf("Unable to create model query directory")
 	}
 	defer os.RemoveAll(root)
 	cleanup, loginEnv, err := prepareConversationRunnerLogin(root, login, true)
@@ -63,11 +63,11 @@ func DiscoverRunnerLoginModels(ctx context.Context, provider, binary string) ([]
 		cmd.Dir, cmd.Env, cmd.WaitDelay = root, environment, time.Second
 		output, err := cmd.Output()
 		if err != nil || len(output) > 2<<20 {
-			return nil, fmt.Errorf("Antigravity 无法返回账号模型，请检查执行机器上的 CLI 版本和登录状态")
+			return nil, fmt.Errorf("Antigravity could not return account models; check the CLI version and login state on the executor machine")
 		}
 		models := antigravityLoginModels(string(output))
 		if len(models) == 0 {
-			return nil, fmt.Errorf("Antigravity 未返回可用的账号模型")
+			return nil, fmt.Errorf("Antigravity returned no usable account models")
 		}
 		return models, nil
 	}
@@ -79,7 +79,7 @@ func DiscoverRunnerLoginModels(ctx context.Context, provider, binary string) ([]
 			LoggedIn bool `json:"loggedIn"`
 		}
 		if err != nil || json.Unmarshal(output, &auth) != nil || !auth.LoggedIn {
-			return nil, fmt.Errorf("执行机器上的 Claude Code 登录态不可用，请检查 CLI 版本和账号登录")
+			return nil, fmt.Errorf("Claude Code login state on the executor machine is unavailable; check the CLI version and account login")
 		}
 	}
 	cmd := exec.CommandContext(ctx, binary, args...)
@@ -87,16 +87,16 @@ func DiscoverRunnerLoginModels(ctx context.Context, provider, binary string) ([]
 	cmd.WaitDelay = time.Second
 	input, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, fmt.Errorf("无法连接 %s 查询模型", login.label)
+		return nil, fmt.Errorf("Unable to connect to %s to query models", login.label)
 	}
 	defer input.Close()
 	output, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, fmt.Errorf("无法读取 %s 的模型列表", login.label)
+		return nil, fmt.Errorf("Unable to read the model list for %s", login.label)
 	}
 	defer output.Close()
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("无法启动 %s 查询模型", login.label)
+		return nil, fmt.Errorf("Unable to start %s to query models", login.label)
 	}
 	defer func() { cancel(); _ = cmd.Wait() }()
 	scanner := bufio.NewScanner(io.LimitReader(output, 2<<20))
@@ -109,10 +109,10 @@ func DiscoverRunnerLoginModels(ctx context.Context, provider, binary string) ([]
 		models = claudeLoginModels(send, scanner)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("查询 %s 模型超时", login.label)
+		return nil, fmt.Errorf("Timed out querying %s models", login.label)
 	}
 	if models == nil {
-		return nil, fmt.Errorf("%s 无法返回账号模型，请检查执行机器上的 CLI 版本和登录状态", login.label)
+		return nil, fmt.Errorf("%s could not return account models; check the CLI version and login state on the executor machine", login.label)
 	}
 	return models, nil
 }

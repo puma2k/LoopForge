@@ -10,7 +10,7 @@ import (
 // (Feishu and DingTalk write confirmations, chat clarification). Events of
 // the run are sent back to that conversation, whatever the LOOP's own
 // notification settings are. One row per started run, plus one per created
-// requirement (RunID empty) so "澄清这个需求" can find it.
+// requirement (RunID empty) so "clarify this requirement" can find it.
 type BotChatOrigin struct {
 	ID             string    `json:"id"`
 	ConfigID       string    `json:"configId"`
@@ -33,7 +33,7 @@ const NotificationOriginChat = "chat"
 const (
 	BotClarifyAnalyzing = "analyzing" // a round is being analyzed
 	BotClarifyAsking    = "asking"    // questions are out, answers are collected
-	BotClarifyPaused    = "paused"    // no answer for a while; "继续澄清" resumes
+	BotClarifyPaused    = "paused"    // no answer for a while; "continue clarifying" resumes
 	BotClarifyConcluded = "concluded" // the analysis is ready, waiting to be saved
 	BotClarifySaving    = "saving"    // a save is in progress (at most once)
 	BotClarifySaved     = "saved"
@@ -73,8 +73,7 @@ type BotClarifySession struct {
 	Questions    []BotClarifyQuestion `json:"questions,omitempty"`
 	// General holds answers that name no question (private chat).
 	General []BotClarifyAnswer `json:"general,omitempty"`
-	// Pending are messages the Bot asked the speaker about ("这是对 Q2 的
-	// 回答吗？").
+	// Pending are messages the Bot asked the speaker about ("is this the answer to Q2?").
 	Pending []BotClarifyPending `json:"pending,omitempty"`
 	Summary string              `json:"summary,omitempty"`
 	Error   string              `json:"error,omitempty"`
@@ -156,7 +155,7 @@ func QuestionLabels(ns []int) string {
 	for _, n := range ns {
 		parts = append(parts, "Q"+strconv.Itoa(n))
 	}
-	return strings.Join(parts, "、")
+	return strings.Join(parts, ", ")
 }
 
 // ClarifySaveAllowed reports whether a platform user may save a chat

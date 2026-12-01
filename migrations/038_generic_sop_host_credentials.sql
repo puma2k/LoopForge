@@ -4,7 +4,7 @@
 SET NAMES utf8mb4;
 
 SET @old_mr_auth = 'GitHub 仓库优先用已配置的 GitHub MCP，没有时用 curl 调 GitHub API，令牌取 $AGENTFLOW_GIT_TOKEN；其它托管平台用已配置的对应 MCP。';
-SET @new_mr_auth = '使用托管平台的 CLI（如 gh、glab）或已配置的 MCP，也可查阅该平台官方 API。调用 API 需要令牌时，用 git credential fill 按仓库主机获取，只在进程内存中使用。';
+SET @new_mr_auth = 'Use the host platform CLI (e.g. gh, glab) or a configured MCP, or the platform''s official API. When an API call needs a token, obtain it with git credential fill for the repo host and keep it in process memory only.';
 
 UPDATE generic_templates t
 JOIN JSON_TABLE(t.payload, '$.Agents[*]' COLUMNS (

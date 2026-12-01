@@ -259,7 +259,7 @@ func (r *BotInteractionsRepo) ClaimBotInteraction(configID string, lease BotLeas
 		switch item.Status {
 		case domain.BotSending:
 			resolved = true
-			return r.resolveUnknown(tx, &item, now, policy, "发送过程中断，平台未返回结果")
+			return r.resolveUnknown(tx, &item, now, policy, "Send interrupted; platform returned no result")
 		case domain.BotReady:
 			item.LeaseOwner, item.LeaseEpoch = lease.Owner, lease.Epoch
 			return tx.Model(&item).Updates(map[string]any{"lease_owner": lease.Owner, "lease_epoch": lease.Epoch, "updated_at": time.Now().UTC()}).Error
@@ -293,10 +293,10 @@ func (r *BotInteractionsRepo) resolveUnknown(tx *gorm.DB, item *domain.BotIntera
 	if policy.Idempotent && item.SendStartedAtUS > 0 && now+BotSendTimeoutUS < item.SendStartedAtUS+BotIdempotentWindowUS {
 		retries := item.SendAttempts - item.UndeliveredRetries - 1
 		updates["status"], updates["next_send_at_us"] = domain.BotReady, now+botBackoffUS(retries)
-		updates["last_error"] = truncateBotDetail(detail + "，将使用同一请求标识重试")
+		updates["last_error"] = truncateBotDetail(detail + "; will retry with the same request id")
 	} else {
 		updates["status"], updates["terminal_reason"] = domain.BotReplyUnknown, "delivery_unknown"
-		updates["last_error"] = truncateBotDetail(detail + "，送达结果待核对")
+		updates["last_error"] = truncateBotDetail(detail + "; delivery result needs review")
 	}
 	item.Status = updates["status"].(string)
 	return tx.Model(&domain.BotInteraction{}).Where("id = ? AND status = ?", item.ID, domain.BotSending).Updates(updates).Error
@@ -317,7 +317,7 @@ func (r *BotInteractionsRepo) RecoverBotInteractions(configID string, lease BotL
 			return err
 		}
 		for _, item := range running {
-			updates := map[string]any{"status": domain.BotReady, "reply": "上一轮处理已中断，执行结果可能已保存。请先查询状态，再决定是否继续操作。", "last_error": "执行中断", "next_send_at_us": 0, "updated_at": time.Now().UTC()}
+			updates := map[string]any{"status": domain.BotReady, "reply": "The previous round was interrupted; results may already be saved. Check status before deciding whether to continue.", "last_error": "execution interrupted", "next_send_at_us": 0, "updated_at": time.Now().UTC()}
 			if item.SendKey == "" {
 				updates["send_key"], updates["delivery_generation"] = randomHex(16), 1
 			}
@@ -330,7 +330,7 @@ func (r *BotInteractionsRepo) RecoverBotInteractions(configID string, lease BotL
 			return err
 		}
 		for i := range sending {
-			if err := r.resolveUnknown(tx, &sending[i], now, policy, "发送过程中断，平台未返回结果"); err != nil {
+			if err := r.resolveUnknown(tx, &sending[i], now, policy, "Send interrupted; platform returned no result"); err != nil {
 				return err
 			}
 		}
@@ -367,11 +367,11 @@ func (r *BotInteractionsRepo) BeginBotSend(id string, lease BotLease, policy Bot
 		}
 		if item.RouteExpiresAtUS > 0 && now+BotSendTimeoutUS >= item.RouteExpiresAtUS {
 			item.Status = domain.BotReplyFailed
-			return r.fencedUpdate(tx, id, lease, []string{domain.BotReady}, map[string]any{"status": domain.BotReplyFailed, "terminal_reason": "route_expired", "last_error": "会话回复授权已过期，结果可在记录页查看", "reply_route": clearedRoute(item.ReplyRoute)})
+			return r.fencedUpdate(tx, id, lease, []string{domain.BotReady}, map[string]any{"status": domain.BotReplyFailed, "terminal_reason": "route_expired", "last_error": "Session reply authorization expired; results are available on the records page", "reply_route": clearedRoute(item.ReplyRoute)})
 		}
 		if policy.Idempotent && item.SendStartedAtUS > 0 && now+BotSendTimeoutUS >= item.SendStartedAtUS+BotIdempotentWindowUS {
 			item.Status = domain.BotReplyUnknown
-			return r.fencedUpdate(tx, id, lease, []string{domain.BotReady}, map[string]any{"status": domain.BotReplyUnknown, "terminal_reason": "window_expired", "last_error": "已超过平台去重窗口，送达结果待核对"})
+			return r.fencedUpdate(tx, id, lease, []string{domain.BotReady}, map[string]any{"status": domain.BotReplyUnknown, "terminal_reason": "window_expired", "last_error": "Past the platform dedupe window; delivery result needs review"})
 		}
 		if item.SendKey == "" {
 			item.SendKey = randomHex(16)
@@ -431,7 +431,7 @@ func (r *BotInteractionsRepo) FinishBotSend(id string, lease BotLease, policy Bo
 			updates["terminal_reason"], updates["reply_route"] = "", clearedRoute(item.ReplyRoute)
 		case "rejected":
 			if priorSendUnknown {
-				return r.resolveUnknown(tx, &item, now, BotSendPolicy{}, out.Detail+"，此前发送结果待核对")
+				return r.resolveUnknown(tx, &item, now, BotSendPolicy{}, out.Detail+"; previous send result needs review")
 			}
 			reason := "rejected"
 			if out.Code == domain.BotTerminalTargetUnavailable || out.Code == domain.BotTerminalNotificationExpired {
@@ -443,9 +443,9 @@ func (r *BotInteractionsRepo) FinishBotSend(id string, lease BotLease, policy Bo
 				updates["status"], updates["next_send_at_us"] = domain.BotReady, now+botBackoffUS(item.UndeliveredRetries)
 				updates["undelivered_retries"], updates["last_error"] = item.UndeliveredRetries+1, truncateBotDetail(out.Detail)
 			} else if priorSendUnknown {
-				return r.resolveUnknown(tx, &item, now, BotSendPolicy{}, out.Detail+"，此前发送结果待核对")
+				return r.resolveUnknown(tx, &item, now, BotSendPolicy{}, out.Detail+"; previous send result needs review")
 			} else {
-				updates["status"], updates["terminal_reason"], updates["last_error"] = domain.BotReplyFailed, "undelivered_exhausted", truncateBotDetail("多次发送未成功："+out.Detail)
+				updates["status"], updates["terminal_reason"], updates["last_error"] = domain.BotReplyFailed, "undelivered_exhausted", truncateBotDetail("Multiple sends failed: "+out.Detail)
 			}
 		default:
 			item.Status = domain.BotSending
@@ -528,7 +528,7 @@ func (r *BotInteractionsRepo) BotInteraction(id string) (domain.BotInteraction, 
 
 // ExpireBotCard closes a notification card whose node no longer waits.
 func (r *BotInteractionsRepo) ExpireBotCard(id string) error {
-	return r.DB.Model(&domain.BotInteraction{}).Where("id = ? AND action = ? AND status IN ?", id, "notification", []string{domain.BotQueued, domain.BotRunning, domain.BotReady}).Updates(map[string]any{"status": domain.BotReplied, "last_error": "该节点已不再等待本次操作", "updated_at": time.Now().UTC()}).Error
+	return r.DB.Model(&domain.BotInteraction{}).Where("id = ? AND action = ? AND status IN ?", id, "notification", []string{domain.BotQueued, domain.BotRunning, domain.BotReady}).Updates(map[string]any{"status": domain.BotReplied, "last_error": "This node is no longer waiting for this action", "updated_at": time.Now().UTC()}).Error
 }
 
 // FailBotReply ends a ready item owned by lease without sending (for example
@@ -620,7 +620,7 @@ func (r *BotInteractionsRepo) ResendBotInteraction(id string, actor int64, actio
 		item.Status = domain.BotReady
 		item.DeliveryGeneration++
 		item.SendKey = randomHex(16)
-		result := tx.Model(&domain.BotInteraction{}).Where("id = ? AND status IN ?", id, []string{domain.BotReplyUnknown, domain.BotReplyFailed}).Updates(map[string]any{"status": domain.BotReady, "delivery_generation": item.DeliveryGeneration, "send_key": item.SendKey, "send_started_at_us": 0, "send_attempts": 0, "undelivered_retries": 0, "next_send_at_us": 0, "send_lease_until_us": 0, "lease_owner": "", "lease_epoch": 0, "terminal_reason": "", "resent_by": actor, "last_action_key": actionKey, "last_error": truncateBotDetail("人工再次发送：" + reason), "updated_at": time.Now().UTC()})
+		result := tx.Model(&domain.BotInteraction{}).Where("id = ? AND status IN ?", id, []string{domain.BotReplyUnknown, domain.BotReplyFailed}).Updates(map[string]any{"status": domain.BotReady, "delivery_generation": item.DeliveryGeneration, "send_key": item.SendKey, "send_started_at_us": 0, "send_attempts": 0, "undelivered_retries": 0, "next_send_at_us": 0, "send_lease_until_us": 0, "lease_owner": "", "lease_epoch": 0, "terminal_reason": "", "resent_by": actor, "last_action_key": actionKey, "last_error": truncateBotDetail("Manually resent: " + reason), "updated_at": time.Now().UTC()})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -684,7 +684,7 @@ func (r *BotInteractionsRepo) stopBotInteractions(tx *gorm.DB, configID, leaseKe
 	if err := tx.Model(&domain.BotInteraction{}).Where("bot_id = ? AND status IN ?", configID, cancel).Updates(cancelled).Error; err != nil {
 		return err
 	}
-	updates := map[string]any{"status": domain.BotReplyUnknown, "terminal_reason": sendingReason, "last_error": "发送过程中机器人被停用或删除，送达结果待核对", "lease_owner": "", "send_lease_until_us": 0, "updated_at": now}
+	updates := map[string]any{"status": domain.BotReplyUnknown, "terminal_reason": sendingReason, "last_error": "Bot was disabled or deleted during send; delivery result needs review", "lease_owner": "", "send_lease_until_us": 0, "updated_at": now}
 	if deleted {
 		updates["reply_route"] = ""
 	}
@@ -747,7 +747,7 @@ func (r *BotInteractionsRepo) PushResendBotInteraction(id string, actor, expecte
 		item.DeliveryGeneration++
 		item.SendKey = randomHex(16)
 		item.SendRoute = BotSendRoutePush
-		result := tx.Model(&domain.BotInteraction{}).Where("id = ? AND status = ?", id, domain.BotReplyFailed).Updates(map[string]any{"status": domain.BotReady, "delivery_generation": item.DeliveryGeneration, "send_key": item.SendKey, "send_route": BotSendRoutePush, "reply_route": "", "route_expires_at_us": 0, "send_started_at_us": 0, "send_attempts": 0, "undelivered_retries": 0, "next_send_at_us": 0, "send_lease_until_us": 0, "lease_owner": "", "lease_epoch": 0, "terminal_reason": "", "resent_by": actor, "last_action_key": actionKey, "last_error": truncateBotDetail("人工改用主动单聊发送：" + reason), "updated_at": time.Now().UTC()})
+		result := tx.Model(&domain.BotInteraction{}).Where("id = ? AND status = ?", id, domain.BotReplyFailed).Updates(map[string]any{"status": domain.BotReady, "delivery_generation": item.DeliveryGeneration, "send_key": item.SendKey, "send_route": BotSendRoutePush, "reply_route": "", "route_expires_at_us": 0, "send_started_at_us": 0, "send_attempts": 0, "undelivered_retries": 0, "next_send_at_us": 0, "send_lease_until_us": 0, "lease_owner": "", "lease_epoch": 0, "terminal_reason": "", "resent_by": actor, "last_action_key": actionKey, "last_error": truncateBotDetail("Manually resent via proactive DM: " + reason), "updated_at": time.Now().UTC()})
 		if result.Error != nil {
 			return result.Error
 		}

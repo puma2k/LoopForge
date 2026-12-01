@@ -141,7 +141,7 @@ func (e *Engine) EnsureConversationWorkspace(ctx context.Context, id, token stri
 func (e *Engine) MaterializeConversationWorkspace(ctx context.Context, id string) error {
 	run, ok := e.repo.RunState(id)
 	if !ok {
-		return fmt.Errorf("运行不存在")
+		return fmt.Errorf("run not found")
 	}
 	if !run.IsWorkspace() || sharesWorkspace(run) || !run.WorkspaceCleanedAt.IsZero() || e.foreignWorkspaceBind(run) {
 		return nil
@@ -241,7 +241,7 @@ func (e *Engine) prepareConversationWorkspace(ctx context.Context, id, token str
 	}
 	run, ok := e.repo.RunState(id)
 	if !ok {
-		return nil, fmt.Errorf("运行不存在")
+		return nil, fmt.Errorf("run not found")
 	}
 	// Readers stay available during execution; never inject prior outputs while
 	// a node is currently expected to generate its own fresh deliverables.
@@ -253,7 +253,7 @@ func (e *Engine) prepareConversationWorkspace(ctx context.Context, id, token str
 
 func (e *Engine) ensureConversationWorkspace(ctx context.Context, id, token string) error {
 	if run, ok := e.repo.RunState(id); ok && sharesWorkspace(run) {
-		return fmt.Errorf("子 LOOP 共享父任务工作区，请从父任务操作")
+		return fmt.Errorf("Child LOOP shares the parent task workspace; operate from the parent task")
 	}
 	meta, ok := e.repo.WorkspaceCheckpoint(id)
 	if !ok || meta.LeaseToken != token || meta.LeaseUntil == nil || meta.LeaseUntil.Before(time.Now()) {
@@ -265,7 +265,7 @@ func (e *Engine) ensureConversationWorkspace(ctx context.Context, id, token stri
 	}
 	run, ok := e.repo.RunState(id)
 	if !ok {
-		return fmt.Errorf("运行不存在")
+		return fmt.Errorf("run not found")
 	}
 	runner := e.defaultExecutionRunner(run)
 	if runner == "" && e.foreignWorkspaceBind(run) && (run.WorkspaceCleanedAt.IsZero() || e.workspaceBlocked(run)) {
@@ -290,7 +290,7 @@ func (e *Engine) ensureConversationWorkspace(ctx context.Context, id, token stri
 		}
 		if info, err := os.Lstat(root); err == nil {
 			if !info.IsDir() {
-				return fmt.Errorf("工作区路径不是目录")
+				return fmt.Errorf("Workspace path is not a directory")
 			}
 			if run.IsWorkspace() && run.WorkspaceRoot == "" {
 				return e.repo.RestoreCheckpointWorkspaceBinding(id, token, e.workspaceHost, e.sandboxes.Root(), time.Now().UTC())
@@ -349,12 +349,12 @@ func (e *Engine) ensureConversationWorkspace(ctx context.Context, id, token stri
 
 // ErrConversationWorkspaceBound means this process must not open a checkout
 // that a live instance still serves.
-var ErrConversationWorkspaceBound = errors.New("工作区绑定在其他 LoopForge 实例")
+var ErrConversationWorkspaceBound = errors.New("Workspace is bound to another LoopForge instance")
 
 // ErrConversationWorkspaceLost means the bound instance is gone and neither
 // the checkout nor a snapshot could be recovered. The workspace is already
 // bound to the current instance, so the next turn can start.
-var ErrConversationWorkspaceLost = errors.New("原工作区实例已下线，未保存的改动无法恢复。工作区已换到当前实例，请重试")
+var ErrConversationWorkspaceLost = errors.New("Original workspace instance is offline; unsaved changes cannot be recovered. The workspace moved to this instance; retry")
 
 // rebindOfflineConversationWorkspace moves a conversation workspace off an
 // instance that is no longer alive. A checkout still present under this
@@ -372,7 +372,7 @@ func (e *Engine) rebindOfflineConversationWorkspace(ctx context.Context, id, tok
 			return err
 		}
 	}
-	message := "原工作区实例已下线，当前实例继续使用同一目录中的检出"
+	message := "Original workspace instance is offline; this instance continues using the checkout in the same directory"
 	var lost error
 	if !hasCheckout {
 		if err := e.releaseRunEnvironment(id, !sameRoot); err != nil {
@@ -384,7 +384,7 @@ func (e *Engine) rebindOfflineConversationWorkspace(ctx context.Context, id, tok
 			if err := e.restoreConversationCheckpoint(ctx, run, local); err != nil {
 				return err
 			}
-			message = "原工作区实例已下线，已从最近一次快照恢复；快照之后的未提交改动已丢失"
+			message = "Original workspace instance is offline; restored from the latest snapshot. Uncommitted changes after that snapshot were lost"
 		} else {
 			if err := os.MkdirAll(local, 0o700); err != nil {
 				return err
@@ -587,7 +587,7 @@ func (e *Engine) cancelQueuedRunnerWorkspaceCleanup(runID string) error {
 		task, _ = e.repo.RunnerTask(task.ID)
 	}
 	if task.Status == domain.RunnerTaskLeased || task.Status == domain.RunnerTaskRunning {
-		return fmt.Errorf("工作区尚在回收，请稍后恢复：%w", repo.ErrWorkspaceInUse)
+		return fmt.Errorf("Workspace is still being reclaimed; restore later: %w", repo.ErrWorkspaceInUse)
 	}
 	return nil
 }

@@ -18,9 +18,10 @@ import (
 // supplementary information submits a "human" decision with actionRequired
 // and waits at waiting_approval; the message sent to the run's conversation
 // carries that question. A chat message answers it when it quotes the
-// message or starts with "回答：" ("回答 2：" picks one of several open
-// questions). The answer retries the same node of the same run with the
-// answer as human context, like "补充信息，重跑当前节点" on the platform.
+// message or starts with "Answer:" / legacy "回答：" ("Answer 2:" / "回答 2："
+// picks one of several open questions). The answer retries the same node of
+// the same run with the answer as human context, like "Add details and
+// rerun this node" on the platform.
 //
 // The node state is the one pending record shared with the platform page:
 // once either side answered, the node ended or the run was cancelled, the
@@ -29,9 +30,9 @@ import (
 // botNodeQuestionWindow bounds how far back open questions are looked up.
 const botNodeQuestionWindow = 7 * 24 * time.Hour
 
-var botNodeAnswerPrefix = regexp.MustCompile(`^(?:回答|答复)\s*(\d{1,2})?\s*[:：]\s*`)
+var botNodeAnswerPrefix = regexp.MustCompile(`(?i)^(?:answer|reply|回答|答复)\s*(\d{1,2})?\s*[:：]\s*`)
 
-// botNodeAnswerText splits "回答：…" / "回答 2：…" into the answer and the
+// botNodeAnswerText splits "Answer: …" / "Answer 2: …" (and Chinese 回答/答复 aliases) into the answer and the
 // picked question number (0 when none).
 func botNodeAnswerText(text string) (answer string, pick int, ok bool) {
 	m := botNodeAnswerPrefix.FindStringSubmatchIndex(text)
@@ -143,7 +144,13 @@ func (h *assistantHandlers) botQuotedNodeQuestion(bot domain.NotificationBot, co
 	if strings.Contains(quote, domain.NodeAnswerHint(domain.BotChannelWeCom, conv.ChatType)) {
 		return d, false, true
 	}
-	text := strings.TrimSpace(strings.TrimPrefix(quote, "问题："))
+	text := strings.TrimSpace(quote)
+	for _, prefix := range []string{"Question:", "问题："} {
+		if cut, ok := strings.CutPrefix(text, prefix); ok {
+			text = strings.TrimSpace(cut)
+			break
+		}
+	}
 	for _, q := range h.botOpenNodeQuestions(bot, conv, item.SenderID) {
 		prefix := []rune(q.question)
 		if strings.HasPrefix(text, string(prefix[:min(len(prefix), 15)])) {
@@ -169,7 +176,7 @@ func (h *assistantHandlers) botNodeAnswer(ctx context.Context, bot domain.Notifi
 		open := h.botOpenNodeQuestions(bot, conv, item.SenderID)
 		switch {
 		case len(open) == 0:
-			return "这个会话没有待回答的节点问题，答案未提交。问题可能已经回答、节点已结束或运行已取消，请在平台查看运行状态。", true
+			return "This conversation has no open node questions; the answer was not submitted. The question may already be answered, the node ended, or the run was cancelled—check the run status on the platform.", true
 		case pick > 0 && pick <= len(open):
 			delivery = open[pick-1].delivery
 		case prefixed && pick == 0 && strings.TrimSpace(item.Quote) == "" && len(open) == 1:
@@ -179,13 +186,13 @@ func (h *assistantHandlers) botNodeAnswer(ctx context.Context, bot domain.Notifi
 		}
 	}
 	if answer == "" {
-		return "请在「回答：」后写上答案。", true
+		return "Write the answer after \"Answer:\".", true
 	}
 	return h.submitBotNodeAnswer(ctx, bot, conv, item, delivery, answer), true
 }
 
 func (h *assistantHandlers) botNodeQuestionList(open []botNodeQuestion) string {
-	lines := []string{"这个会话有 " + strconv.Itoa(len(open)) + " 个待回答的节点问题，请发送「回答 序号：你的答案」："}
+	lines := []string{"This conversation has " + strconv.Itoa(len(open)) + " open node questions; send \"Answer N: your answer\":"}
 	for i, q := range open {
 		lines = append(lines, fmt.Sprintf("%d. 「%s」：%s", i+1, q.delivery.SourceName, truncateRunes(q.question, 80)))
 	}
@@ -198,23 +205,23 @@ func (h *assistantHandlers) botNodeQuestionList(open []botNodeQuestion) string {
 func (h *assistantHandlers) submitBotNodeAnswer(ctx context.Context, bot domain.NotificationBot, conv domain.BotConversation, item domain.BotInteraction, d domain.NotificationDelivery, answer string) string {
 	user, err := h.botExecutionUser(bot, item.SenderID)
 	if err != nil {
-		return "答案未提交：" + err.Error() + "。"
+		return "Answer not submitted: " + err.Error() + "."
 	}
 	run, ok := h.repo.RunState(d.RunID)
 	if !ok || run.ExecutionContext.ProjectID != bot.ProjectID {
-		return "运行已不存在，答案未提交。"
+		return "The run no longer exists; the answer was not submitted."
 	}
 	if stale := botNodeQuestionStale(run, d); stale != "" {
 		return stale
 	}
 	nr := run.Nodes[d.NodeID]
 	if nr.Question() == "" {
-		return "「" + d.SourceName + "」在等待人工确认，没有需要回答的问题。请用卡片按钮或到平台处理。"
+		return "\"" + d.SourceName + "\" is awaiting human confirmation and has no question to answer. Use the card buttons or handle it on the platform."
 	}
 	if issue, found := h.repo.Issue(run.ExecutionContext.IssueID); found && issue.ExecutionBlockedReason() != "" {
 		return issue.ExecutionBlockedReason()
 	}
-	reason := botChannelName(bot) + "回答节点问题，平台账号：" + user.LoginName + "，发送者：" + h.botSenderNote(bot, item)
+	reason := botChannelName(bot) + " answered a node question; platform account: " + user.LoginName + "; sender: " + h.botSenderNote(bot, item)
 	expected := engine.NodeExpectation{NodeID: d.NodeID, Status: "waiting_approval", Attempt: d.Attempt, ReworkCount: d.ReworkCount}
 	if err := h.engine.RetryContext(ctx, d.RunID, d.NodeID, reason, answer, expected); err != nil {
 		if current, ok := h.repo.RunState(d.RunID); ok {
@@ -223,11 +230,11 @@ func (h *assistantHandlers) submitBotNodeAnswer(ctx context.Context, bot domain.
 			}
 		}
 		log.Printf("bot %s: answer node %s of run %s: %v", bot.ID, d.NodeID, d.RunID, err)
-		return "答案未提交，请在平台查看当前运行状态。"
+		return "Answer not submitted; check the current run status on the platform."
 	}
-	done := "已把答案提交给「" + d.SourceName + "」，节点会带着答案继续执行。"
+	done := "Submitted the answer to \"" + d.SourceName + "\"; the node will continue with it."
 	if conv.ChatType == "group" {
-		done += "回答人：" + botinteraction.DisplayName(user) + "。"
+		done += " Answered by: " + botinteraction.DisplayName(user) + "."
 	}
 	return done
 }
@@ -236,14 +243,14 @@ func (h *assistantHandlers) submitBotNodeAnswer(ctx context.Context, bot domain.
 // or returns "" while its node still waits at the notified attempt.
 func botNodeQuestionStale(run domain.Run, d domain.NotificationDelivery) string {
 	if run.Status == "cancelled" || run.CancelRequested {
-		return "运行已取消，答案未提交。"
+		return "The run was cancelled; the answer was not submitted."
 	}
 	if domain.TerminalRunStatus(run.Status) {
-		return "运行已结束，答案未提交。"
+		return "The run has ended; the answer was not submitted."
 	}
 	nr := run.Nodes[d.NodeID]
 	if nr == nil || nr.Status != "waiting_approval" || nr.Attempt != d.Attempt || nr.ReworkCount != d.ReworkCount {
-		return "这个问题已经回答过，或节点已结束，答案未提交。请在平台查看运行状态。"
+		return "This question was already answered or the node ended; the answer was not submitted. Check the run status on the platform."
 	}
 	return ""
 }

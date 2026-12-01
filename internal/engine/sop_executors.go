@@ -16,7 +16,7 @@ type SOPExecutorRequirement struct {
 	Configured bool   `json:"configured"`
 }
 
-var errSOPExecutorUnconfigured = errors.New("请在个人配置中添加当前执行环境可用的执行器，再重试此节点")
+var errSOPExecutorUnconfigured = errors.New("Add an executor available in the current execution environment in personal settings, then retry this node")
 
 type sopExecutorAccess struct {
 	user            domain.User

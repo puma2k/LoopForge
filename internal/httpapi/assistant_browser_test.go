@@ -63,7 +63,7 @@ func TestMainBotBrowserRequestMapping(t *testing.T) {
 func TestFormatBrowserStateListsRefsBeforeText(t *testing.T) {
 	text := formatBrowserState(domain.BrowserState{URL: "https://a.test", Title: "A", Tabs: []domain.BrowserTab{{ID: "T1", Title: "A", Active: true}, {ID: "T2", Title: "B"}},
 		Snapshot: &domain.BrowserSnapshot{Text: "正文", Truncated: true, Elements: []domain.BrowserElement{{Ref: "e1", Role: "text", Name: "搜索", Value: "x"}, {Ref: "e2", Role: "checkbox", Name: "记住", Checked: true}}}}, "")
-	for _, want := range []string{"URL: https://a.test", "* T1", `[e1] text "搜索" value="x"`, `[e2] checkbox "记住" checked`, "正文", "已截断"} {
+	for _, want := range []string{"URL: https://a.test", "* T1", `[e1] text "搜索" value="x"`, `[e2] checkbox "记住" checked`, "正文", "page text truncated"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in:\n%s", want, text)
 		}

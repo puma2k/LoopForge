@@ -150,7 +150,7 @@ const inspectScript = `(function (fx, fy, detail) {
 // inspect reports the element at point (a fraction of the viewport).
 func (v *browserView) inspect(ctx context.Context, point *domain.BrowserPoint, detail bool) (*domain.BrowserInspection, error) {
 	if point == nil {
-		return nil, errors.New("缺少检查位置")
+		return nil, errors.New("Missing check location")
 	}
 	var out *domain.BrowserInspection
 	expression := fmt.Sprintf("%s(%g, %g, %t)", inspectScript, clampUnit(point.X), clampUnit(point.Y), detail)

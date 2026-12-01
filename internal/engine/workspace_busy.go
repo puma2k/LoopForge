@@ -32,7 +32,7 @@ func runnerWorkspaceBusy(response domain.RunnerWorkspaceResponse) bool {
 
 // errWorkspaceTerminalActive: waiting does not help; a person has to close the
 // exclusive terminal they opened in the workspace.
-var errWorkspaceTerminalActive = errors.New("工作区终端仍处于打开状态，请先关闭终端再继续")
+var errWorkspaceTerminalActive = errors.New("Workspace terminals are still open; close them before continuing")
 
 // runnerWorkspaceResponseError classifies a failed runner workspace response.
 // Busy conflicts wrap repo.ErrWorkspaceInUse so HTTP callers answer "busy,
@@ -70,7 +70,7 @@ func (e *Engine) waitWorkspaceNotBusy(ctx context.Context, run domain.Run, attem
 			return state, err
 		}
 		if !time.Now().Before(deadline) {
-			return state, fmt.Errorf("等待工作区空闲超时（%s）：%w", nodePreparationBusyWait, err)
+			return state, fmt.Errorf("Timed out waiting for workspace idle (%s): %w", nodePreparationBusyWait, err)
 		}
 		select {
 		case <-ctx.Done():

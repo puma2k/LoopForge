@@ -14,7 +14,7 @@ func TestAssistantIncrementalPromptKeepsOnlyCurrentAttachmentNote(t *testing.T) 
 		{Role: "user", Content: "inspect this image", Attachments: []domain.AssistantAttachment{{ID: "new-file", Name: "new.png", MimeType: "image/png", Size: 12}}},
 	}
 	prompt := assistantIncrementalPrompt(assistantRequest{Messages: messages}, assistantNativeCheckpoint{MessageHashes: assistantMessageHashes(messages[:2])})
-	for _, want := range []string{"inspect this image", "new-file", "new.png", "原生可读路径"} {
+	for _, want := range []string{"inspect this image", "new-file", "new.png", "native readable paths"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("incremental prompt missing %q: %s", want, prompt)
 		}
@@ -27,7 +27,7 @@ func TestAssistantIncrementalPromptKeepsOnlyCurrentAttachmentNote(t *testing.T) 
 
 	messages[2].Attachments = nil
 	prompt = assistantIncrementalPrompt(assistantRequest{Messages: messages}, assistantNativeCheckpoint{MessageHashes: assistantMessageHashes(messages[:2])})
-	if strings.Contains(prompt, "old-file") || strings.Contains(prompt, "本轮用户附件") {
+	if strings.Contains(prompt, "old-file") || strings.Contains(prompt, "Native readable path") {
 		t.Fatalf("attachment-free turn reused previous files: %s", prompt)
 	}
 }

@@ -196,7 +196,7 @@ func TestSkillZipRejectsTraversalAndSymlinks(t *testing.T) {
 	rec := requestMultipart(t, h, http.MethodPost, "/api/skills/evil-skill/files", func(w *multipart.Writer) {
 		addFilePart(w, "files", "evil.zip", traversal)
 	})
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "无效路径") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid path") {
 		t.Fatalf("traversal not rejected: %d %s", rec.Code, rec.Body.String())
 	}
 	if refs := s.SkillFileRefs("evil-skill"); len(refs) != 0 {
@@ -207,7 +207,7 @@ func TestSkillZipRejectsTraversalAndSymlinks(t *testing.T) {
 	rec = requestMultipart(t, h, http.MethodPost, "/api/skills/evil-skill/files", func(w *multipart.Writer) {
 		addFilePart(w, "files", "link.zip", symlinkZip)
 	})
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "非常规文件") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "unusual file") {
 		t.Fatalf("symlink not rejected: %d %s", rec.Code, rec.Body.String())
 	}
 }

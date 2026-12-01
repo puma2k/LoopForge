@@ -87,7 +87,7 @@ func testAgentsJSON(n, instructionRunes int) string {
 	for i := 0; i < n; i++ {
 		items = append(items, map[string]any{
 			"id":           fmt.Sprintf("agent-%03d", i),
-			"name":         fmt.Sprintf("角色 %d <a&b>", i),
+			"name":         fmt.Sprintf("role %d <a&b>", i),
 			"model":        "claude-opus-5-5",
 			"version":      json.Number("1234567890123456789"),
 			"instructions": strings.Repeat("指", instructionRunes),
@@ -126,12 +126,12 @@ func TestFitAssistantToolResultKeepsWholeLeadingListItems(t *testing.T) {
 	var items []map[string]any
 	notice := decodeFitted(t, fitAssistantToolResult("agents_list", big), &items)
 	n := len(items)
-	if n == 0 || n >= 60 || !strings.Contains(notice, fmt.Sprintf("前 %d 条（共 60 条）", n)) || !strings.Contains(notice, "不代表不存在") || !strings.Contains(notice, "fields=") {
+	if n == 0 || n >= 60 || !strings.Contains(notice, fmt.Sprintf("first %d of 60 entries", n)) || !strings.Contains(notice, "does not mean they do not exist") || !strings.Contains(notice, "fields=") {
 		t.Fatalf("items=%d notice=%s", n, notice)
 	}
 	for i, item := range items {
 		// Every kept item is complete: no value is shortened.
-		if item["id"] != fmt.Sprintf("agent-%03d", i) || item["instructions"] != strings.Repeat("指", 3000) || item["name"] != fmt.Sprintf("角色 %d <a&b>", i) || item["version"] != json.Number("1234567890123456789") {
+		if item["id"] != fmt.Sprintf("agent-%03d", i) || item["instructions"] != strings.Repeat("指", 3000) || item["name"] != fmt.Sprintf("role %d <a&b>", i) || item["version"] != json.Number("1234567890123456789") {
 			t.Fatalf("item %d changed: %.200v", i, item)
 		}
 	}
@@ -149,7 +149,7 @@ func TestFitAssistantToolResultTrimsWrappedList(t *testing.T) {
 	}
 	notice := decodeFitted(t, fitAssistantToolResult("issues_list", string(raw)), &result)
 	n := len(result.Items)
-	if result.Total != 5000 || n == 0 || n >= 5000 || result.Items[0]["id"] != "issue-00000" || !strings.Contains(notice, fmt.Sprintf("前 %d 条（共 5000 条）", n)) {
+	if result.Total != 5000 || n == 0 || n >= 5000 || result.Items[0]["id"] != "issue-00000" || !strings.Contains(notice, fmt.Sprintf("first %d of 5000 entries", n)) {
 		t.Fatalf("items=%d total=%d notice=%s", n, result.Total, notice)
 	}
 }
@@ -303,7 +303,7 @@ func TestAssistantPlatformFieldsAndModelCatalog(t *testing.T) {
 func TestAssistantPromptExplainsLargeResultsWithoutRestrictingSubAgents(t *testing.T) {
 	for _, mode := range []string{AssistantApprovalConfirm, AssistantApprovalAssisted, AssistantApprovalAuto} {
 		prompt := assistantSystemPromptForMode(mode)
-		for _, want := range []string{"CLI 原生命令工具", "fields=id,name,model", "ids（逗号分隔的 id）", "executor_models_list"} {
+		for _, want := range []string{"CLI-native command tools", "fields=id,name,model", "ids (comma-separated)", "executor_models_list"} {
 			if !strings.Contains(prompt, want) {
 				t.Fatalf("mode %s prompt lacks %q", mode, want)
 			}
@@ -321,11 +321,11 @@ func TestAssistantPromptExplainsLargeResultsWithoutRestrictingSubAgents(t *testi
 func TestConversationWorkspaceDescribedByEnvironment(t *testing.T) {
 	run := domain.Run{ID: "run-ws", Kind: domain.RunKindWorkspace, Input: "对话改代码：只读解析 JSON", WorkflowSnapshot: domain.WorkflowDefinition{SandboxProfileID: "generic-docker"}}
 	got := describeConversationWorkspace(run)
-	if got != "对话工作区 run-ws（运行环境 generic-docker，在线）" {
+	if got != "Conversation workspace run-ws (runtime generic-docker, online)" {
 		t.Fatalf("workspace description=%s", got)
 	}
 	run.Repositories = []domain.RepositoryContext{{Name: "web"}}
-	if got := describeConversationWorkspace(run); !strings.Contains(got, "预检出仓库 web") {
+	if got := describeConversationWorkspace(run); !strings.Contains(got, "pre-checked-out repos web") {
 		t.Fatalf("legacy workspace description=%s", got)
 	}
 }

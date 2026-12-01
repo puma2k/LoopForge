@@ -58,7 +58,7 @@ func TestRunDetailAndPublicLiveIncludeAutoAssignFailure(t *testing.T) {
 			}
 			failed := domain.RunEvent{
 				ID: "latest-failure", RunID: run.ID, Type: domain.RunEventFailed, Timestamp: now,
-				Message: "兼容的项目执行机器已离线超过 2 分钟，请启动执行机器后重试",
+				Message: "Compatible project executor machines have been offline for more than 2 minutes; start an executor and retry",
 			}
 			run.Events = append(run.Events, failed)
 			if scenario.executionMode == "" {

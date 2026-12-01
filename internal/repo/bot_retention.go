@@ -138,7 +138,7 @@ func (r *AssistantRepo) PurgeBotChatRecords(ctx context.Context, now time.Time, 
 		var ids []string
 		return ids, db.Model(&botPendingDraftRow{}).Where("status = ? AND expires_at <= ?", BotDraftPending, now).Order("expires_at").Limit(limit).Pluck("id", &ids).Error
 	}, func(ids []string) (int64, error) {
-		res := db.Model(&botPendingDraftRow{}).Where("id IN ? AND status = ? AND expires_at <= ?", ids, BotDraftPending, now).UpdateColumns(map[string]any{"status": BotDraftExpired, "reason": "草稿已过期", "updated_at": now})
+		res := db.Model(&botPendingDraftRow{}).Where("id IN ? AND status = ? AND expires_at <= ?", ids, BotDraftPending, now).UpdateColumns(map[string]any{"status": BotDraftExpired, "reason": "Draft expired", "updated_at": now})
 		return res.RowsAffected, res.Error
 	})
 	if p.Body > 0 {

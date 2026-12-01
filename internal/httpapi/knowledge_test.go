@@ -171,7 +171,7 @@ func TestKnowledgeProxyIsReadOnlyAndProjectScoped(t *testing.T) {
 		t.Fatalf("proxy tools = %v", names)
 	}
 
-	if _, isErr, msg := rpcText(t, call(token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kb_write_document","arguments":{"source":"a","path":"x.md","content":"x"}}}`)); !isErr || !strings.Contains(msg, "只读") {
+	if _, isErr, msg := rpcText(t, call(token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kb_write_document","arguments":{"source":"a","path":"x.md","content":"x"}}}`)); !isErr || !strings.Contains(msg, "read-only") {
 		t.Fatalf("write tool must be rejected, got %q", msg)
 	}
 	if kb.lastCall("kb_write_document") != nil {
@@ -185,10 +185,10 @@ func TestKnowledgeProxyIsReadOnlyAndProjectScoped(t *testing.T) {
 		t.Fatalf("search not narrowed to project sources: %#v", got)
 	}
 
-	if text, isErr, _ := rpcText(t, call(token, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"kb_search","arguments":{"query":"x","sources":["b"]}}}`)); !isErr || !strings.Contains(text, "授权范围") {
+	if text, isErr, _ := rpcText(t, call(token, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"kb_search","arguments":{"query":"x","sources":["b"]}}}`)); !isErr || !strings.Contains(text, "authorized scope") {
 		t.Fatalf("out-of-scope search must fail: %q", text)
 	}
-	if text, isErr, _ := rpcText(t, call(token, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"kb_fetch","arguments":{"source":"b","path":"x.md"}}}`)); !isErr || !strings.Contains(text, "授权范围") {
+	if text, isErr, _ := rpcText(t, call(token, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"kb_fetch","arguments":{"source":"b","path":"x.md"}}}`)); !isErr || !strings.Contains(text, "scope of authorization") {
 		t.Fatalf("out-of-scope fetch must fail: %q", text)
 	}
 

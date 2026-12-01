@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// ApprovalWaitReason explains why an approval (人工门禁) node stops the run:
+// ApprovalWaitReason explains why an approval (human gate) node stops the run:
 // the reviewer instructions configured on the node, which finished steps
 // are to be checked, what continues after approval and where a rejection
 // sends the run back. Mirrors approvalWaitReason in chatbot/src/runs.js.
@@ -23,23 +23,23 @@ func ApprovalWaitReason(run Run, nodeID string) string {
 	node := wf.Nodes[index]
 	upstream, downstream := approvalNeighbors(wf, index)
 	var b strings.Builder
-	b.WriteString(approvalSOPLabel(wf.Name) + "在这一步设置了人工门禁")
+	b.WriteString(approvalSOPLabel(wf.Name) + " set a human gate at this step")
 	if len(upstream) > 0 {
-		b.WriteString("：" + strings.Join(upstream, "、") + "已完成，需要有权限的成员检查结果后确认")
+		b.WriteString(": " + strings.Join(upstream, ", ") + " finished; a permitted member must review the results and confirm")
 	} else {
-		b.WriteString("，需要有权限的成员确认")
+		b.WriteString("; a permitted member must confirm")
 	}
 	if len(downstream) > 0 {
-		b.WriteString("，确认后继续" + strings.Join(downstream, "、"))
+		b.WriteString("; after confirmation continue with " + strings.Join(downstream, ", "))
 	} else {
-		b.WriteString("，确认后运行结束")
+		b.WriteString("; after confirmation the run ends")
 	}
 	if node.RejectTo != "" {
-		b.WriteString("；不通过可打回到" + approvalNodeLabel(wf, node.RejectTo) + "重做")
+		b.WriteString("; rejection can send the run back to " + approvalNodeLabel(wf, node.RejectTo) + " to redo")
 	}
-	b.WriteString("。")
+	b.WriteString(".")
 	if instructions := strings.TrimSpace(node.TaskPrompt); instructions != "" {
-		b.WriteString("确认要求：" + instructions)
+		b.WriteString(" Confirmation requirements: " + instructions)
 	}
 	return b.String()
 }
@@ -73,18 +73,18 @@ func approvalNodeLabel(wf WorkflowDefinition, id string) string {
 	for _, n := range wf.Nodes {
 		if n.ID == id {
 			if strings.TrimSpace(n.Name) != "" {
-				return "「" + n.Name + "」"
+				return "\"" + n.Name + "\""
 			}
 			break
 		}
 	}
-	return "「" + id + "」"
+	return "\"" + id + "\""
 }
 
-// approvalSOPLabel names the workflow in the reason, or "该 LOOP" when unnamed.
+// approvalSOPLabel names the workflow in the reason, or "this LOOP" when unnamed.
 func approvalSOPLabel(name string) string {
 	if name = strings.TrimSpace(name); name != "" {
-		return "LOOP「" + name + "」"
+		return "LOOP \"" + name + "\""
 	}
-	return "该 LOOP"
+	return "this LOOP"
 }

@@ -137,15 +137,15 @@ func TestParseErrorNamesTheFailingField(t *testing.T) {
 		expr string
 		want string
 	}{
-		{"60 * * * *", "分钟: 超出 0-59"},
-		{"* 24 * * *", "小时: 超出 0-23"},
-		{"* * 0 * *", "日: 超出 1-31"},
-		{"* * * 13 *", "月: 超出 1-12"},
-		{"* * * * 8", "周: 超出 0-7"},
-		{"*/0 * * * *", "分钟: 步长无效"},
-		{"* x * * *", "小时: 不是数字"},
-		{"* * 1-2-3 * *", "日: 范围无效"},
-		{"* * * 1,,2 *", "月: 无效分段"},
+		{"60 * * * *", "minute: out of range 0-59"},
+		{"* 24 * * *", "hour: out of range 0-23"},
+		{"* * 0 * *", "day: out of range 1-31"},
+		{"* * * 13 *", "month: out of range 1-12"},
+		{"* * * * 8", "weekday: out of range 0-7"},
+		{"*/0 * * * *", "minute: invalid step"},
+		{"* x * * *", "hour: not a number"},
+		{"* * 1-2-3 * *", "day: invalid range"},
+		{"* * * 1,,2 *", "month: invalid field"},
 	}
 	for _, tc := range cases {
 		_, err := Parse(tc.expr)

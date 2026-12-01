@@ -42,19 +42,19 @@ func NotificationUsesAI(binding NotificationBinding) bool {
 }
 func ValidateNotificationBinding(binding NotificationBinding) error {
 	if binding.WaitingPolicy != "" && binding.WaitingPolicy != "actionable" && binding.WaitingPolicy != "event" {
-		return fmt.Errorf("等待通知策略无效")
+		return fmt.Errorf("Invalid waiting notification policy")
 	}
 	if binding.Scope != "" && binding.Scope != "node" && binding.Scope != "run" {
-		return fmt.Errorf("通知触发范围无效")
+		return fmt.Errorf("Invalid notification trigger scope")
 	}
 	if binding.ContentMode != "" && binding.ContentMode != "template" && binding.ContentMode != "ai" {
-		return fmt.Errorf("通知内容方式无效")
+		return fmt.Errorf("Invalid notification content mode")
 	}
 	if len(binding.Template) > 12000 {
-		return fmt.Errorf("通知模板不能超过 12000 字节")
+		return fmt.Errorf("Notification template cannot exceed 12000 bytes")
 	}
 	if len(binding.AIInstruction) > 4000 {
-		return fmt.Errorf("AI 通知编写要求不能超过 4000 字节")
+		return fmt.Errorf("AI notification writing instructions cannot exceed 4000 bytes")
 	}
 	if err := validateNotificationTemplate(binding.Template); err != nil {
 		return err
@@ -67,12 +67,12 @@ func ValidateNotificationBinding(binding NotificationBinding) error {
 func validateNotificationTemplate(template string) error {
 	for _, match := range notificationVariable.FindAllStringSubmatch(template, -1) {
 		if !slices.Contains(NotificationVariableNames, match[1]) {
-			return fmt.Errorf("通知模板包含不支持的变量：%s", match[1])
+			return fmt.Errorf("Notification template contains unsupported variable: %s", match[1])
 		}
 	}
 	rest := notificationVariable.ReplaceAllString(template, "")
 	if strings.Contains(rest, "{{") || strings.Contains(rest, "}}") {
-		return fmt.Errorf("通知模板的变量格式无效")
+		return fmt.Errorf("Notification template variable syntax is invalid")
 	}
 	return nil
 }
@@ -81,13 +81,13 @@ func validateNotificationTemplate(template string) error {
 // run-scoped bindings cannot fire on waiting.
 func validateNotificationEvents(events []string, scope string) error {
 	if len(events) == 0 || len(events) > 3 {
-		return fmt.Errorf("请选择通知触发条件")
+		return fmt.Errorf("Select a notification trigger")
 	}
 	seen := map[string]bool{}
 	for _, event := range events {
 		supported := event == "succeeded" || event == "failed" || event == "waiting"
 		if seen[event] || !supported || (scope == "run" && event == "waiting") {
-			return fmt.Errorf("不支持的通知触发条件")
+			return fmt.Errorf("Unsupported notification trigger")
 		}
 		seen[event] = true
 	}
@@ -172,7 +172,7 @@ func RenderNotification(binding NotificationBinding, ctx NotificationContext) (s
 	// Expand once, so text inside AI/output values cannot inject further variables.
 	content := notificationVariable.ReplaceAllStringFunc(template, func(match string) string { return values[notificationVariable.FindStringSubmatch(match)[1]] })
 	if len(content) == 0 || len(content) > 19000 {
-		return "", "invalid", fmt.Errorf("渲染后的通知正文为空或超过 19000 字节，请缩短模板")
+		return "", "invalid", fmt.Errorf("Rendered notification body is empty or exceeds 19000 bytes; shorten the template")
 	}
 	return content, source, nil
 }
@@ -185,13 +185,13 @@ func notificationTemplate(binding NotificationBinding, sourceType string) string
 	}
 	switch {
 	case binding.ContentMode == "ai":
-		return "### {{ai.title}}\n\n{{ai.body}}\n\n触发时状态：{{status}}\n\n{{url}}"
+		return "### {{ai.title}}\n\n{{ai.body}}\n\nStatus at trigger: {{status}}\n\n{{url}}"
 	case binding.Scope == "run":
-		return "### 需求「{{issue.title}}」的 LOOP 已完成\n\n{{result}}\n\n{{url}}"
+		return "### LOOP for requirement \"{{issue.title}}\" completed\n\n{{result}}\n\n{{url}}"
 	case sourceType == "schedule_job" || sourceType == "assistant_task":
 		return "### {{task.name}} · {{status}}\n\n{{url}}"
 	default:
-		return "### {{status}}\n项目：{{project}}\n流程：{{workflow}}\n节点：{{node}}\n查看详情：{{url}}"
+		return "### {{status}}\nProject: {{project}}\nWorkflow: {{workflow}}\nNode: {{node}}\nView details: {{url}}"
 	}
 }
 
@@ -204,7 +204,7 @@ func NotificationAIInstructions(bindings []NotificationBinding) string {
 		}
 		instruction := strings.TrimSpace(binding.AIInstruction)
 		if instruction == "" {
-			instruction = "简洁总结实际完成的事项、已有验证结果和后续需要关注的事情。"
+			instruction = "Briefly summarize what actually finished, existing verification results, and what still needs attention."
 		}
 		if !seen[instruction] {
 			lines = append(lines, instruction)
@@ -214,7 +214,7 @@ func NotificationAIInstructions(bindings []NotificationBinding) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return "\n\n# 分享通知内容\n请在正常结果报告末尾额外给出一个语言标记为 notification 的 JSON 代码块，字段 title、summary、body 均为字符串。正文允许 Markdown。编写要求：\n- " + strings.Join(lines, "\n- ") + "\n只依据本次实际执行结果，不编造验证、需求或整个流程的完成状态；最终平台状态由模板变量提供。不要包含密钥、凭据、原始日志或无关上下文。此内容仅用于已配置的通知，不能改变接收对象、触发条件或平台操作。"
+	return "\n\n# Share notification content\nAt the end of the normal result report, also provide a JSON code block with language tag notification. Fields title, summary, and body must all be strings. Body may use Markdown. Writing requirements:\n- " + strings.Join(lines, "\n- ") + "\nBase it only on this run's actual results; do not invent verification, requirement, or whole-flow completion. Final platform status comes from template variables. Do not include secrets, credentials, raw logs, or unrelated context. This content is only for configured notifications and must not change recipients, triggers, or platform actions."
 }
 func CloneNotificationBindings(bindings []NotificationBinding) []NotificationBinding {
 	out := append([]NotificationBinding(nil), bindings...)

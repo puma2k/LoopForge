@@ -2,13 +2,15 @@ package domain
 
 // NodeAnswerHint tells a chat how to answer a node question. DingTalk does
 // not report which message a reply quotes, so it only offers the prefix.
+// Producer prefix is always "How to reply:" (botinteraction consumers match it;
+// parsers may also accept legacy "回答方式：").
 func NodeAnswerHint(channel, chatType string) string {
-	hint := "发送「回答：你的答案」"
+	hint := `send "Answer: your reply"`
 	if chatType == "group" {
-		hint = "@我 发送「回答：你的答案」"
+		hint = `@me send "Answer: your reply"`
 	}
 	if channel != BotChannelDingTalk {
-		hint += "，或引用本条消息回复"
+		hint += ", or reply by quoting this message"
 	}
-	return "回答方式：" + hint + "。答案会提交给这个节点，节点按流程继续。"
+	return "How to reply: " + hint + ". The answer is submitted to this node and the flow continues."
 }

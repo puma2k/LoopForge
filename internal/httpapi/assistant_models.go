@@ -230,7 +230,7 @@ func (h *assistantHandlers) models(c *gin.Context) {
 		_, kimiBaseURL := assistantEngineCredential(user, runtime.AgentCLIKimi)
 		catalog, ok := executorModelCatalogs(kimiBaseURL, assistantFixedCatalog())[id]
 		if !ok {
-			c.JSON(400, gin.H{"error": "不支持的执行器"})
+			c.JSON(400, gin.H{"error": "Unsupported executor"})
 			return
 		}
 		result := assistantModelCatalog{Models: make([]assistantModel, 0, len(catalog.Models))}
@@ -457,7 +457,7 @@ func assistantFixedCatalog() assistantModelCatalog {
 	}
 	defaultName := defaultID
 	if defaultID == assistantDefaultModel {
-		defaultName = "CLI 默认模型"
+		defaultName = "CLI default model"
 	}
 	models := []assistantModel{assistantListedModel(defaultID, defaultName, "")}
 	seen := map[string]bool{defaultID: true}

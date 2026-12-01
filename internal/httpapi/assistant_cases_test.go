@@ -233,11 +233,11 @@ func TestAssistantAcceptanceAndDraftWarnings(t *testing.T) {
 
 	h := &assistantHandlers{deps: &deps{repo: st}}
 	for tool, wantPart := range map[string]string{
-		"agents_delete":    "不存在",
-		"rules_delete":     "不存在",
-		"skills_delete":    "不存在",
-		"sandboxes_delete": "不存在",
-		"workflows_delete": "不存在",
+		"agents_delete":    "does not exist",
+		"rules_delete":     "does not exist",
+		"skills_delete":    "does not exist",
+		"sandboxes_delete": "does not exist",
+		"workflows_delete": "does not exist",
 	} {
 		d := assistantDraft{Tool: tool, Body: json.RawMessage(`{"id":"missing"}`)}
 		warnings := h.assistantDraftWarnings(d)

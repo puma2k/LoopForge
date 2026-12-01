@@ -52,7 +52,7 @@ func (c WorkspaceCheckpoint) Released() bool {
 	return c.ReleasedAt != nil && !c.LastUsedAt.After(*c.ReleasedAt)
 }
 
-var ErrWorkspaceInUse = errors.New("工作区正在使用或保存，请稍后重试")
+var ErrWorkspaceInUse = errors.New("Workspace is in use or being saved; retry later")
 var ErrWorkspaceCheckpointBackoff = errors.New("workspace checkpoint save is backing off")
 
 const workspaceBackgroundSavePrefix = "save:"
@@ -290,7 +290,7 @@ func (r *RunsRepo) ClaimCheckpointWorkspaceCleanup(runID, token string, revision
 			return err
 		}
 		if checkpoint.SavedAt == nil || checkpoint.SHA256 == "" || checkpoint.Error != "" {
-			return fmt.Errorf("工作区未成功保存，暂缓回收")
+			return fmt.Errorf("Workspace was not saved successfully; deferring reclaim")
 		}
 		if row.Kind != domain.RunKindWorkspace && (row.Status == "failed" || row.Status == "waiting") {
 			run := runFromRow(row)
@@ -536,7 +536,7 @@ func (r *RunsRepo) ClaimWorkspaceDeletion(runID, token string, revision int, now
 				return err
 			}
 			if inUse {
-				return fmt.Errorf("工作区仍有关联的 LOOP 运行：%w", ErrWorkspaceInUse)
+				return fmt.Errorf("Workspace still has an associated LOOP run: %w", ErrWorkspaceInUse)
 			}
 		}
 		var count int64

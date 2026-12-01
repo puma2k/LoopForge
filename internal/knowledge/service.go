@@ -15,7 +15,7 @@ import (
 
 const CallTimeout = 30 * time.Second
 
-// Store is the persistence the 知识库 module needs.
+// Store is the persistence the knowledge module needs.
 type Store interface {
 	KnowledgeSettings() domain.KnowledgeSettings
 	PutKnowledgeSettings(domain.KnowledgeSettings) error
@@ -40,7 +40,7 @@ type Upstream interface {
 	WriteDocument(ctx context.Context, source, path, content string) (WriteResult, error)
 }
 
-// Service holds the 知识库 business rules: settings validation, source
+// Service holds the knowledge-base business rules: settings validation, source
 // scoping, and the review queue that writes distilled knowledge upstream.
 type Service struct {
 	store Store
@@ -78,7 +78,7 @@ func (s *Service) UpdateSettings(input SettingsInput, actor string) (domain.Know
 	if rawURL != "" {
 		u, err := url.Parse(rawURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return current, apperr.New(apperr.Invalid, "知识库地址必须是 http(s)://host/mcp 形式")
+			return current, apperr.New(apperr.Invalid, "knowledge base address must look like http(s)://host/mcp")
 		}
 	}
 	next := domain.KnowledgeSettings{
@@ -88,7 +88,7 @@ func (s *Service) UpdateSettings(input SettingsInput, actor string) (domain.Know
 		ProjectSources: cleanProjectSources(input.ProjectSources), UpdatedBy: actor,
 	}
 	if next.Enabled && (next.URL == "" || next.Token == "") {
-		return current, apperr.New(apperr.Invalid, "启用前需要填写知识库地址和 Token")
+		return current, apperr.New(apperr.Invalid, "set knowledge base address and Token before enabling")
 	}
 	if err := s.store.PutKnowledgeSettings(next); err != nil {
 		return current, err
@@ -181,7 +181,7 @@ func (s *Service) Sources(ctx context.Context, projectID string) ([]SourceView, 
 	defer cancel()
 	list, err := client.ListSources(ctx)
 	if err != nil {
-		return nil, apperr.New(apperr.Upstream, "知识库不可达："+err.Error())
+		return nil, apperr.New(apperr.Upstream, "knowledge base unreachable: "+err.Error())
 	}
 	allowed := settings.SourcesForProject(projectID)
 	out := make([]SourceView, 0, len(list))
@@ -201,7 +201,7 @@ type SearchOutput struct {
 func (s *Service) Search(ctx context.Context, projectID, query string, sources []string) (SearchOutput, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return SearchOutput{}, apperr.New(apperr.Invalid, "请输入要检索的问题或关键词")
+		return SearchOutput{}, apperr.New(apperr.Invalid, "enter a question or keywords to search")
 	}
 	settings := s.store.KnowledgeSettings()
 	scoped, err := ScopeSources(settings.SourcesForProject(projectID), sources)
@@ -217,7 +217,7 @@ func (s *Service) Search(ctx context.Context, projectID, query string, sources [
 	started := s.now()
 	result, err := client.Search(ctx, query, scoped)
 	if err != nil {
-		return SearchOutput{}, apperr.New(apperr.Upstream, "检索失败："+err.Error())
+		return SearchOutput{}, apperr.New(apperr.Upstream, "search failed: "+err.Error())
 	}
 	return SearchOutput{Result: result, Sources: scoped, LatencyMs: s.now().Sub(started).Milliseconds()}, nil
 }
@@ -227,11 +227,11 @@ func (s *Service) Search(ctx context.Context, projectID, query string, sources [
 func (s *Service) Document(ctx context.Context, projectID, source, path string, start, end int) (Document, error) {
 	source, path = strings.TrimSpace(source), strings.TrimSpace(path)
 	if source == "" || path == "" {
-		return Document{}, apperr.New(apperr.Invalid, "source 和 path 必填")
+		return Document{}, apperr.New(apperr.Invalid, "source and path are required")
 	}
 	settings := s.store.KnowledgeSettings()
 	if !SourceAllowed(settings.SourcesForProject(projectID), source) {
-		return Document{}, apperr.New(apperr.Forbidden, "该知识库来源不在当前项目的授权范围")
+		return Document{}, apperr.New(apperr.Forbidden, "this knowledge source is outside the project's authorized scope")
 	}
 	client, err := s.connect(settings)
 	if err != nil {
@@ -241,7 +241,7 @@ func (s *Service) Document(ctx context.Context, projectID, source, path string, 
 	defer cancel()
 	doc, err := client.Fetch(ctx, source, path, start, end)
 	if err != nil {
-		return Document{}, apperr.New(apperr.Upstream, "读取原文失败："+err.Error())
+		return Document{}, apperr.New(apperr.Upstream, "failed to read original: "+err.Error())
 	}
 	return doc, nil
 }
@@ -308,7 +308,7 @@ func (s *Service) Submissions(projectID, status string) []domain.KnowledgeSubmis
 func (s *Service) Submission(id string) (domain.KnowledgeSubmission, error) {
 	item, ok := s.store.KnowledgeSubmission(id)
 	if !ok {
-		return item, apperr.New(apperr.NotFound, "沉淀条目不存在")
+		return item, apperr.New(apperr.NotFound, "distillation entry not found")
 	}
 	return item, nil
 }
@@ -337,17 +337,17 @@ func (s *Service) Submit(input SubmissionInput, actor string) (domain.KnowledgeS
 			return item, err
 		}
 		if run.IsPersonalWorkspace() {
-			return item, apperr.New(apperr.Forbidden, "个人工作区产物不能提交到共享知识库")
+			return item, apperr.New(apperr.Forbidden, "personal workspace artifacts cannot be submitted to the shared knowledge base")
 		}
 		if run.ID == "" {
-			return item, apperr.New(apperr.NotFound, "运行产物不存在")
+			return item, apperr.New(apperr.NotFound, "run artifact not found")
 		}
 		if existing := s.store.KnowledgeSubmissionIDsByArtifact([]string{input.ArtifactID})[input.ArtifactID]; existing != "" {
-			return item, apperr.New(apperr.Conflict, "该产物已加入沉淀队列").With("id", existing)
+			return item, apperr.New(apperr.Conflict, "this artifact is already in the distillation queue").With("id", existing)
 		}
 		art, ok := s.store.Artifact(input.RunID, input.ArtifactID)
 		if !ok {
-			return item, apperr.New(apperr.NotFound, "运行产物不存在")
+			return item, apperr.New(apperr.NotFound, "run artifact not found")
 		}
 		item.RunID, item.NodeID, item.ArtifactID = art.RunID, art.NodeID, art.ID
 		content = art.Content
@@ -355,11 +355,11 @@ func (s *Service) Submit(input SubmissionInput, actor string) (domain.KnowledgeS
 	}
 	parsed := ParseDistilled(content)
 	item.Content = parsed.Body
-	item.Title = strings.TrimSpace(firstNonEmpty(input.Title, parsed.Title, "未命名知识"))
+	item.Title = strings.TrimSpace(firstNonEmpty(input.Title, parsed.Title, "Untitled knowledge"))
 	item.Source = strings.TrimSpace(firstNonEmpty(input.Source, parsed.Source))
 	item.Path = strings.TrimSpace(firstNonEmpty(input.Path, parsed.Path))
 	if strings.TrimSpace(item.Content) == "" {
-		return item, apperr.New(apperr.Invalid, "沉淀内容不能为空")
+		return item, apperr.New(apperr.Invalid, "distillation content cannot be empty")
 	}
 	return s.save(item)
 }
@@ -374,7 +374,7 @@ type SubmissionEdit struct {
 
 // Edit revises a queued item and moves it back to pending review.
 func (s *Service) Edit(id string, input SubmissionEdit) (domain.KnowledgeSubmission, error) {
-	item, err := s.mutable(id, "已写回知识库的条目不能再编辑")
+	item, err := s.mutable(id, "entries already written back to the knowledge base cannot be edited")
 	if err != nil {
 		return item, err
 	}
@@ -391,7 +391,7 @@ func (s *Service) Edit(id string, input SubmissionEdit) (domain.KnowledgeSubmiss
 }
 
 func (s *Service) Delete(id string) error {
-	item, err := s.mutable(id, "已写回知识库的条目不能删除")
+	item, err := s.mutable(id, "entries already written back to the knowledge base cannot be deleted")
 	if err != nil {
 		return err
 	}
@@ -399,7 +399,7 @@ func (s *Service) Delete(id string) error {
 }
 
 func (s *Service) Reject(id, note, actor string) (domain.KnowledgeSubmission, error) {
-	item, err := s.mutable(id, "已写回知识库的条目不能驳回")
+	item, err := s.mutable(id, "entries already written back to the knowledge base cannot be rejected")
 	if err != nil {
 		return item, err
 	}
@@ -413,7 +413,7 @@ func (s *Service) Reject(id, note, actor string) (domain.KnowledgeSubmission, er
 // platform-level write switch and a source within the item's project scope;
 // upstream failures are recorded on the item.
 func (s *Service) Publish(ctx context.Context, id, actor string) (domain.KnowledgeSubmission, error) {
-	item, err := s.mutable(id, "该条目已写回知识库")
+	item, err := s.mutable(id, "this entry was already written back to the knowledge base")
 	if err != nil {
 		return item, err
 	}
@@ -422,18 +422,18 @@ func (s *Service) Publish(ctx context.Context, id, actor string) (domain.Knowled
 		return item, apperr.New(apperr.Unavailable, ErrNotConfigured.Error())
 	}
 	if !settings.WriteEnabled {
-		return item, apperr.New(apperr.Forbidden, "平台未开启知识写回：请管理员在「接入配置」中打开「允许审核后写回」")
+		return item, apperr.New(apperr.Forbidden, "knowledge write-back is disabled: an admin must enable \"Allow write-back after review\" under Connection")
 	}
 	source := strings.TrimSpace(item.Source)
 	if source == "" {
-		return item, apperr.New(apperr.Invalid, "请先选择写入的知识库来源")
+		return item, apperr.New(apperr.Invalid, "select a knowledge source to write to first")
 	}
 	if !SourceAllowed(settings.SourcesForProject(item.ProjectID), source) {
-		return item, apperr.New(apperr.Forbidden, "该知识库来源不在项目授权范围内")
+		return item, apperr.New(apperr.Forbidden, "this knowledge source is outside the project's authorized scope")
 	}
 	path, ok := NormalizeDocPath(item.Path)
 	if !ok {
-		return item, apperr.New(apperr.Invalid, "写入路径必须是仓库内的 .md 相对路径，例如 guides/xxx.md")
+		return item, apperr.New(apperr.Invalid, "write path must be a relative .md path inside the repo, e.g. guides/xxx.md")
 	}
 	content := item.Content
 	if title := strings.TrimSpace(item.Title); title != "" && !strings.HasPrefix(strings.TrimSpace(content), "#") {
@@ -451,7 +451,7 @@ func (s *Service) Publish(ctx context.Context, id, actor string) (domain.Knowled
 	if err != nil {
 		item.Error = err.Error()
 		_ = s.store.PutKnowledgeSubmission(item)
-		return item, apperr.New(apperr.Upstream, "写回知识库失败："+err.Error())
+		return item, apperr.New(apperr.Upstream, "knowledge write-back failed: "+err.Error())
 	}
 	item.Status = domain.KnowledgeSubmissionPublished
 	item.Commit = result.Commit

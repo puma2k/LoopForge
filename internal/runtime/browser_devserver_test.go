@@ -106,7 +106,7 @@ func TestDevServerDialFailuresAreNotReportedAsIdlePorts(t *testing.T) {
 		"EADDRNOTAVAIL,ENETUNREACH":  false,
 		"ETIMEDOUT,ECONNREFUSED":     false,
 		"exit status 126":            false,
-		"连接开发服务器超时":                  false,
+		"Timed out connecting to the development server":                  false,
 	} {
 		if got := devServerRefused(errors.New(raw)); got != want {
 			t.Fatalf("%q: %v", raw, got)
@@ -125,7 +125,7 @@ func TestDevServerDialFailuresAreNotReportedAsIdlePorts(t *testing.T) {
 		return nil, errors.New(`OCI runtime exec failed: exec: "node": executable file not found`)
 	}
 	state, err := HandleBrowser(context.Background(), "dial-run", domain.BrowserRequest{Operation: "http", HTTP: &domain.BrowserHTTPRequest{Port: 8000, Path: "/"}})
-	if err != nil || state.HTTP != nil || !strings.Contains(state.Reason, "连接端口 8000 失败") || !strings.Contains(state.Reason, "executable file not found") {
+	if err != nil || state.HTTP != nil || !strings.Contains(state.Reason, "Failed to connect to port 8000") || !strings.Contains(state.Reason, "executable file not found") {
 		t.Fatalf("state=%+v err=%v", state, err)
 	}
 }

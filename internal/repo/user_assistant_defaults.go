@@ -6,7 +6,7 @@ import (
 	"agentflow/internal/domain"
 )
 
-var ErrAssistantDefaultExecutorUnavailable = errors.New("请选择已配置的执行器")
+var ErrAssistantDefaultExecutorUnavailable = errors.New("Choose a configured executor")
 
 func firstAssistantExecutor(user domain.User) string {
 	for _, executor := range append([]string{"codebuddy", "codex", "claude-code"}, domain.AgentCLIExecutorKinds...) {

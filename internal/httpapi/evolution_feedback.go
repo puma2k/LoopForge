@@ -20,30 +20,30 @@ type evoFeedbackResponse struct {
 func (h *evolutionHandlers) feedbackFinding(run domain.Run, sig domain.EvoSignal) evoFeedbackResponse {
 	out := evoFeedbackResponse{EvoSignal: sig}
 	if run.IsWorkspace() {
-		out.Message = "反馈已保存。工作区对话暂不支持资产进化，请在绑定已保存角色的 SOP 运行中验证。"
+		out.Message = "Feedback saved. The workspace dialogue does not currently support asset evolution, please verify during the SOP run of bound saved characters."
 		return out
 	}
 	if !domain.TerminalRunStatus(run.Status) {
-		out.Message = "反馈已保存。运行结束后可在RSI工作台检查最近运行。"
+		out.Message = "Feedback saved. After the run is completed, you can check the latest run on the RSI workbench."
 		return out
 	}
 	node, ok := evolution.FeedbackNode(run, sig.NodeID)
 	if !ok {
-		out.Message = "反馈已保存。该运行没有已执行的角色节点，暂时无法生成角色改进问题。"
+		out.Message = "Feedback saved. This run has no executed character nodes and cannot generate character improvement issues at this time."
 		return out
 	}
 	agent, ok := h.evolvableAgent(run.WorkflowSnapshot, node.AgentID)
 	if !ok {
-		out.Message = "反馈已保存。该节点未绑定可进化的已保存角色，请在 SOP 中绑定项目角色后新建运行。"
+		out.Message = "Feedback saved. This node is not bound to an evolveable saved character. Please bind the project character in SOP and then create a new one and run it."
 		return out
 	}
 	if h.repo.EvoLevel(domain.EvoAssetAgent, agent.ID) == domain.EvoLevelOff {
-		out.Message = "反馈已保存。该角色已关闭进化，可在进化设置中开启后检查最近运行。"
+		out.Message = "Feedback saved. This character has evolution turned off, check recent runs after turning it on in evolution settings."
 		return out
 	}
 	for _, pin := range h.repo.RunAssetPins(run.ID) {
 		if pin.AssetKind == domain.EvoAssetAgent && pin.AssetID == agent.ID && pin.Hash != domain.ContentHash(domain.EvoAgentContent(agent)) {
-			out.Message = "反馈已保存。该运行使用旧版角色正文，请用当前版本新建运行后验证。"
+			out.Message = "Feedback saved. This run uses the old version of the role body, please use the current version to create a new run and verify it."
 			return out
 		}
 	}
@@ -52,7 +52,7 @@ func (h *evolutionHandlers) feedbackFinding(run domain.Run, sig domain.EvoSignal
 		at = run.UpdatedAt
 	}
 	if at.Before(time.Now().UTC().AddDate(0, 0, -evoDefaultWindowDays)) {
-		out.Message = "反馈已保存。该运行超出近 " + strconv.Itoa(evoDefaultWindowDays) + " 天的检查范围，请用当前角色新建运行后验证。"
+		out.Message = "Feedback saved. The run exceeds the nearly " + strconv.Itoa(evoDefaultWindowDays) + "-day check range, please use the current role to create a new run and verify it."
 		return out
 	}
 	h.findingsM.Lock()
@@ -77,11 +77,11 @@ func (h *evolutionHandlers) feedbackFinding(run domain.Run, sig domain.EvoSignal
 		}
 		saved, err := h.saveDiagnosedFinding(f, h.repo.EvoFindings(sig.ProjectID, domain.EvoFindingOpen, domain.EvoFindingProposed), h.repo.EvoQueue(sig.ProjectID))
 		if err != nil {
-			out.Message = "反馈已保存，整理问题暂未完成。请稍后在RSI工作台检查最近运行。"
+			out.Message = "The feedback has been saved, and the sorting out of the issues has not yet been completed. Please check recent runs in the RSI workbench later."
 			return out
 		}
 		out.FindingID = saved.ID
-		out.Message = "反馈已加入RSI工作台。"
+		out.Message = "Feedback has been added to the RSI workbench."
 		for _, cluster := range saved.Clusters {
 			if cluster.Kind != evolution.SignalUserFeedback || cluster.NodeID != node.ID {
 				continue
@@ -94,7 +94,7 @@ func (h *evolutionHandlers) feedbackFinding(run domain.Run, sig domain.EvoSignal
 		}
 		return out
 	}
-	out.Message = "反馈已保存，暂未能关联到当前角色问题。请在RSI工作台检查最近运行。"
+	out.Message = "The feedback has been saved and cannot be associated with the current character issue. Please check recent runs in the RSI workbench."
 	return out
 }
 

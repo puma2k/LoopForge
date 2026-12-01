@@ -50,7 +50,7 @@ func TestConflictBlockExtractionBranches(t *testing.T) {
 		lines[i] = strings.Repeat("x", 50)
 	}
 	malformed := "<<<<<<< one\n" + strings.Join(lines, "\n") + "\n=======\ntheirs\n<<<<<<< nested\nours2\n=======\ntheirs2\n>>>>>>> end"
-	if got := ParseConflictMarkers("f", []byte(malformed), 1); len(got) != 1 || !strings.Contains(got[0].Ours, "截断") {
+	if got := ParseConflictMarkers("f", []byte(malformed), 1); len(got) != 1 || !strings.Contains(got[0].Ours, "truncated") {
 		t.Fatalf("malformed blocks = %#v", got)
 	}
 }

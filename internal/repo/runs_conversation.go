@@ -52,17 +52,17 @@ func (r *RunsRepo) checkConversationWorkspaceForSOP(tx *gorm.DB, run domain.Run,
 	id := run.ExecutionContext.WorkspaceRunID
 	row, err := r.takeRunForUpdate(tx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return fmt.Errorf("对话工作区已删除")
+		return fmt.Errorf("Conversation workspace was deleted")
 	}
 	if err != nil {
 		return err
 	}
 	owner := runFromRow(row)
 	if !owner.IsWorkspace() || owner.ExecutionContext.ProjectID == "" || owner.ExecutionContext.ProjectID != run.ExecutionContext.ProjectID {
-		return fmt.Errorf("工作区不属于当前项目的对话")
+		return fmt.Errorf("Workspace does not belong to a conversation in this project")
 	}
 	if newRun && (domain.TerminalRunStatus(owner.Status) || owner.CancelRequested) {
-		return fmt.Errorf("对话工作区已结束")
+		return fmt.Errorf("Conversation workspace has ended")
 	}
 	busy, err := workspaceSOPRunExists(r.workspaceSOPRuns(tx, id, []string{"running", "queued", "waiting"}).
 		Where("id <> ? AND COALESCE(quota_parent_run_id, '') = ''", run.ID))
@@ -70,7 +70,7 @@ func (r *RunsRepo) checkConversationWorkspaceForSOP(tx *gorm.DB, run domain.Run,
 		return err
 	}
 	if busy {
-		return fmt.Errorf("对话工作区已有未结束的 LOOP：%w", ErrWorkspaceInUse)
+		return fmt.Errorf("Conversation workspace already has an unfinished LOOP: %w", ErrWorkspaceInUse)
 	}
 	return nil
 }

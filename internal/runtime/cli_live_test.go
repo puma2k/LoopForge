@@ -87,8 +87,8 @@ func runLiveSOP(t *testing.T, root, kind, driver string, item liveCLIConfig) {
 	if err != nil {
 		t.Fatalf("准备命令: %v", err)
 	}
-	// Exec 自己绑定凭证。这里再绑一次会把已经包进 sh -c 的 DeepSeek
-	// 参数再次拆开，--patch 会变成 $0。
+	// Exec binds credentials itself. Binding again here would split DeepSeek args already wrapped in sh -c
+	// so --patch would become $0.
 	out, err := sb.Exec(ctx, command, nil)
 	out = redactLive(out)
 	if err != nil {

@@ -21,7 +21,7 @@ const spaceAIAuthor = "LoopForge AI"
 
 // spaceDeliverablePrompt tells the model that this page is viewed in a
 // browser on a cloud host: a filesystem path is not a deliverable.
-const spaceDeliverablePrompt = "用户在云端网页里看这个会话，看不到服务器上的文件。页面、PPT、图片和文档必须调用 workbench_publish_artifact，把内容本身传进去，不要回复 /tmp、/data、/home 这类路径。可交互页面用 kind=prototype、format=html；幻灯片用 kind=ppt、format=markdown，每页之间用单独一行 --- 分隔；图片用 imageBase64（png、jpeg、gif 或 webp 的 base64 或 data URL）；已经公开的 https 页面用 kind=browser 和 url。发布后只告诉用户标题，侧边栏会打开。"
+const spaceDeliverablePrompt = "When the user views this session in the cloud web page, he cannot see the files on the server. Pages, PPTs, pictures and documents must call workbench_publish_artifact and pass the content itself in. Do not reply to paths such as /tmp, /data, and /home. Use kind=prototype, format=html for interactive pages; use kind=ppt, format=markdown for slides, and separate each page with a separate line ---; use imageBase64 (base64 or data URL of png, jpeg, gif or webp) for images; use kind=browser and url for public https pages. After publishing, the user is only told the title and the sidebar opens."
 
 func withSpaceDeliverable(req assistantRequest, prompt string) string {
 	if strings.TrimSpace(req.SpaceID) == "" {
@@ -43,7 +43,7 @@ func (h *spacesHandlers) internalCall(c *gin.Context, method, path string, body 
 	raw, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(c.Request.Context(), method, path, bytes.NewReader(raw))
 	if err != nil {
-		return http.StatusInternalServerError, []byte(`{"error":"内部请求失败"}`)
+		return http.StatusInternalServerError, []byte(`{"error":"Internal request failed"}`)
 	}
 	for key, values := range c.Request.Header {
 		if strings.EqualFold(key, "Content-Length") || strings.EqualFold(key, "Accept-Encoding") {
@@ -98,7 +98,7 @@ func (h *spacesHandlers) askAI(c *gin.Context, room domain.ChatRoom, space domai
 	}
 	content := h.aiPrompt(room, space, msg)
 	if len(prior) > 0 {
-		content = fmt.Sprintf("会话里又有人发言。%s：%s%s\n请接着这个会话回复。需要写入平台时按当前审批模式处理：先问我就提交草稿，帮我批准就直接调用写入工具由 AI 独立终审，完全访问就直接执行。%s", msg.Author, msg.Body, attachmentNote(msg.Attachments), spaceDeliverablePrompt)
+		content = fmt.Sprintf("Someone else spoke in the conversation. %s: %s%s\nPlease reply to this conversation. When you need to write to the platform, it will be processed according to the current approval mode: if you ask me first, you will submit the draft, if you help me approve it, you will directly call the writing tool for independent final review by AI, and if you have full access, you will execute it directly. %s", msg.Author, msg.Body, attachmentNote(msg.Attachments), spaceDeliverablePrompt)
 	}
 	prior = append(prior, assistantMessage{Role: "user", Content: content, Attachments: msg.Attachments})
 	status, raw := h.internalCall(c, http.MethodPost, "/api/assistant/generations", gin.H{
@@ -111,7 +111,7 @@ func (h *spacesHandlers) askAI(c *gin.Context, room domain.ChatRoom, space domai
 	})
 	if status >= 400 {
 		reply.AIStatus = domain.AIStatusFailed
-		reply.AIError = apiError(raw, fmt.Sprintf("AI 暂时不可用（HTTP %d）", status))
+		reply.AIError = apiError(raw, fmt.Sprintf("AI is temporarily unavailable (HTTP %d)", status))
 	} else {
 		reply.AISessionID = sessionID
 	}
@@ -127,37 +127,37 @@ func (h *spacesHandlers) askAI(c *gin.Context, room domain.ChatRoom, space domai
 // same requirement, artifacts, LOOPs and recent discussion the members see.
 func (h *spacesHandlers) aiPrompt(room domain.ChatRoom, space domain.RequirementSpace, msg domain.ChatMessage) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "你是会话「%s」里的 AI 协作者。回答要具体、简洁，用中文；不确定就直说。\n", room.Name)
+	fmt.Fprintf(&b, "You are an AI collaborator in session \"%s\". Answers should be specific, concise, and in English; if you are not sure, just say so.", room.Name)
 	if req := h.requirementOf(space); req != nil {
-		fmt.Fprintf(&b, "\n这个会话关联了平台需求 #%d「%s」，状态 %s，优先级 %s。\n", req.Number, req.Title, req.Status, req.Priority)
+		fmt.Fprintf(&b, "This session is associated with platform requirement #%d %q, status %s, and priority %s.", req.Number, req.Title, req.Status, req.Priority)
 		if issue, ok := h.repo.Issue(req.ID); ok && issue.Description != "" {
-			fmt.Fprintf(&b, "需求描述：\n%s\n", roomTrim(issue.Description, 2000))
+			fmt.Fprintf(&b, "Requirement description:\n%s", roomTrim(issue.Description, 2000))
 		}
 	} else {
-		b.WriteString("\n这个会话还没有关联需求。用户想正式推进时，建议 TA 点右侧「建需求」或输入 /建需求，不要替 TA 决定。\n")
+		b.WriteString("This session has no linked requirement yet. When the user wants to move forward formally, suggest they click \"Create requirement\" on the right or type /create-requirement; do not decide for them.")
 	}
 	if space.Summary != "" {
-		fmt.Fprintf(&b, "\n会话描述：\n%s\n", roomTrim(space.Summary, 2000))
+		fmt.Fprintf(&b, "Session description:\n%s", roomTrim(space.Summary, 2000))
 	}
 	if members := h.repo.SpaceMembers(room.ID); len(members) > 0 {
-		b.WriteString("\n成员：")
+		b.WriteString("member:")
 		for i, m := range members {
 			if i > 0 {
-				b.WriteString("、")
+				b.WriteString(", ")
 			}
 			b.WriteString(m.Name)
 			if m.Title != "" {
-				b.WriteString("（" + m.Title + "）")
+				b.WriteString(" (" + m.Title + ")" )
 			}
 		}
 		b.WriteString("\n")
 	}
 	if arts := h.repo.SpaceArtifacts(room.ID); len(arts) > 0 {
-		b.WriteString("\n产物：\n")
+		b.WriteString("product:")
 		for _, a := range arts {
 			fmt.Fprintf(&b, "- [%s] %s v%d", a.Kind, a.Title, a.Version)
 			if a.Summary != "" {
-				b.WriteString("：" + roomTrim(a.Summary, 200))
+				b.WriteString(": " + roomTrim(a.Summary, 200))
 			}
 			b.WriteString("\n")
 			if a.Kind == "doc" || a.Kind == "api" {
@@ -168,19 +168,19 @@ func (h *spacesHandlers) aiPrompt(room domain.ChatRoom, space domain.Requirement
 		}
 	}
 	if lanes := h.lanes(room, space); len(lanes) > 0 {
-		b.WriteString("\nLOOP：\n")
+		b.WriteString("\nLOOP:\n")
 		for _, l := range lanes {
-			fmt.Fprintf(&b, "- %s：%s", l.WorkflowName, laneStatusText(l.Status))
+			fmt.Fprintf(&b, "- %s: %s", l.WorkflowName, laneStatusText(l.Status))
 			for _, n := range l.Nodes {
 				if n.Status == "running" || n.Status == "waiting_approval" || n.Status == "failed" {
-					fmt.Fprintf(&b, "，「%s」%s", n.Name, laneStatusText(n.Status))
+					fmt.Fprintf(&b, ", %q %s", n.Name, laneStatusText(n.Status))
 				}
 			}
 			b.WriteString("\n")
 		}
 	}
 	history := h.repo.TimelineMessages(room.ID, msg.ThreadID, 30)
-	b.WriteString("\n最近的对话：\n")
+	b.WriteString("Recent conversations:")
 	for _, m := range history {
 		if m.ID == msg.ID || (m.Kind != "text" && m.Kind != domain.ChatKindAI && m.Kind != domain.ChatKindMilestone && m.Kind != domain.ChatKindDecision) {
 			continue
@@ -188,9 +188,9 @@ func (h *spacesHandlers) aiPrompt(room domain.ChatRoom, space domain.Requirement
 		if m.Kind == domain.ChatKindAI && m.AIStatus != domain.AIStatusCompleted {
 			continue
 		}
-		fmt.Fprintf(&b, "%s：%s%s\n", m.Author, roomTrim(m.Body, 600), attachmentNote(m.Attachments))
+		fmt.Fprintf(&b, "%s: %s%s\n", m.Author, roomTrim(m.Body, 600), attachmentNote(m.Attachments))
 	}
-	fmt.Fprintf(&b, "\n现在 %s 对你说：\n%s%s\n\n%s", msg.Author, msg.Body, attachmentNote(msg.Attachments), spaceDeliverablePrompt)
+	fmt.Fprintf(&b, "Now %s says to you:\n%s%s\n\n%s", msg.Author, msg.Body, attachmentNote(msg.Attachments), spaceDeliverablePrompt)
 	return b.String()
 }
 
@@ -201,17 +201,17 @@ func indent(s string) string {
 func laneStatusText(status string) string {
 	switch status {
 	case "running":
-		return "运行中"
+		return "running"
 	case "waiting_approval":
-		return "等待审批"
+		return "waiting for approval"
 	case "succeeded":
-		return "已完成"
+		return "succeeded"
 	case "failed":
-		return "失败"
+		return "failed"
 	case "cancelled":
-		return "已取消"
+		return "cancelled"
 	case "pending", "queued":
-		return "排队中"
+		return "queued"
 	}
 	return status
 }
@@ -227,7 +227,7 @@ func (h *spacesHandlers) reconcileAI(room domain.ChatRoom, messages []domain.Cha
 		g, ok := readAssistantGeneration(h.repo, m.AIRequesterID, m.AISessionID)
 		switch {
 		case !ok && time.Since(m.CreatedAt) > time.Minute:
-			m.AIStatus, m.AIError = domain.AIStatusFailed, "没有找到这次 AI 回复的记录"
+			m.AIStatus, m.AIError = domain.AIStatusFailed, "No record of this AI reply found"
 		case !ok:
 			continue
 		case g.Status == "completed":
@@ -243,15 +243,15 @@ func (h *spacesHandlers) reconcileAI(room domain.ChatRoom, messages []domain.Cha
 				m.Body = strings.TrimSpace(reply.Message)
 			}
 			if strings.TrimSpace(m.Body) == "" {
-				m.Body = "（AI 没有给出文字回复）"
+				m.Body = "(AI did not give a text reply)"
 			}
 			m.AIStatus, m.AIProgress = domain.AIStatusCompleted, ""
 		case g.Status == "failed" || g.Status == "cancelled":
-			m.AIStatus, m.AIError = domain.AIStatusFailed, fallbackName(g.Error, "AI 回复失败")
+			m.AIStatus, m.AIError = domain.AIStatusFailed, fallbackName(g.Error, "AI reply failed")
 		case time.Since(m.CreatedAt) > spaceAITimeout:
-			m.AIStatus, m.AIError = domain.AIStatusFailed, "AI 回复超时"
+			m.AIStatus, m.AIError = domain.AIStatusFailed, "AI reply timeout"
 		default:
-			m.AIProgress = fmt.Sprintf("已处理 %d 步", len(g.Events))
+			m.AIProgress = fmt.Sprintf("%d steps processed", len(g.Events))
 			continue
 		}
 		_ = h.repo.PutMessage(*m)
@@ -267,5 +267,5 @@ func attachmentNote(list []domain.AssistantAttachment) string {
 	for i, a := range list {
 		names[i] = a.Name
 	}
-	return "（附件：" + strings.Join(names, "、") + "）"
+	return "(appendix:" + strings.Join(names, "、") + "）"
 }

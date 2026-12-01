@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrWeComOriginUnavailable = errors.New("发起成员已解除原平台账号绑定或该账号已没有该项目的权限，未发回私聊")
+var ErrWeComOriginUnavailable = errors.New("the originating member unbound the platform account or no longer has project access; private chat was not sent")
 
 // ProjectVisible is the read permission required to receive a notification.
 func ProjectVisible(store *repo.Store, projectID string, userID int64) bool {
@@ -77,7 +77,7 @@ func (s *Service) notificationSendRejection(bot domain.NotificationBot, item dom
 	if err != nil || delivery.BotID != bot.ID || delivery.ProjectID != bot.ProjectID ||
 		delivery.TargetID != conv.ChatID || delivery.TargetType != conv.ChatType ||
 		item.ID != notificationInteractionID(bot.ID, item.Action, delivery) {
-		return &SendResult{Outcome: Rejected, Code: domain.BotTerminalNotificationExpired, SafeDetail: "通知已失效"}
+		return &SendResult{Outcome: Rejected, Code: domain.BotTerminalNotificationExpired, SafeDetail: "notification expired"}
 	}
 	if err := s.CheckWeComOriginTarget(bot, delivery); err != nil {
 		return &SendResult{Outcome: Rejected, Code: domain.BotTerminalTargetUnavailable, SafeDetail: err.Error()}

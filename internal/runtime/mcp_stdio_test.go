@@ -170,7 +170,7 @@ func TestProvisionMCPInstallRejectsLocalDriver(t *testing.T) {
 	workspace := t.TempDir()
 	sb := &localSandbox{id: "run", workspace: workspace}
 	assets := domain.AgentAssetBundle{MCPServers: []domain.MCPServerDefinition{{ID: "unsafe", Name: "Unsafe", Transport: "stdio", Command: "x", InstallScript: "touch host"}}}
-	if err := ProvisionMCPAssets(context.Background(), sb, workspace, assets, nil); err == nil || !strings.Contains(err.Error(), "隔离沙箱") {
+	if err := ProvisionMCPAssets(context.Background(), sb, workspace, assets, nil); err == nil || !strings.Contains(err.Error(), "isolation sandbox") {
 		t.Fatalf("err=%v", err)
 	}
 }

@@ -16,16 +16,16 @@ import (
 func (h *catalogHandlers) adoptGenericWorkflow(template domain.WorkflowDefinition, id, name, owner, projectID string) (domain.WorkflowDefinition, error) {
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
-		return domain.WorkflowDefinition{}, errors.New("通用模板必须复制到具体项目后才能使用")
+		return domain.WorkflowDefinition{}, errors.New("General templates must be copied to specific projects before they can be used")
 	}
 	if _, found := h.repo.Project(projectID); !found {
-		return domain.WorkflowDefinition{}, errors.New("目标项目不存在，请刷新后重新选择")
+		return domain.WorkflowDefinition{}, errors.New("The target project does not exist, please refresh and select again.")
 	}
 	if !template.AutoSelectSandbox && template.SandboxProfileID == "" {
-		return domain.WorkflowDefinition{}, errors.New("当前项目没有可用沙箱，请先在「沙箱管理」创建或共享一个沙箱")
+		return domain.WorkflowDefinition{}, errors.New("There is no sandbox available for the current project. Please create or share a sandbox in \"Sandbox Management\" first.")
 	}
 	if err := ensureDefaultProjectMCPs(h.repo, projectID); err != nil {
-		return domain.WorkflowDefinition{}, fmt.Errorf("安装默认 MCP: %w", err)
+		return domain.WorkflowDefinition{}, fmt.Errorf("Installation default MCP: %w", err)
 	}
 	h.configureSync(h.repo.SyncConfig())
 	agents, err := h.cloneGenericTemplateAgents(template.ID, projectID)

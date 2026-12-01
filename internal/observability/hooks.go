@@ -163,11 +163,11 @@ func HookEvent(raw []byte) (domain.TelemetryEvent, bool) {
 			label = hookID
 		}
 		if executionPhase == "start" {
-			msg = label + " · " + name + " · 开始"
+			msg = label + " · " + name + " · started"
 		} else {
-			status := "成功"
+			status := "succeeded"
 			if hasExitCode && exitCode != 0 {
-				status = fmt.Sprintf("失败（exit %d）", exitCode)
+				status = fmt.Sprintf("failed (exit %d)", exitCode)
 			}
 			msg = label + " · " + name + " · " + status
 			if hasDuration {
@@ -246,9 +246,9 @@ func summarizeHookTool(tool string, inputA, inputB any, done bool) string {
 	}
 	if done {
 		if detail == "" {
-			return label + " 完成"
+			return label + " completed"
 		}
-		return clip(label+" 完成: "+detail, 180)
+		return clip(label+" completed: "+detail, 180)
 	}
 	if detail == "" {
 		return label

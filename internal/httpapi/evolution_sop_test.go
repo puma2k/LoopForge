@@ -283,7 +283,7 @@ func TestEvolutionSOPAutoBatchOptimizationTriggersAtBatchSize(t *testing.T) {
 
 	select {
 	case prompt := <-promptSeen:
-		if !strings.Contains(prompt, "减少 Token 消耗") || !strings.Contains(prompt, "438500") {
+		if !strings.Contains(prompt, "reduce token") || !strings.Contains(prompt, "438500") {
 			t.Fatalf("expected improver prompt to include token preference and batch token stats, got: %s", prompt)
 		}
 	case <-time.After(3 * time.Second):
@@ -355,7 +355,7 @@ func TestEvolutionSOPAutoBatchOptInSharedKeyAndViewerIsolation(t *testing.T) {
 	}
 
 	// Add a viewer with a personal API key to ensure automated SOP jobs NEVER borrow a viewer's key.
-	if err := env.store.PutUser(domain.User{StaffID: 3102, LoginName: "evo-viewer", ChineseName: "只读成员"}); err != nil {
+	if err := env.store.PutUser(domain.User{StaffID: 3102, LoginName: "evo-viewer", ChineseName: "Read-only members"}); err != nil {
 		t.Fatal(err)
 	}
 	viewer, _ := env.store.UserByLoginName("evo-viewer")
@@ -469,7 +469,7 @@ func TestEvolutionSOPAutoBatchOptInSharedKeyAndViewerIsolation(t *testing.T) {
 
 func TestEvolutionSOPPolicyIsolationAndValidation(t *testing.T) {
 	env := newEvoTestEnv(t)
-	if err := env.store.PutProject(domain.Project{ID: "evo-other", Name: "其他项目"}); err != nil {
+	if err := env.store.PutProject(domain.Project{ID: "evo-other", Name: "Other items"}); err != nil {
 		t.Fatal(err)
 	}
 	// Save a policy for env.wf in evo-p.

@@ -153,14 +153,14 @@ func (r *CatalogRepo) UpdateGenericAgent(workflowID string, agent domain.AgentDe
 		}
 	}
 	if index < 0 {
-		return domain.AgentDefinition{}, fmt.Errorf("角色 %q 不属于该通用模板", id)
+		return domain.AgentDefinition{}, fmt.Errorf("Role %q does not belong to this generic template", id)
 	}
 	existing := template.Agents[index]
 	agent.ID = id
 	agent.ProjectID = ""
 	agent.Shared = false
 	if agent.Version != 0 && agent.Version != existing.Version {
-		return domain.AgentDefinition{}, fmt.Errorf("角色 %q 版本冲突：当前版本已是 %d，请刷新后重改", id, existing.Version)
+		return domain.AgentDefinition{}, fmt.Errorf("Role %q version conflict: current version is already %d; refresh and edit again", id, existing.Version)
 	}
 	agent.Version = existing.Version + 1
 	if agent.UpdatedAt.IsZero() {

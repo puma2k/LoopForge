@@ -335,12 +335,12 @@ func TestWorkbenchDeckAndClarifySessionHelpers(t *testing.T) {
 	if captureClarifySessionID(`{"session_id":" abc "}`) != "abc" || captureClarifySessionID("bad") != "" {
 		t.Fatal("session capture")
 	}
-	if !strings.Contains(clarifyResumeTurnPrompt("", "", 0), "继续澄清") || !isClarifyProtocolObject(map[string]any{"ready": true}) || isClarifyProtocolObject("x") {
+	if !strings.Contains(clarifyResumeTurnPrompt("", "", 0), "Continue") || !isClarifyProtocolObject(map[string]any{"ready": true}) || isClarifyProtocolObject("x") {
 		t.Fatal("clarify protocol helpers")
 	}
 	for msg, want := range map[string]string{
-		"": "ok", "未返回 JSON": "invalid_json", "缺少 summary": "ready_missing_summary",
-		"既没有 questions": "empty_questions", "问题文本为空": "empty_question_text", "other": "invalid_schema",
+		"": "ok", "No JSON returned": "invalid_json", "summary is missing": "ready_missing_summary",
+		"neither questions": "empty_questions", "Question text is empty": "empty_question_text", "other": "invalid_schema",
 	} {
 		var err error
 		if msg != "" {

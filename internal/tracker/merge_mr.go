@@ -60,7 +60,7 @@ func (s *Service) EnsureAndMergeBranchMR(project, sourceBranch, targetBranch, ti
 		}
 		createDesc := strings.TrimSpace(description)
 		if createDesc == "" {
-			createDesc = fmt.Sprintf("定时 LOOP 将 `%s` 合入 `%s`。", src, tgt)
+			createDesc = fmt.Sprintf("Scheduled LOOP merges `%s` into `%s`.", src, tgt)
 		}
 		_, createErr := client.Clone(30*time.Second).CallTool("create_merge_request", map[string]any{
 			"project_id":    project,
@@ -197,7 +197,7 @@ func (s *Service) FindBranchMRsInto(q domain.BranchMRQuery) ([]domain.DeliveryMR
 		}
 		pulls, err := g.listPulls(src, target)
 		if err != nil {
-			return nil, fmt.Errorf("以%s查询 GitHub 失败：%w", identity, err)
+			return nil, fmt.Errorf("GitHub query as %s failed: %w", identity, err)
 		}
 		return githubPullsInto(pulls, project, src, target), nil
 	}
@@ -212,7 +212,7 @@ func (s *Service) FindBranchMRsInto(q domain.BranchMRQuery) ([]domain.DeliveryMR
 		"per_page":      20,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("以 %s 查询工蜂 MR %s 失败：%w", source, src, err)
+		return nil, fmt.Errorf("Gongfeng MR %s query as %s failed: %w", src, source, err)
 	}
 	return gongfengMRsInto(parseGongfengMRRecords(raw), project, src, target), nil
 }
@@ -230,9 +230,9 @@ func (s *Service) gongfengClientForRun(project string, q domain.BranchMRQuery) (
 	}
 	user, ok := s.projectAuth.User(q.ResponsibleUserID)
 	if !ok {
-		return nil, "none", fmt.Errorf("本轮责任人 %d 不存在", q.ResponsibleUserID)
+		return nil, "none", fmt.Errorf("responsible user %d does not exist", q.ResponsibleUserID)
 	}
-	binding, err := bindProjectUserTrackerMCP("gongfeng", s.cfg.Get(), s.projectAuth.MCPServers(), local, user, "责任人")
+	binding, err := bindProjectUserTrackerMCP("gongfeng", s.cfg.Get(), s.projectAuth.MCPServers(), local, user, "owner")
 	if err != nil {
 		return nil, binding.Source, err
 	}

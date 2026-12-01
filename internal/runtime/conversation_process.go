@@ -208,7 +208,7 @@ func (p *ConversationProcessPool) Handle(ctx context.Context, root, workspace st
 		active := p.roots[root] != ""
 		p.mu.Unlock()
 		if active {
-			return ConversationProcessResult{}, fmt.Errorf("会话原生进程仍在运行，不能替换资产或启动新进程")
+			return ConversationProcessResult{}, fmt.Errorf("Conversation native process is still running; cannot replace assets or start a new process")
 		}
 		if req.Operation == "prepare" {
 			removedSkillLinks, err = RemoveConversationSkillLinks(root)
@@ -226,7 +226,7 @@ func (p *ConversationProcessPool) Handle(ctx context.Context, root, workspace st
 		}
 		for _, dir := range []string{"home/tmp", "ws"} {
 			if err = os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
-				return ConversationProcessResult{}, NewConversationStateError("创建会话目录", dir, err)
+				return ConversationProcessResult{}, NewConversationStateError("Create session directory", dir, err)
 			}
 		}
 	}
@@ -295,7 +295,7 @@ func (p *ConversationProcessPool) Handle(ctx context.Context, root, workspace st
 	}
 	p.mu.Unlock()
 	if proc == nil || proc.root != root {
-		return ConversationProcessResult{}, fmt.Errorf("原生对话进程已断开，请重试以续接原会话")
+		return ConversationProcessResult{}, fmt.Errorf("Native conversation process disconnected; retry to resume the original session")
 	}
 	switch req.Operation {
 	case "write":
@@ -494,7 +494,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 	if p.entries[id] != nil || p.roots[root] != "" {
 		p.mu.Unlock()
 		cancel()
-		return ConversationProcessResult{}, fmt.Errorf("会话原生进程仍在运行或启动已取消")
+		return ConversationProcessResult{}, fmt.Errorf("Conversation native process is still running or startup was cancelled")
 	}
 	p.entries[id] = proc
 	p.roots[root] = id
@@ -545,7 +545,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 			proc.bytes += len(backgroundWarning.Message)
 		}
 		if credentialCleanupErr != nil {
-			proc.err = "清理 CLI 临时凭证失败"
+			proc.err = "Failed to clean up temporary CLI credentials"
 			proc.notStarted = notStarted
 		}
 		proc.gitScrubbed = gitScrubbed
@@ -599,7 +599,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 	}
 	for _, dir := range []string{"home/tmp", "ws"} {
 		if err = os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
-			return ConversationProcessResult{}, NewConversationStateError("创建会话目录", dir, err)
+			return ConversationProcessResult{}, NewConversationStateError("Create session directory", dir, err)
 		}
 	}
 	if spec != nil {
@@ -610,7 +610,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 			}
 		}
 		if profile.Driver != domain.SandboxDriverDocker && profile.Driver != domain.SandboxDriverBwrap && profile.Driver != domain.SandboxDriverSeatbelt {
-			return ConversationProcessResult{}, &ConversationWorkspaceSetupError{Cause: errors.New("对话工作区只支持 Docker 或 native 沙箱")}
+			return ConversationProcessResult{}, &ConversationWorkspaceSetupError{Cause: errors.New("Conversation workspaces support only Docker or native sandboxes")}
 		}
 		resolved := *spec
 		resolved.Profile = profile
@@ -647,7 +647,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 	command = WithCommandEnvironment(command, env)
 	if len(req.Command.ProjectCredentialEnv) > 0 {
 		if spec == nil {
-			return ConversationProcessResult{}, fmt.Errorf("项目凭据只能在项目工作区中使用")
+			return ConversationProcessResult{}, fmt.Errorf("Project credentials can only be used in a project workspace")
 		}
 		procCtx = WithProjectCredentialEnv(procCtx, req.Command.ProjectCredentialEnv)
 	}
@@ -695,7 +695,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 	if (spec == nil || spec.Profile.Driver != domain.SandboxDriverDocker) && (command.Provider == AgentCLIKimi || command.Provider == "codex" || command.Provider == AgentCLICursor || command.Provider == AgentCLIAntigravity || command.Provider == AgentCLIZCode) {
 		check := exec.CommandContext(procCtx, "python3", "-c", "import json,urllib.request")
 		if err = check.Run(); err != nil {
-			return ConversationProcessResult{}, fmt.Errorf("原生工具审批需要 Python3：%w", err)
+			return ConversationProcessResult{}, fmt.Errorf("Native tool approval requires Python3: %w", err)
 		}
 	}
 	// These providers load hooks/extensions from persistent HOME in platform
@@ -717,7 +717,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 	if sb == nil {
 		binary, lookupErr := exec.LookPath(command.Argv[0])
 		if lookupErr != nil {
-			return ConversationProcessResult{}, fmt.Errorf("执行机器未安装 CLI %s：%w", command.Provider, lookupErr)
+			return ConversationProcessResult{}, fmt.Errorf("Executor machine does not have CLI %s installed: %w", command.Provider, lookupErr)
 		}
 		command.Argv[0] = binary
 	}
@@ -732,7 +732,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 	var localEnv map[string]string
 	login, supported := runnerLoginSpec(command.Provider)
 	if req.Command.RunnerLogin && !supported {
-		return ConversationProcessResult{}, fmt.Errorf("该 CLI 不支持使用执行机器的本机登录")
+		return ConversationProcessResult{}, fmt.Errorf("This CLI does not support using the executor machine's local login")
 	}
 	if supported {
 		cleanupLogin, localEnv, err = prepareConversationRunnerLogin(root, login, req.Command.RunnerLogin, spec != nil && spec.Profile.Driver == domain.SandboxDriverDocker)
@@ -833,7 +833,7 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 				proc.events = append(proc.events, ev)
 				proc.bytes += len(ev.Message)
 			} else {
-				proc.err = "原生进程输出超过缓冲限制"
+				proc.err = "Native process output exceeded the buffer limit"
 				cancel()
 			}
 			proc.mu.Unlock()

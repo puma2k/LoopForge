@@ -78,7 +78,7 @@ CMD ["sh", "-lc", "trap : TERM INT; sleep infinity & wait"]
 func GenericDockerSandbox() domain.SandboxProfile {
 	return domain.SandboxProfile{
 		ID:         GenericDockerSandboxID,
-		Name:       "通用后端容器沙箱",
+		Name:       "Generic backend container sandbox",
 		Toolchain:  "Node.js 22、npm、Go 1.22、Python 3、Git、GCC",
 		ProjectID:  "platform",
 		Shared:     true,

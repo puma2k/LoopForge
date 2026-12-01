@@ -175,7 +175,7 @@ func TestCatalogWorkflowBranches(t *testing.T) {
 	if err := f.s.PutIssue(domain.Issue{ID: "cvb-bound", ProjectID: "cvb-wfp", Title: "Bound", WorkflowID: "cvb-flow", Status: "todo"}); err != nil {
 		t.Fatal(err)
 	}
-	if rec := cvBRequest(t, f, http.MethodDelete, "/api/workflows/cvb-flow", nil, true); rec.Code != 409 || !strings.Contains(rec.Body.String(), "Issue") {
+	if rec := cvBRequest(t, f, http.MethodDelete, "/api/workflows/cvb-flow", nil, true); rec.Code != 409 || !strings.Contains(rec.Body.String(), "still bound") {
 		t.Errorf("bound workflow delete = %d: %s", rec.Code, rec.Body.String())
 	}
 }

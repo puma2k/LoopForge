@@ -144,7 +144,7 @@ func TestGongfengOAuthStartRedirects(t *testing.T) {
 	}
 }
 
-// With sign-in enforced, a signed-out browser that follows "用工蜂授权" must
+// With sign-in enforced, a signed-out browser that follows "Authorize with Gongfeng" must
 // land on a page telling it to sign in, and the settings page must be able to
 // tell whether the server has a Gongfeng application at all.
 func TestGongfengOAuthEntryPointsThroughAuthMiddleware(t *testing.T) {
@@ -198,7 +198,7 @@ func TestGongfengOAuthEntryPointsThroughAuthMiddleware(t *testing.T) {
 		t.Fatalf("status probe must stay behind sign-in, got %d", rec.Code)
 	}
 	rec := get("/api/auth/gongfeng/start", false)
-	if rec.Code != http.StatusUnauthorized || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") || !strings.Contains(rec.Body.String(), "请先登录") {
+	if rec.Code != http.StatusUnauthorized || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") || !strings.Contains(rec.Body.String(), "Please log in first") {
 		t.Fatalf("signed-out start = %d %q %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
 	}
 	if rec := get("/api/auth/gongfeng/start", true); rec.Code != http.StatusFound {

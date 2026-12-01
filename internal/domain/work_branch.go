@@ -30,7 +30,7 @@ func (n WorkBranchNaming) Normalize() (WorkBranchNaming, error) {
 		n.Prefix = strings.TrimSpace(n.Prefix)
 		n.ExecutorID, n.Model, n.Prompt = "", "", ""
 		if !ValidNewWorkBranchName(n.Prefix + "work-branch") {
-			return WorkBranchNaming{}, fmt.Errorf("工作分支前缀不能生成合法的 Git 分支名")
+			return WorkBranchNaming{}, fmt.Errorf("Work-branch prefix cannot produce a valid Git branch name")
 		}
 	case WorkBranchNamingAI:
 		n.ExecutorID = strings.TrimSpace(n.ExecutorID)
@@ -38,19 +38,19 @@ func (n WorkBranchNaming) Normalize() (WorkBranchNaming, error) {
 		n.Prompt = strings.TrimSpace(n.Prompt)
 		n.Prefix = ""
 		if n.ExecutorID == "" || n.Model == "" || n.Model == "default" || n.Model == "default-model" {
-			return WorkBranchNaming{}, fmt.Errorf("请在仓库设置中为 AI 分支命名选择 CLI 和具体模型")
+			return WorkBranchNaming{}, fmt.Errorf("In repository settings, choose a CLI and concrete model for AI branch naming")
 		}
 		if strings.HasPrefix(n.Model, "-") {
-			return WorkBranchNaming{}, fmt.Errorf("模型 ID 不能以 - 开头")
+			return WorkBranchNaming{}, fmt.Errorf("Model id cannot start with -")
 		}
 		if err := ValidateCLIModelID(n.Model); err != nil {
 			return WorkBranchNaming{}, err
 		}
 		if utf8.RuneCountInString(n.Prompt) > 2000 {
-			return WorkBranchNaming{}, fmt.Errorf("分支命名要求最多 2000 个字符")
+			return WorkBranchNaming{}, fmt.Errorf("Branch naming instructions are at most 2000 characters")
 		}
 	default:
-		return WorkBranchNaming{}, fmt.Errorf("工作分支命名方式必须是 prefix 或 ai")
+		return WorkBranchNaming{}, fmt.Errorf("Work-branch naming mode must be prefix or ai")
 	}
 	return n, nil
 }

@@ -27,7 +27,7 @@ func NewConversationStateError(operation, path string, cause error) *Conversatio
 		reason = linkErr.Err
 	}
 	return &ConversationStateError{
-		Message: fmt.Sprintf("%s %q 失败（%v）", operation, path, reason),
+		Message: fmt.Sprintf("%s %q failed (%v)", operation, path, reason),
 		cause:   cause,
 	}
 }
@@ -61,7 +61,7 @@ func RemoveConversationSkillLinks(root string) ([]string, error) {
 	}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
-		return nil, NewConversationStateError("打开会话目录", ".", err)
+		return nil, NewConversationStateError("Open session directory", ".", err)
 	}
 	defer dir.Close()
 	var removed []string
@@ -71,7 +71,7 @@ func RemoveConversationSkillLinks(root string) ([]string, error) {
 			continue
 		}
 		if err != nil {
-			return removed, NewConversationStateError("检查技能链接", link, err)
+			return removed, NewConversationStateError("Check skill links", link, err)
 		}
 		if info.Mode()&os.ModeSymlink == 0 {
 			continue
@@ -80,7 +80,7 @@ func RemoveConversationSkillLinks(root string) ([]string, error) {
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
-			return removed, NewConversationStateError("移除技能链接", link, err)
+			return removed, NewConversationStateError("Remove skill links", link, err)
 		}
 		removed = append(removed, link)
 	}
@@ -92,14 +92,14 @@ func scanConversationRoot(root string, collectSkillLinks bool) ([]string, error)
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
-			return NewConversationStateError("检查会话目录", ".", err)
+			return NewConversationStateError("Check session directory", ".", err)
 		}
 		rel = filepath.ToSlash(rel)
 		if walkErr != nil {
 			if os.IsNotExist(walkErr) && rel == "." {
 				return nil
 			}
-			return NewConversationStateError("检查会话路径", rel, walkErr)
+			return NewConversationStateError("Check session path", rel, walkErr)
 		}
 		if !conversationManagedPath(rel) {
 			if entry.IsDir() {
@@ -112,7 +112,7 @@ func scanConversationRoot(root string, collectSkillLinks bool) ([]string, error)
 				links = append(links, rel)
 				return nil
 			}
-			return NewConversationStateError("检查会话路径", rel, errors.New("不支持符号链接"))
+			return NewConversationStateError("Check session path", rel, errors.New("Symlinks are not supported"))
 		}
 		if entry.IsDir() && path == filepath.Join(root, "ws") {
 			return filepath.SkipDir

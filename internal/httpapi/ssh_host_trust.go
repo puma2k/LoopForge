@@ -50,7 +50,7 @@ type platformSSHHostView struct {
 
 func (h *sshHostTrustHandlers) list(c *gin.Context) {
 	if !h.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以管理 Git SSH 主机信任"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can manage Git SSH host trusts"})
 		return
 	}
 	hosts, err := h.hosts.ListPlatformGitSSHHosts(c.Request.Context())
@@ -78,7 +78,7 @@ func readPlatformSSHHostInput(c *gin.Context) (platformSSHHostInput, bool) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2*gitwork.MaxSSHHostPublicKeyBytes)
 	var input platformSSHHostInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的 Git SSH 主机信任配置"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Git SSH host trust configuration"})
 		return platformSSHHostInput{}, false
 	}
 	if pathHost := c.Param("host"); pathHost != "" {
@@ -86,7 +86,7 @@ func readPlatformSSHHostInput(c *gin.Context) (platformSSHHostInput, bool) {
 	}
 	host, err := gitwork.SSHHostScope(input.Host)
 	if err != nil || len(host) > 260 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请输入 SSH 主机名，可附带端口"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please enter the SSH hostname, optionally with port"})
 		return platformSSHHostInput{}, false
 	}
 	input.Host = host
@@ -109,7 +109,7 @@ func (h *sshHostTrustHandlers) preview(c *gin.Context) {
 	}
 	if input.Probe != nil {
 		if strings.TrimSpace(input.PublicKeys) != "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "请选择读取主机公钥或核对手动录入的公钥"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Please choose to read the host public key or check the manually entered public key"})
 			return
 		}
 		key, err := h.probeSSHHostKey(c.Request, input.Host, strings.TrimSpace(input.Probe.RunnerID))
@@ -142,17 +142,17 @@ func (h *sshHostTrustHandlers) probeSSHHostKey(r *http.Request, host, runnerID s
 	}
 	user, authenticated := h.requestUser(r, true)
 	if !authenticated || user.ID <= 0 {
-		return "", HTTPError{Status: http.StatusForbidden, Message: "请选择自己绑定的执行机器"}
+		return "", HTTPError{Status: http.StatusForbidden, Message: "Please select the execution machine you bind to"}
 	}
 	runner, found := h.repo.Runner(runnerID)
 	if !found {
-		return "", HTTPError{Status: http.StatusNotFound, Message: "执行机器不存在"}
+		return "", HTTPError{Status: http.StatusNotFound, Message: "The execution machine does not exist"}
 	}
 	if runner.OwnerUserID != user.ID {
-		return "", HTTPError{Status: http.StatusForbidden, Message: "请选择自己绑定的执行机器"}
+		return "", HTTPError{Status: http.StatusForbidden, Message: "Please select the execution machine you bind to"}
 	}
 	if runner.Status != domain.RunnerStatusOnline || h.runnerControls == nil {
-		return "", HTTPError{Status: http.StatusServiceUnavailable, Message: "执行机器暂未连接，请稍后重试"}
+		return "", HTTPError{Status: http.StatusServiceUnavailable, Message: "The execution machine is not connected yet, please try again later."}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
@@ -161,10 +161,10 @@ func (h *sshHostTrustHandlers) probeSSHHostKey(r *http.Request, host, runnerID s
 		SSHHostKeyAddress: host, SSHHostKeyOwnerID: user.ID,
 	})
 	if errors.Is(err, context.DeadlineExceeded) {
-		return "", HTTPError{Status: http.StatusGatewayTimeout, Message: "执行机器读取 SSH 主机公钥超时"}
+		return "", HTTPError{Status: http.StatusGatewayTimeout, Message: "Executing machine read SSH Host public key timed out"}
 	}
 	if err != nil {
-		return "", HTTPError{Status: http.StatusServiceUnavailable, Message: "暂时无法连接执行机器，请稍后重试"}
+		return "", HTTPError{Status: http.StatusServiceUnavailable, Message: "Unable to connect to the execution machine, please try again later."}
 	}
 	if response.Error != "" && response.Status >= 400 && response.Status < 600 {
 		return "", HTTPError{Status: response.Status, Message: response.Error}
@@ -172,7 +172,7 @@ func (h *sshHostTrustHandlers) probeSSHHostKey(r *http.Request, host, runnerID s
 	var key string
 	if response.Status != http.StatusOK || len(response.Payload) > 2*gitwork.MaxSSHHostPublicKeyBytes ||
 		json.Unmarshal(response.Payload, &key) != nil {
-		return "", HTTPError{Status: http.StatusBadGateway, Message: "执行机器返回了无效的 SSH 主机公钥"}
+		return "", HTTPError{Status: http.StatusBadGateway, Message: "The execution machine returned an invalid SSH host public key"}
 	}
 	return key, nil
 }
@@ -192,7 +192,7 @@ func platformSSHHostRevisionToken(revision string) string {
 func readPlatformGitHostRevision(c *gin.Context) (string, bool) {
 	value := strings.TrimSpace(c.GetHeader("If-Match"))
 	if value == "" {
-		c.JSON(http.StatusPreconditionRequired, gin.H{"error": "请重新打开主机信任记录后再操作"})
+		c.JSON(http.StatusPreconditionRequired, gin.H{"error": "reopen the host trust record before continuing"})
 		return "", false
 	}
 	token, unquoteErr := strconv.Unquote(value)
@@ -205,7 +205,7 @@ func readPlatformGitHostRevision(c *gin.Context) (string, bool) {
 	}
 	if unquoteErr != nil || decodeErr != nil || utf8.RuneCountInString(revision) > platformSSHHostRevisionMaxChars ||
 		value != strconv.Quote(token) || token != platformSSHHostRevisionToken(revision) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的主机信任记录版本"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid host trust record version"})
 		return "", false
 	}
 	return revision, true
@@ -215,7 +215,7 @@ func respondPlatformSSHHostWriteError(c *gin.Context, err error) {
 	if errors.Is(err, repo.ErrPlatformGitSSHHostChanged) {
 		c.JSON(http.StatusPreconditionFailed, gin.H{
 			"code":  "ssh_host_trust_changed",
-			"error": "主机信任记录已变更，请重新打开记录并核对公钥",
+			"error": "host trust record changed; reopen the record and verify the public key",
 		})
 		return
 	}
@@ -231,7 +231,7 @@ func (h *sshHostTrustHandlers) save(c *gin.Context) {
 		return
 	}
 	if input.Probe != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请先核对指纹，再提交公钥"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "verify the fingerprint before submitting the public key"})
 		return
 	}
 	entry, err := platformSSHHostWithFingerprints(repo.PlatformGitSSHHost{Host: input.Host, PublicKeys: input.PublicKeys})
@@ -243,7 +243,7 @@ func (h *sshHostTrustHandlers) save(c *gin.Context) {
 	if c.Request.Method == http.MethodPost {
 		err := h.hosts.CreatePlatformGitSSHHost(ctx, &entry.PlatformGitSSHHost)
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			c.JSON(http.StatusConflict, gin.H{"error": "该主机已登记，请更新现有记录"})
+			c.JSON(http.StatusConflict, gin.H{"error": "this host is already registered; update the existing record"})
 			return
 		}
 		if err != nil {
@@ -275,14 +275,14 @@ func (h *sshHostTrustHandlers) remove(c *gin.Context) {
 		var err error
 		host, err = gitwork.SSHHostScope(pathHost)
 		if err != nil || len(host) > 260 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "请输入 SSH 主机名，可附带端口"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Please enter the SSH hostname, optionally with port"})
 			return
 		}
 	} else {
 		// Use the stored identifier even when it cannot be normalized to an SSH endpoint.
 		hosts := c.QueryArray("host")
 		if len(hosts) != 1 || utf8.RuneCountInString(hosts[0]) > 260 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "请提供一条主机信任记录的主机名"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "provide exactly one hostname for the host trust record"})
 			return
 		}
 		host = hosts[0]

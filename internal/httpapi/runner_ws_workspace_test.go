@@ -319,10 +319,10 @@ func TestRunnerWorkspaceImageBuildUpdatesConversationWhilePreparing(t *testing.T
 			t.Fatalf("request = %+v", request)
 		}
 		hub.reportImageBuild(testRunnerConn("runner-b"), request.RequestID, domain.WorkspaceImageBuildProgress{ID: "foreign", Step: "unrelated"})
-		hub.reportImageBuild(conn, request.RequestID, domain.WorkspaceImageBuildProgress{ID: "a", Step: "启动构建"})
-		hub.reportImageBuild(conn, request.RequestID, domain.WorkspaceImageBuildProgress{ID: "a", Step: "导出镜像"})
+		hub.reportImageBuild(conn, request.RequestID, domain.WorkspaceImageBuildProgress{ID: "a", Step: "Start build"})
+		hub.reportImageBuild(conn, request.RequestID, domain.WorkspaceImageBuildProgress{ID: "a", Step: "Export image"})
 		events := activity.snapshot()
-		if len(events) != 1 || events[0].Tool != assistantDockerBuildTool || events[0].Detail != "导出镜像" {
+		if len(events) != 1 || events[0].Tool != assistantDockerBuildTool || events[0].Detail != "Export image" {
 			t.Fatalf("live activity = %+v", events)
 		}
 		hub.reportImageBuild(conn, request.RequestID, domain.WorkspaceImageBuildProgress{ID: "a", Done: true})
@@ -366,7 +366,7 @@ func TestRunnerWorkspaceRelaysImageBuildProgressBeforeReturning(t *testing.T) {
 		if !request.ObserveImageBuild {
 			t.Fatalf("relayed request did not subscribe: %+v", request)
 		}
-		want := domain.WorkspaceImageBuildProgress{ID: "relayed-build", Step: "读取 Dockerfile"}
+		want := domain.WorkspaceImageBuildProgress{ID: "relayed-build", Step: "Read Dockerfile"}
 		hub.reportImageBuild(conn, request.RequestID, want)
 		select {
 		case got := <-updates:

@@ -56,13 +56,13 @@ func (r *BusinessDomainsRepo) BusinessDomain(id string) (domain.BusinessDomain, 
 	return v, err
 }
 
-var ErrBusinessDomainConflict = errors.New("业务域配置已变化，请刷新后重试")
+var ErrBusinessDomainConflict = errors.New("Business domain config changed; refresh and retry")
 
 func (r *BusinessDomainsRepo) PutBusinessDomain(v domain.BusinessDomain, expectedUpdatedAt *time.Time) error {
 	v.ID = strings.TrimSpace(v.ID)
 	v.Name = strings.TrimSpace(v.Name)
 	if v.ID == "" || v.Name == "" {
-		return errors.New("业务域标识和名称不能为空")
+		return errors.New("Business domain id and name cannot be empty")
 	}
 	return r.DB.Transaction(func(tx *gorm.DB) error {
 		var row businessDomainRow

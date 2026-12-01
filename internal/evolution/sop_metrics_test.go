@@ -119,11 +119,11 @@ func TestDetermineSOPStageAndChangeFiles(t *testing.T) {
 func TestSOPPreferencePriorityGuidanceAndSampleRanking(t *testing.T) {
 	now := time.Now().UTC()
 	prefs := []string{domain.EvoPrefTools, domain.EvoPrefDuration, domain.EvoPrefTokens}
-	if got := SOPPreferencePriorityText(prefs); got != "P1 减少工具调用次数 > P2 缩短执行耗时 > P3 减少 Token 消耗" {
+	if got := SOPPreferencePriorityText(prefs); got != "P1 reduce tool call count > P2 shorten duration > P3 reduce token usage" {
 		t.Fatalf("unexpected priority text: %q", got)
 	}
 	guidance := SOPPreferencePromptGuidance(prefs)
-	if !strings.Contains(guidance, "P1 减少工具调用次数") || !strings.Contains(guidance, "冲突") {
+	if !strings.Contains(guidance, "P1 reduce tool call count") || !strings.Contains(guidance, "conflict") {
 		t.Fatalf("expected tiered conflict guidance, got: %q", guidance)
 	}
 
@@ -147,7 +147,7 @@ func TestSOPPreferencePriorityGuidanceAndSampleRanking(t *testing.T) {
 	if finding.SampleRunIDs[0] != "r-tie-tools-slow" || finding.SampleRunIDs[1] != "r-tie-tools-fast" || finding.SampleRunIDs[2] != "r-low-tools-high-tok" {
 		t.Fatalf("expected P1>P2 sample ordering, got %+v", finding.SampleRunIDs)
 	}
-	if !strings.Contains(finding.Title, "P1 减少工具调用次数 > P2 缩短执行耗时") {
+	if !strings.Contains(finding.Title, "P1 reduce tool call count > P2 shorten duration") {
 		t.Fatalf("expected priority chain in finding title, got %q", finding.Title)
 	}
 }

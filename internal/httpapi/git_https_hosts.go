@@ -26,7 +26,7 @@ type httpsHostTrustHandlers struct {
 
 func (h *httpsHostTrustHandlers) list(c *gin.Context) {
 	if !h.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以管理 Git HTTPS 主机授权"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can manage Git HTTP host authorization"})
 		return
 	}
 	hosts, err := h.hosts.ListPlatformGitHTTPSHosts(c.Request.Context())
@@ -40,7 +40,7 @@ func (h *httpsHostTrustHandlers) list(c *gin.Context) {
 
 func (h *httpsHostTrustHandlers) choices(c *gin.Context) {
 	if user, ok := h.requestUser(c.Request, true); !ok || user.ID <= 0 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "请先登录"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Please log in first"})
 		return
 	}
 	hosts, err := h.hosts.GitHTTPSHostChoices(c.Request.Context())
@@ -67,7 +67,7 @@ func readGitHTTPSHost(c *gin.Context) (repo.PlatformGitHTTPSHost, bool) {
 	}
 	platform, ok := domain.NormalizeGitPlatform(entry.Platform)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请选择 Git 托管平台"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please select a Git hosting platform"})
 		return entry, false
 	}
 	entry.Host, entry.Platform, entry.Revision = host, platform, ""
@@ -76,12 +76,12 @@ func readGitHTTPSHost(c *gin.Context) (repo.PlatformGitHTTPSHost, bool) {
 
 func approvedGitHTTPSAddresses(host string, addresses []netip.Addr) ([]netip.Addr, error) {
 	if len(addresses) == 0 {
-		return nil, errors.New("请确认该 Git 主机允许连接的 IP 地址")
+		return nil, errors.New("Please confirm the IP addresses that the Git host allows connections to")
 	}
 	for i, address := range addresses {
 		ip := address.Unmap()
 		if !ip.IsGlobalUnicast() || ip.Zone() != "" {
-			return nil, errors.New("Git HTTPS 主机授权需要可路由的单播 IP 地址")
+			return nil, errors.New("Git HTTP host authorization requires a routable unicast IP address")
 		}
 		addresses[i] = ip
 	}
@@ -89,7 +89,7 @@ func approvedGitHTTPSAddresses(host string, addresses []netip.Addr) ([]netip.Add
 	addresses = slices.Compact(addresses)
 	if literal, err := netip.ParseAddr((&url.URL{Host: host}).Hostname()); err == nil &&
 		(len(addresses) != 1 || addresses[0] != literal) {
-		return nil, errors.New("IPv6 主机只能授权其自身地址")
+		return nil, errors.New("An IPv6 host can only authorize its own address")
 	}
 	return addresses, nil
 }
@@ -121,7 +121,7 @@ func (h *httpsHostTrustHandlers) preview(c *gin.Context) {
 	if err != nil {
 		message := err.Error()
 		if status == http.StatusBadGateway {
-			message = "平台无法解析可授权的 Git 主机地址，请检查服务端 DNS"
+			message = "The platform cannot resolve the authorizable Git host address, please check the server DNS"
 		}
 		c.JSON(status, gin.H{"error": message})
 		return
@@ -187,11 +187,11 @@ func (h *httpsHostTrustHandlers) remove(c *gin.Context) {
 func respondGitHTTPSHostWriteError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrDuplicatedKey):
-		c.JSON(http.StatusConflict, gin.H{"error": "该 HTTPS 主机已登记，请更新现有授权"})
+		c.JSON(http.StatusConflict, gin.H{"error": "The HTTP host has already been registered, please update the existing authorization"})
 	case errors.Is(err, repo.ErrGitHTTPSHostChanged):
 		c.JSON(http.StatusPreconditionFailed, gin.H{
 			"code":  "https_host_trust_changed",
-			"error": "主机授权已变更，请刷新后重试",
+			"error": "Host authorization has changed, please refresh and try again",
 		})
 	default:
 		respond(c, err)

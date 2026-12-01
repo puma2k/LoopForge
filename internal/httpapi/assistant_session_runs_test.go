@@ -13,7 +13,7 @@ import (
 
 func TestRunSessionDisplayTitleSaysWhatTheRunDoes(t *testing.T) {
 	started := time.Date(2026, 10, 22, 9, 36, 0, 0, time.UTC)
-	backend := repo.SidebarRunMeta{WorkflowName: "通用后端交付 LOOP（LoopForge）", CreatedAt: started}
+	backend := repo.SidebarRunMeta{WorkflowName: "Generic backend delivery LOOP (LoopForge)", CreatedAt: started}
 	withInput := backend
 	withInput.Input = "\n## **在 agent-test 仓库**根目录的 README.md   末尾追加一行\n\n不要改其他文件"
 	cases := []struct {
@@ -27,9 +27,9 @@ func TestRunSessionDisplayTitleSaysWhatTheRunDoes(t *testing.T) {
 		{"multi-line requirement title", backend, repo.SidebarIssue{Number: 1, Title: "【显式分支验收】test-branch\r\n只在 agent-test 仓库"}, "#1 【显式分支验收】test-branch"},
 		{"task text", withInput, repo.SidebarIssue{}, "在 agent-test 仓库根目录的 README.md 末尾追加一行"},
 		{"long task text", repo.SidebarRunMeta{Input: strings.Repeat("改", 70)}, repo.SidebarIssue{}, strings.Repeat("改", runHeadlineRunes) + "…"},
-		{"nothing but the LOOP", backend, repo.SidebarIssue{}, "通用后端交付 · 10月22日 17:36"},
+		{"nothing but the LOOP", backend, repo.SidebarIssue{}, "Generic backend delivery · Oct 22 17:36"},
 		{"no start time", repo.SidebarRunMeta{WorkflowName: "MCP测试"}, repo.SidebarIssue{}, "MCP测试"},
-		{"no name at all", repo.SidebarRunMeta{}, repo.SidebarIssue{}, "LOOP 运行"},
+		{"no name at all", repo.SidebarRunMeta{}, repo.SidebarIssue{}, "LOOP run"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,9 +47,9 @@ func TestRunSessionTitlesStayDistinct(t *testing.T) {
 	first := time.Date(2026, 11, 3, 2, 5, 0, 0, time.UTC)
 	metas := map[string]repo.SidebarRunMeta{
 		"run-product":  {WorkflowName: "通用产品交付 LOOP（LoopForge）", CreatedAt: first},
-		"run-backend":  {WorkflowName: "通用后端交付 LOOP（LoopForge）", CreatedAt: first.Add(time.Hour)},
-		"run-backend2": {WorkflowName: "通用后端交付 LOOP（LoopForge）", CreatedAt: first.Add(2 * time.Hour)},
-		"run-other":    {WorkflowName: "通用后端交付 LOOP（LoopForge）"},
+		"run-backend":  {WorkflowName: "Generic backend delivery LOOP (LoopForge)", CreatedAt: first.Add(time.Hour)},
+		"run-backend2": {WorkflowName: "Generic backend delivery LOOP (LoopForge)", CreatedAt: first.Add(2 * time.Hour)},
+		"run-other":    {WorkflowName: "Generic backend delivery LOOP (LoopForge)"},
 	}
 	view := func(runID, title string, edited bool) runSessionView {
 		return runSessionView{assistantConversation: domain.AssistantSession{RunID: runID, TitleEdited: edited}, DisplayTitle: title}
@@ -68,8 +68,8 @@ func TestRunSessionTitlesStayDistinct(t *testing.T) {
 	}
 	want := []string{
 		"#24 登录改版 · 通用产品交付",
-		"#24 登录改版 · 通用后端交付 · 11月3日 11:05",
-		"#24 登录改版 · 通用后端交付 · 11月3日 12:05",
+		"#24 登录改版 · Generic backend delivery · Nov 3 11:05",
+		"#24 登录改版 · Generic backend delivery · Nov 3 12:05",
 		"#25 导出报表",
 		"",
 	}
@@ -94,7 +94,7 @@ func TestRunSessionTitlesStayDistinct(t *testing.T) {
 	for _, v := range views {
 		got = append(got, v.DisplayTitle)
 	}
-	want = []string{"AI 门禁测试 · 10月13日 10:15:07", "AI 门禁测试 · 10月13日 10:15:38", "AI 门禁测试 · 10月13日 11:15"}
+	want = []string{"AI 门禁测试 · Oct 13 10:15:07", "AI 门禁测试 · Oct 13 10:15:38", "AI 门禁测试 · Oct 13 11:15"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("same-minute titles:\n got %q\nwant %q", got, want)
 	}
@@ -102,7 +102,7 @@ func TestRunSessionTitlesStayDistinct(t *testing.T) {
 
 func TestShortWorkflowNameDropsPlatformSuffix(t *testing.T) {
 	for name, want := range map[string]string{
-		"通用后端交付 LOOP（LoopForge）":  "通用后端交付",
+		"Generic backend delivery LOOP (LoopForge)":  "Generic backend delivery",
 		"通用前端交付 LOOP (LoopForge)": "通用前端交付",
 		"产品交付 LOOP":               "产品交付",
 		"产品交付 SOP (LoopForge)":    "产品交付",
@@ -117,8 +117,8 @@ func TestShortWorkflowNameDropsPlatformSuffix(t *testing.T) {
 
 func TestRunSessionStatusLabelStaysNeutralForWaiting(t *testing.T) {
 	for status, want := range map[string]string{
-		"running": "运行中", "waiting": "待处理", "succeeded": "已完成",
-		"failed": "运行失败", "cancelled": "已取消", "queued": "排队中", "odd": "",
+		"running": "running", "waiting": "pending", "succeeded": "completed",
+		"failed": "run failed", "cancelled": "canceled", "queued": "queued", "odd": "",
 	} {
 		if got := runSessionStatusLabel(status); got != want {
 			t.Fatalf("label(%q)=%q want %q", status, got, want)
@@ -136,14 +136,14 @@ func TestAssistantSessionListDecoratesRunSessions(t *testing.T) {
 	t.Cleanup(func() { h.repo.DB.Exec("DELETE FROM issues WHERE id=?", issue.ID) })
 
 	empty := domain.Run{ID: prefix + "run-empty", Status: "waiting",
-		WorkflowSnapshot: domain.WorkflowDefinition{ID: "generic-backend-delivery", Name: "通用后端交付 LOOP（LoopForge）"},
+		WorkflowSnapshot: domain.WorkflowDefinition{ID: "generic-backend-delivery", Name: "Generic backend delivery LOOP (LoopForge)"},
 		ExecutionContext: domain.TelemetryContext{ProjectID: prefix, IssueID: issue.ID, IssueNumber: 7, ResponsibleUserID: 555}}
 	putSessionListRun(t, h, empty)
-	putSessionListConversation(t, h, owner.ID, domain.AssistantSession{ID: repo.RunAssistantSessionID(empty.ID), RunID: empty.ID, ProjectID: prefix, Shared: true, Title: "通用后端交付 LOOP（LoopForge）", UserID: owner.ID})
+	putSessionListConversation(t, h, owner.ID, domain.AssistantSession{ID: repo.RunAssistantSessionID(empty.ID), RunID: empty.ID, ProjectID: prefix, Shared: true, Title: "Generic backend delivery LOOP (LoopForge)", UserID: owner.ID})
 
 	used := domain.Run{ID: prefix + "run-used", Status: "running", WorkflowID: "generic-backend-delivery",
 		Input:            "在 agent-test 仓库根目录的 README.md 末尾追加一行\n不要改其他文件",
-		WorkflowSnapshot: domain.WorkflowDefinition{ID: "generic-backend-delivery", Name: "通用后端交付 LOOP（LoopForge）"},
+		WorkflowSnapshot: domain.WorkflowDefinition{ID: "generic-backend-delivery", Name: "Generic backend delivery LOOP (LoopForge)"},
 		ExecutionContext: domain.TelemetryContext{ProjectID: prefix}}
 
 	// Retired 自由协作 runs never finish and have no nodes: named by their
@@ -174,7 +174,7 @@ func TestAssistantSessionListDecoratesRunSessions(t *testing.T) {
 	putSessionListConversation(t, h, owner.ID, domain.AssistantSession{ID: repo.RunAssistantSessionID(bare.ID), RunID: bare.ID, ProjectID: prefix, Shared: true, Title: "模拟90s流程", UserID: owner.ID})
 
 	renamed := domain.Run{ID: prefix + "run-renamed", Status: "succeeded",
-		WorkflowSnapshot: domain.WorkflowDefinition{ID: "generic-backend-delivery", Name: "通用后端交付 LOOP（LoopForge）"},
+		WorkflowSnapshot: domain.WorkflowDefinition{ID: "generic-backend-delivery", Name: "Generic backend delivery LOOP (LoopForge)"},
 		ExecutionContext: domain.TelemetryContext{ProjectID: prefix}}
 	putSessionListRun(t, h, renamed)
 	putSessionListConversation(t, h, owner.ID, domain.AssistantSession{ID: repo.RunAssistantSessionID(renamed.ID), RunID: renamed.ID, ProjectID: prefix, Shared: true, Title: "我的交付", TitleEdited: true, UserID: owner.ID})
@@ -219,7 +219,7 @@ func TestAssistantSessionListDecoratesRunSessions(t *testing.T) {
 	if !ok {
 		t.Fatal("empty run session missing from list")
 	}
-	if untouched.title != "#7 修复登录失败" || untouched.sop != "通用后端交付" || untouched.status != "waiting" || untouched.label != "待处理" {
+	if untouched.title != "#7 修复登录失败" || untouched.sop != "Generic backend delivery" || untouched.status != "waiting" || untouched.label != "pending" {
 		t.Fatalf("unexpected decoration: %+v", untouched)
 	}
 	if untouched.count != 0 {
@@ -241,7 +241,7 @@ func TestAssistantSessionListDecoratesRunSessions(t *testing.T) {
 		t.Fatalf("discussed run decoration: %+v", discussed)
 	}
 
-	if got := byID[repo.RunAssistantSessionID(bare.ID)].title; got != "模拟90s流程 · 10月14日 15:11" {
+	if got := byID[repo.RunAssistantSessionID(bare.ID)].title; got != "模拟90s流程 · Oct 14 15:11" {
 		t.Fatalf("LOOP-only run title=%q", got)
 	}
 

@@ -165,7 +165,7 @@ func (s *codexAppServer) translate(line string) []string {
 	case message.Method != "" && len(message.ID) > 0:
 		// Approvals and elicitations cannot be answered in a chat turn; the
 		// platform gateway applies the user's approval mode itself.
-		s.write(map[string]any{"id": message.ID, "error": map[string]any{"code": -32601, "message": "AgentFlow 对话不支持该请求"}})
+		s.write(map[string]any{"id": message.ID, "error": map[string]any{"code": -32601, "message": "AgentFlow chat does not support this request"}})
 		return nil
 	case message.Method == "":
 		return s.response(message)
@@ -188,7 +188,7 @@ func (s *codexAppServer) response(message codexRPCMessage) []string {
 	switch method {
 	case "initialize":
 		if failure != "" {
-			return s.fail("Codex app-server 初始化失败：" + failure)
+			return s.fail("Codex app-server init failed: " + failure)
 		}
 		s.write(map[string]any{"method": "initialized", "params": map[string]any{}})
 		// App-server builds each thread's hook trust from its own config.
@@ -224,7 +224,7 @@ func (s *codexAppServer) response(message codexRPCMessage) []string {
 		s.threadID = strings.TrimSpace(result.Thread.ID)
 		if !s.opts.ReviewOnly && codexConfigKeyRe.MatchString(s.threadID) {
 			if err := writeCodexThread(s.opts.Root, s.opts.SessionID, s.threadID); err != nil {
-				return s.fail("无法保存 Codex 原生会话引用")
+				return s.fail("Cannot save Codex native session reference")
 			}
 		}
 		s.turnPending = true

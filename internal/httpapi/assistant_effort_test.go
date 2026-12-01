@@ -19,7 +19,7 @@ func TestAssistantEffortReachesNativeCLIAndPersists(t *testing.T) {
 	_, calls := nativeCLIRecorder(t)
 	// calls counts conversation turns; keep model discovery off the fake CLI.
 	stubCLIModelDiscovery(t)
-	messages := []assistantMessage{{Role: "user", Content: "回答一个简单问题"}}
+	messages := []assistantMessage{{Role: "user", Content: "Answer a simple question"}}
 	for _, effort := range []string{"max", "high", ""} {
 		body, _ := json.Marshal(assistantRequest{SessionID: "effort-native", Model: assistantChatDefaultModel, Effort: effort, Messages: messages})
 		c, rec := workbenchContext(user, "POST", "/api/assistant/chat", bytes.NewBuffer(body))
@@ -115,7 +115,7 @@ func TestAssistantEffortSessionRenameAfterCatalogChange(t *testing.T) {
 	})
 	c, rec := workbenchContext(user, http.MethodPost, "/api/assistant/generations", bytes.NewBuffer(body))
 	h.startGeneration(c)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "仅支持默认思考强度") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "only supports the default reasoning effort") {
 		t.Fatalf("generation with historical effort returned %d: %s", rec.Code, rec.Body)
 	}
 }

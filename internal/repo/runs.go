@@ -72,7 +72,7 @@ func runRowValues(run domain.Run) map[string]any {
 		"quota_bucket":     runAdmissionBucketKey(run),
 		"cancel_requested": run.CancelRequested, "pause_requested": run.PauseRequested, "sandbox_id": run.SandboxID,
 		"repository": jsonBytes(run.Repository),
-		// master 的 repositoriesJSON：空集合写 SQL NULL 而不是 '[]'。
+		// master repositoriesJSON: write SQL NULL for an empty set instead of '[]'.
 		"repositories": repositoriesJSONValue(run.Repositories), "snapshot": jsonBytes(run.WorkflowSnapshot),
 		"execution_context": jsonBytes(run.ExecutionContext), "usage_json": jsonBytes(run.Usage),
 		"tool_calls": run.ToolCalls, "telemetry_sequence": run.TelemetrySequence, "log_sequence": run.LogSequence,
@@ -166,9 +166,9 @@ func (r *RunsRepo) runSummariesFor(filter domain.AnalyticsFilter, issueID string
 		q = q.Where(expr+" = ?", issueID)
 	}
 	var rows []runRow
-	// 与 master 的 runSummaryHeaderColumns 一致：列表携带控制位与
-	// human_context、多仓 repositories，且 input 在 SQL 层截断到 500 字符
-	//（master 用 LEFT(input, 500)，使 handler 的 clip 不再追加省略号）。
+	// Match master's runSummaryHeaderColumns: list rows carry control bits and
+	// human_context plus multi-repo repositories, and input is truncated to 500 characters in SQL
+	//(master uses LEFT(input, 500) so the handler clip does not append an ellipsis).
 	// Keep the frozen LOOP identity, collaboration mode, and publication metadata
 	// used in analytics. The graph, scripts, and commands stay in the database.
 	snapshotExpr := `json_object('id', json_extract(snapshot, '$.id'), 'name', json_extract(snapshot, '$.name'),
@@ -255,8 +255,8 @@ func (r *RunsRepo) runSummariesFor(filter domain.AnalyticsFilter, issueID string
 		return out[i].CreatedAt.After(out[j].CreatedAt)
 	})
 	if len(out) == 0 {
-		// 与 master 的 database/sql 实现保持同一 wire 行为：空结果序列化为
-		// null 而非 []（nil slice 语义）。
+		// Keep the same wire behavior as master's database/sql implementation: empty results serialize as
+		// null rather than [] (nil-slice semantics).
 		return nil, nil, nil
 	}
 	return out, timingEvents, nil
@@ -1320,7 +1320,7 @@ func (r *RunsRepo) DeleteRun(id string) error {
 				return err
 			}
 			if inUse {
-				return fmt.Errorf("工作区仍有关联的 LOOP 运行：%w", ErrWorkspaceInUse)
+				return fmt.Errorf("Workspace still has an associated LOOP run: %w", ErrWorkspaceInUse)
 			}
 		}
 		for _, table := range []string{"run_nodes", "run_events", "run_telemetry", "run_logs", "run_artifacts", "run_artifact_blob_chunks", "run_artifact_blobs", "run_evals", "run_workspace_checkpoint_chunks", "run_workspace_checkpoints"} {
@@ -1488,7 +1488,7 @@ func (r *RunsRepo) WorkflowMetricsFor(projectID string) []domain.WorkflowMetrics
 		m.TotalArtifacts += runArtifactCount(run)
 		switch run.Status {
 		case "running":
-			// 超过 4 分钟没有任何进度的 running 视为中断残留，不计入「进行中」。
+			// A running state with no progress for over 4 minutes is treated as an interrupted leftover and is not counted as in-progress.
 			if run.UpdatedAt.IsZero() || time.Since(run.UpdatedAt) > 4*time.Minute {
 				break
 			}
@@ -1663,11 +1663,11 @@ func runDuration(run domain.Run, now time.Time) int64 {
 	return end.Sub(run.CreatedAt).Milliseconds()
 }
 
-// runExecutionDuration 统计 LOOP 节点真实执行耗时之和：Σ(节点 FinishedAt − StartedAt)。
-// 与 runDuration（Run 创建 → 最后结束的墙钟差）不同，它不含审批、排队、恢复等待，
-// 因此执行耗时 ≤ 端到端墙钟。起止时间缺失或倒挂的节点跳过。
-// 纯聚合层只读计算，不触碰执行链路；既有的 runDuration/runEndedAt 语义保持不变。
-// 有事件流算出的 Timing 时以它为准：节点行只保留最近一次尝试，会漏掉重试前的执行。
+// runExecutionDuration sums real LOOP node execution time: Σ(node FinishedAt − StartedAt).
+// Unlike runDuration (Run created → last-ended wall clock), it excludes approval, queue, and resume waits,
+// so execution duration ≤ end-to-end wall clock. Nodes with missing or inverted timestamps are skipped.
+// Read-only aggregation only; does not touch the execution path. Existing runDuration/runEndedAt semantics stay unchanged.
+// Prefer Timing computed from the event stream when present: node rows keep only the latest attempt and miss pre-retry work.
 func runExecutionDuration(run domain.Run) int64 {
 	if run.Timing != nil {
 		return run.Timing.ExecutionMs
@@ -1731,8 +1731,8 @@ func runActiveDuration(run domain.Run, now time.Time) int64 {
 	return total.Milliseconds()
 }
 
-// runWaitDuration 为等待时长：端到端墙钟 − 节点活跃区间并集，下限 0。
-// 节点活跃区间使用并集，避免并行节点被重复扣减。
+// runWaitDuration is wait time: end-to-end wall clock − union of active node intervals, floored at 0.
+// Active node intervals use a union so parallel nodes are not subtracted twice.
 func runWaitDuration(run domain.Run, now time.Time) int64 {
 	if run.Timing != nil {
 		return run.Timing.WaitingMs
@@ -1771,8 +1771,8 @@ func queryAnalyticsWorkflowSnapshots(db *gorm.DB, runIDs []string) (map[string]d
 	return out, nil
 }
 
-// repositoriesJSONValue 与 master 的 repositoriesJSON 一致：空集合写 SQL
-// NULL 而不是 '[]'，保证按 NULL 过滤的查询语义相同。
+// repositoriesJSONValue matches master's repositoriesJSON: write SQL
+// NULL instead of '[]' so NULL-filtered queries keep the same semantics.
 func repositoriesJSONValue(repositories []domain.RepositoryContext) any {
 	if len(repositories) == 0 {
 		return nil

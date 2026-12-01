@@ -64,7 +64,7 @@ func TestAuthCurrent_NoCookie(t *testing.T) {
 		t.Fatalf("unmarshal json: %v", err)
 	}
 
-	if !body.User.IsGuest || body.User.ChineseName != "访客" {
+	if !body.User.IsGuest || body.User.ChineseName != "Guest" {
 		t.Errorf("expected guest user, got %+v", body.User)
 	}
 }
@@ -236,7 +236,7 @@ func TestAuthCurrent_TamperedCookie(t *testing.T) {
 		t.Fatalf("unmarshal json: %v", err)
 	}
 
-	if !body.User.IsGuest || body.User.ChineseName != "访客" {
+	if !body.User.IsGuest || body.User.ChineseName != "Guest" {
 		t.Errorf("expected graceful fallback to guest user on tampered cookie, got %+v", body.User)
 	}
 }
@@ -381,7 +381,7 @@ func TestAuthCurrent_FallbackWithLoginURL(t *testing.T) {
 		t.Fatalf("unmarshal json: %v", err)
 	}
 
-	if !body.User.IsGuest || body.User.ChineseName != "访客" {
+	if !body.User.IsGuest || body.User.ChineseName != "Guest" {
 		t.Errorf("expected guest user, got %+v", body.User)
 	}
 	if body.LoginURL == "" {

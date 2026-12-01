@@ -58,7 +58,7 @@ var toolchainBeforeLock = func() {}
 func lockToolchain(parent string) (func(), error) {
 	toolchainBeforeLock()
 	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return nil, fmt.Errorf("准备工具链目录失败：%w", err)
+		return nil, fmt.Errorf("Failed to prepare toolchain directory: %w", err)
 	}
 	f, err := os.OpenFile(filepath.Join(parent, ".lock"), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
@@ -68,7 +68,7 @@ func lockToolchain(parent string) (func(), error) {
 	defer cancel()
 	if err := flockExclusive(ctx, f); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("等待工具链锁失败：%w", err)
+		return nil, fmt.Errorf("Failed waiting for toolchain lock: %w", err)
 	}
 	return func() { _ = unlockFile(f) }, nil
 }
@@ -96,14 +96,14 @@ func RuntimeToolchainDir() (string, error) {
 	}
 	stage, err := os.MkdirTemp(parent, ".stage-")
 	if err != nil {
-		return "", fmt.Errorf("准备工具链目录失败：%w", err)
+		return "", fmt.Errorf("Failed to prepare toolchain directory: %w", err)
 	}
 	defer os.RemoveAll(stage)
 	if err := os.Chmod(stage, 0o755); err != nil {
 		return "", err
 	}
 	if err := copyToolchain(stage); err != nil {
-		return "", fmt.Errorf("复制工具链失败：%w", err)
+		return "", fmt.Errorf("Failed to copy toolchain: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(stage, ".ready"), nil, 0o644); err != nil {
 		return "", err
@@ -113,7 +113,7 @@ func RuntimeToolchainDir() (string, error) {
 		return "", err
 	}
 	if err := os.Rename(stage, dir); err != nil {
-		return "", fmt.Errorf("启用工具链失败：%w", err)
+		return "", fmt.Errorf("Failed to enable toolchain: %w", err)
 	}
 	return dir, nil
 }
@@ -234,7 +234,7 @@ func installToolchainPackage(dir, binary, pkg string) error {
 		return err
 	}
 	if err := copyPreserving(stage, filepath.Join(toolchainNodePrefix, "lib", "node_modules", filepath.FromSlash(pkg))); err != nil {
-		return fmt.Errorf("复制 %s 失败：%w", binary, err)
+		return fmt.Errorf("Failed to copy %s: %w", binary, err)
 	}
 	if err := os.RemoveAll(dest); err != nil {
 		return err

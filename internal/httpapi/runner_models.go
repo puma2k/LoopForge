@@ -33,7 +33,7 @@ func (h *runnersHandlers) probeRunnerModels(c *gin.Context) {
 	}
 	provider := strings.TrimSpace(req.Provider)
 	if !runnerUsesLocalLogin(runner, provider) {
-		c.JSON(http.StatusConflict, cliModelProbeResult{Error: "请先为该 CLI 启用账号登录"})
+		c.JSON(http.StatusConflict, cliModelProbeResult{Error: "Please enable account login for this CLI first"})
 		return
 	}
 	var saved []domain.CLIModel
@@ -51,16 +51,16 @@ func (h *runnersHandlers) probeRunnerModels(c *gin.Context) {
 func (h *runnersHandlers) runnerModelOwner(c *gin.Context) (domain.Runner, bool) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok || user.ID <= 0 {
-		c.JSON(http.StatusUnauthorized, cliModelProbeResult{Error: "请先登录后管理账号模型"})
+		c.JSON(http.StatusUnauthorized, cliModelProbeResult{Error: "Please log in first and then manage the account model"})
 		return domain.Runner{}, false
 	}
 	runner, found := h.repo.Runner(strings.TrimSpace(c.Param("id")))
 	if !found {
-		c.JSON(http.StatusNotFound, cliModelProbeResult{Error: "执行机器不存在"})
+		c.JSON(http.StatusNotFound, cliModelProbeResult{Error: "The execution machine does not exist"})
 		return domain.Runner{}, false
 	}
 	if runner.OwnerUserID != user.ID {
-		c.JSON(http.StatusForbidden, cliModelProbeResult{Error: "只能管理自己绑定的执行机器的账号模型"})
+		c.JSON(http.StatusForbidden, cliModelProbeResult{Error: "You can only manage the account model of the execution machine bound to you."})
 		return domain.Runner{}, false
 	}
 	return runner, true
@@ -84,20 +84,20 @@ func (h *runnersHandlers) saveRunnerLoginModels(c *gin.Context) {
 	}
 	provider := strings.TrimSpace(req.Provider)
 	if !runnerHasSeparateLoginModels(provider) || req.Models == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请提供 Codex 或 Claude Code 的账号模型目录"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please provide the account model directory of Codex or Claude Code"})
 		return
 	}
 	if !runnerUsesLocalLogin(runner, provider) {
-		c.JSON(http.StatusConflict, gin.H{"error": "请先为该 CLI 启用账号登录"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Please enable account login for this CLI first"})
 		return
 	}
 	if err := h.repo.SetRunnerLoginModels(runner.ID, runner.OwnerUserID, provider, req.Models); err != nil {
 		if _, ok := apperr.As(err); ok {
 			respond(c, err)
 		} else if errors.Is(err, repo.ErrRunnerNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "执行机器不存在"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "The execution machine does not exist"})
 		} else {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "保存账号模型目录失败"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save account model directory"})
 		}
 		return
 	}
@@ -110,10 +110,10 @@ func runnerLoginModelCatalog(ctx context.Context, controls *runnerControlHub, ru
 		return http.StatusOK, cliModelProbeResult{Models: models, Source: "saved"}
 	}
 	if runner.Status != domain.RunnerStatusOnline || !runner.SupportsProvider(provider) || controls == nil {
-		return http.StatusServiceUnavailable, cliModelProbeResult{Error: "执行机器或所选 CLI 当前不可用"}
+		return http.StatusServiceUnavailable, cliModelProbeResult{Error: "The execution machine or selected CLI is currently unavailable"}
 	}
 	if !runner.SupportsCLISettings() {
-		return http.StatusConflict, cliModelProbeResult{Error: fmt.Sprintf("获取账号模型需要 Runner %s 或以上版本", domain.RunnerVersionCLISettings)}
+		return http.StatusConflict, cliModelProbeResult{Error: fmt.Sprintf("Obtaining the account model requires Runner %s or above.", domain.RunnerVersionCLISettings)}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -121,18 +121,18 @@ func runnerLoginModelCatalog(ctx context.Context, controls *runnerControlHub, ru
 		Operation: domain.RunnerWorkspaceOperationLoginModels, ModelProvider: provider,
 	})
 	if err != nil {
-		return http.StatusServiceUnavailable, cliModelProbeResult{Error: "无法连接执行机器，请稍后重试"}
+		return http.StatusServiceUnavailable, cliModelProbeResult{Error: "Unable to connect to the execution machine, please try again later."}
 	}
 	if response.Error != "" {
 		return http.StatusBadGateway, cliModelProbeResult{Error: response.Error}
 	}
 	var models []domain.CLIModel
 	if err := json.Unmarshal(response.Payload, &models); err != nil {
-		return http.StatusBadGateway, cliModelProbeResult{Error: "执行机器返回了无效的模型列表"}
+		return http.StatusBadGateway, cliModelProbeResult{Error: "The execution machine returned an invalid model list"}
 	}
 	models = runnerLoginModelsWithEfforts(provider, models)
 	if len(models) == 0 {
-		return http.StatusOK, cliModelProbeResult{Error: "账号没有返回可用模型，可以手动添加模型"}
+		return http.StatusOK, cliModelProbeResult{Error: "The account does not return available models. You can add models manually."}
 	}
 	return http.StatusOK, cliModelProbeResult{Models: models, Source: "runner"}
 }

@@ -18,14 +18,14 @@ type AssistantDefaults struct {
 func ValidateCLIModelID(id string) error {
 	const maxCLIModelIDLen = 128
 	if id == "" {
-		return fmt.Errorf("模型 ID 不能为空")
+		return fmt.Errorf("Model ID cannot be empty")
 	}
 	if len(id) > maxCLIModelIDLen {
-		return fmt.Errorf("模型 ID 长度不能超过 %d 个字符", maxCLIModelIDLen)
+		return fmt.Errorf("Model ID cannot exceed %d characters", maxCLIModelIDLen)
 	}
 	for _, r := range id {
 		if r <= ' ' || r == 0x7f || r == '"' || r == '\'' || r == '`' || r == '\\' {
-			return fmt.Errorf("模型 ID %q 不能包含空格、引号、反斜杠或控制字符", id)
+			return fmt.Errorf("Model ID %q cannot contain spaces, quotes, backslashes, or control characters", id)
 		}
 	}
 	return nil
@@ -34,7 +34,7 @@ func ValidateCLIModelID(id string) error {
 // AssistantPreferencesInstructionsMax caps the user's own rules for Main Bot.
 const AssistantPreferencesInstructionsMax = 4000
 
-// Approval review modes for "帮我批准".
+// Approval review modes for Approve for me.
 const (
 	ApprovalReviewModeFollow = "follow"
 	ApprovalReviewModeCLI    = "cli"
@@ -42,7 +42,7 @@ const (
 )
 
 // ApprovalReviewAPIConfig stores an optional standalone HTTP API configuration
-// used solely for "帮我批准" AI review without requiring a configured CLI.
+// used solely for Approve for me AI review without requiring a configured CLI.
 type ApprovalReviewAPIConfig struct {
 	Protocol         string `json:"protocol,omitempty"`
 	BaseURL          string `json:"baseUrl,omitempty"`
@@ -54,7 +54,7 @@ type ApprovalReviewAPIConfig struct {
 
 // AssistantPreferences is how one user wants Main Bot to work: whether it
 // hands work to roles and LOOPs more readily (off by default), extra rules
-// added to every turn, and optional "帮我批准" review model settings.
+// added to every turn, and optional Approve for me review model settings.
 // SteerOnSend interrupts a running reply when sending a message; the default
 // queues it until the reply finishes. WorkspaceDriver is the sandbox driver
 // Main Bot prefers for conversation workspaces it opens. An empty value leaves

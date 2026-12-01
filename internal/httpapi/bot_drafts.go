@@ -28,11 +28,11 @@ import (
 // drafts through the same preflight and execution as the web assistant.
 
 var (
-	botDraftResources = map[string]string{"issues": "需求", "workflows": "LOOP", "agents": "角色", "projects": "项目", "rules": "规则", "skills": "技能", "schedule_jobs": "定时任务", "runs": "运行", "assistant_tasks": "AI 助手任务", "sandboxes": "沙箱", "dockerfiles": "Dockerfile", "environments": "环境安装脚本", "business_domains": "业务领域", "repositories": "仓库"}
-	botDraftVerbs     = map[string]string{"save": "保存", "delete": "删除", "dispatch": "派发", "start": "启动", "cancel": "取消", "reject": "退回", "run": "运行", "restore": "恢复", "pass": "通过", "retry": "重试", "pause": "暂停", "resume": "继续", "reopen": "重新打开", "publish": "发布", "clone": "复制"}
+	botDraftResources = map[string]string{"issues": "issue", "workflows": "LOOP", "agents": "role", "projects": "project", "rules": "rule", "skills": "skill", "schedule_jobs": "scheduled job", "runs": "run", "assistant_tasks": "AI assistant task", "sandboxes": "sandbox", "dockerfiles": "Dockerfile", "environments": "environment install script", "business_domains": "business domain", "repositories": "repository"}
+	botDraftVerbs     = map[string]string{"save": "Save ", "delete": "Delete ", "dispatch": "Dispatch ", "start": "Start ", "cancel": "Cancel ", "reject": "Rework ", "run": "Run ", "restore": "Restore ", "pass": "Pass ", "retry": "Retry ", "pause": "Pause ", "resume": "Resume ", "reopen": "Reopen ", "publish": "Publish ", "clone": "Copy "}
 )
 
-// botDraftLabel names a platform write in Chinese ("保存需求"), falling back
+// botDraftLabel names a platform write in English ("Save issue"), falling back
 // to the operation description and then the tool name.
 func botDraftLabel(tool string) string {
 	tool = strings.TrimSpace(tool)
@@ -84,7 +84,7 @@ func botDraftCreatedIssue(d assistantDraft) string {
 func (h *assistantHandlers) startBotDraftIssue(ctx context.Context, user domain.User, projectID string, d assistantDraft) (string, error) {
 	id := botDraftCreatedIssue(d)
 	if id == "" {
-		return "", errors.New("没有拿到新需求的编号，请在平台手动启动")
+		return "", errors.New("Could not get the new issue ID; start it manually on the platform")
 	}
 	return h.dispatchBotIssue(ctx, user, projectID, id)
 }
@@ -114,7 +114,7 @@ func botRunLabel(runID string) string {
 	if runID == "" {
 		return ""
 	}
-	return "（运行 " + runID + "）"
+	return " (run " + runID + ")"
 }
 
 // botDraftOrigin is the chat a draft was requested in.
@@ -131,7 +131,7 @@ func (h *assistantHandlers) botDraftOrigin(draft domain.BotPendingDraft) (domain
 }
 
 // recordBotOrigin remembers that a requirement came from a chat, so that
-// "澄清这个需求" finds it. Runs record their own origin when they start
+// "clarify this issue" finds it. Runs record their own origin when they start
 // (withBotStartOrigin). Failures only lose the lookup.
 func (h *assistantHandlers) recordBotOrigin(origin domain.BotChatOrigin, ok bool, issueID string) {
 	if !ok || issueID == "" {
@@ -158,10 +158,10 @@ func botDraftSummaryLineSOP(d assistantDraft, sop string) string {
 func botDraftSummaryLineFor(d assistantDraft, repository, sop string) string {
 	line := botDraftSummaryText(d)
 	if repository != "" {
-		line += "（仓库：" + repository + "）"
+		line += " (repository: " + repository + ")"
 	}
 	if sop != "" {
-		line += "（LOOP：" + sop + "）"
+		line += " (LOOP: " + sop + ")"
 	}
 	return line
 }
@@ -182,7 +182,7 @@ func botDraftSummaryText(d assistantDraft) string {
 		target = assistantDraftRefID(d)
 	}
 	if target != "" {
-		return label + "：" + target
+		return label + ": " + target
 	}
 	return label
 }
@@ -195,12 +195,12 @@ func (h *assistantHandlers) confirmBotDrafts(ctx context.Context, bot domain.Not
 		base = h.notifications.service.PublicAddress()
 	}
 	if !domain.UsablePublicURL(base) {
-		return "\n\n这次需要修改平台数据，但平台还没有配置对外访问地址，生成不了确认链接，操作没有执行。请平台管理员在「平台管理 → 外部访问地址」里填写，或到平台页面完成这次操作。"
+		return "\n\nThis change needs to modify platform data, but the platform has no external access URL configured, so a confirmation link cannot be generated and nothing was executed. A platform admin must set one under Platform admin → External access URL, or finish this operation on the platform page."
 	}
 	drafts = h.resolveAssistantDrafts(ctx, user, bot.ProjectID, drafts, AssistantApprovalConfirm)
 	raw, err := json.Marshal(drafts)
 	if err != nil {
-		return "\n\n操作草稿无法保存，没有执行。请到平台页面完成。"
+		return "\n\nCould not save the operation draft; nothing was executed. Finish it on the platform page."
 	}
 	lines := make([]string, 0, len(drafts))
 	newIssues := 0
@@ -209,17 +209,17 @@ func (h *assistantHandlers) confirmBotDrafts(ctx context.Context, bot domain.Not
 		if explicit, def, ok := h.botDraftIssueSOP(bot.ProjectID, d); ok {
 			sop = h.botWorkflowName(explicit)
 			if explicit == "" {
-				sop = "项目默认 · " + h.botWorkflowName(def)
+				sop = "Project default · " + h.botWorkflowName(def)
 			}
 			repository = h.botDraftRepositoryLabel(bot.ProjectID, botDraftIssueRepository(d))
 			newIssues++
 		} else if h.botDraftNewIssue(d) && botDraftWithoutSOP(d) {
-			sop = "不使用 LOOP"
+			sop = "No LOOP"
 			repository = h.botDraftRepositoryLabel(bot.ProjectID, botDraftIssueRepository(d))
 		}
 		line := fmt.Sprintf("%d. %s", i+1, botDraftSummaryLineFor(d, repository, sop))
 		if len(d.Warnings) > 0 {
-			line += "（注意：" + truncateRunes(strings.Join(d.Warnings, "；"), 120) + "）"
+			line += " (note: " + truncateRunes(strings.Join(d.Warnings, "; "), 120) + ")"
 		}
 		lines = append(lines, line)
 	}
@@ -244,19 +244,19 @@ func (h *assistantHandlers) confirmBotDrafts(ctx context.Context, bot domain.Not
 	}
 	saved, err := h.repo.CreateBotPendingDraft(pending, time.Now().UTC())
 	if err != nil {
-		return "\n\n操作草稿无法保存，没有执行。请稍后重试或到平台页面完成。"
+		return "\n\nCould not save the operation draft; nothing was executed. Retry later or finish it on the platform page."
 	}
 	link := base + "/bot-approve.html#draft=" + saved.ID
-	head := "\n\n以下操作需要你在平台确认后才会执行（" + fmt.Sprint(int(repo.BotDraftTTL.Minutes())) + " 分钟内有效）：\n" + summary
+	head := "\n\nThese operations run only after you confirm them on the platform (valid for " + fmt.Sprint(int(repo.BotDraftTTL.Minutes())) + " minutes):\n" + summary
 	if newIssues > 0 {
-		head += "\n确认页可以更换仓库和 LOOP，并选择创建后立即启动。"
+		head += "\nOn the confirmation page you can change the repository and LOOP, and choose to start immediately after create."
 	}
 	if bot.ChannelKind() != domain.BotChannelWeCom {
 		// Feishu and DingTalk replies are plain text: the URL stands on
 		// its own line so auto-linking does not swallow other characters.
-		return head + "\n在平台确认这些操作：\n" + link
+		return head + "\nConfirm these operations on the platform:\n" + link
 	}
-	return head + "\n[在平台确认这些操作](" + link + ")"
+	return head + "\n[Confirm these operations on the platform](" + link + ")"
 }
 
 // botDraftCardSOPLimit caps the LOOPs listed in a chat card selection; the
@@ -391,7 +391,7 @@ func (h *assistantHandlers) botWorkflowName(id string) string {
 		return wf.Name
 	}
 	if id == "" {
-		return "未绑定"
+		return "Unbound"
 	}
 	return id
 }
@@ -427,7 +427,7 @@ func (h *assistantHandlers) botDraftWorkflows(projectID string, include ...strin
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	for _, wf := range generic {
-		add(wf.ID, "通用 · "+wf.Name)
+		add(wf.ID, "Generic · "+wf.Name)
 	}
 	return out
 }
@@ -481,19 +481,19 @@ func (h *assistantHandlers) botRepositoryName(id string) string {
 }
 
 // botDraftRepositoryLabel describes the repository a new requirement will
-// be bound to: the named one, else "项目默认 · name", else "不绑定"; empty
+// be bound to: the named one, else "Project default · name", else "Unbound"; empty
 // when the project has no repository at all.
 func (h *assistantHandlers) botDraftRepositoryLabel(projectID, explicit string) string {
 	if explicit != "" {
 		return h.botRepositoryName(explicit)
 	}
 	if _, name := h.botDefaultRepository(projectID); name != "" {
-		return "项目默认 · " + name
+		return "Project default · " + name
 	}
 	if len(h.botDraftRepositories(projectID)) == 0 {
 		return ""
 	}
-	return "不绑定"
+	return "Unbound"
 }
 
 // botDraftRepositories lists the repositories of the project, by name.
@@ -514,17 +514,17 @@ func (h *assistantHandlers) botDraftRepositories(projectID string) []botDraftWor
 
 func (h *assistantHandlers) botDraftUser(c *gin.Context) (domain.User, bool) {
 	if _, ok := bearerToken(c.Request); ok {
-		c.JSON(401, gin.H{"error": "请使用平台网页登录确认"})
+		c.JSON(401, gin.H{"error": "Sign in on the platform web UI to confirm"})
 		return domain.User{}, false
 	}
 	current, ok := h.requestUser(c.Request, false)
 	if !ok || current == nil || current.IsGuest || current.ID <= 0 {
-		c.JSON(401, gin.H{"error": "请先登录平台"})
+		c.JSON(401, gin.H{"error": "Sign in to the platform first"})
 		return domain.User{}, false
 	}
 	user, ok := h.repo.User(current.ID)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录平台"})
+		c.JSON(401, gin.H{"error": "Sign in to the platform first"})
 		return domain.User{}, false
 	}
 	return user, true
@@ -580,7 +580,7 @@ func (h *assistantHandlers) botDraft(c *gin.Context) {
 	now := time.Now().UTC()
 	draft, err := h.repo.BotPendingDraft(id, now)
 	if err != nil || draft.UserID != user.ID {
-		c.JSON(404, gin.H{"error": "确认链接无效或不属于当前账号"})
+		c.JSON(404, gin.H{"error": "Confirmation link is invalid or does not belong to the current account"})
 		return
 	}
 	if c.Request.Method == "GET" {
@@ -588,11 +588,11 @@ func (h *assistantHandlers) botDraft(c *gin.Context) {
 		return
 	}
 	if !botBindingSameOrigin(c) {
-		c.JSON(403, gin.H{"error": "请从平台页面操作"})
+		c.JSON(403, gin.H{"error": "Use the platform page for this action"})
 		return
 	}
 	if strings.HasSuffix(c.Request.URL.Path, "/cancel") {
-		if err := h.repo.CancelBotPendingDraft(id, user.ID, "用户在平台页面取消", now); err != nil && !errors.Is(err, repo.ErrBotDraftNotPending) {
+		if err := h.repo.CancelBotPendingDraft(id, user.ID, "Cancelled by the user on the platform page", now); err != nil && !errors.Is(err, repo.ErrBotDraftNotPending) {
 			respond(c, err)
 			return
 		}
@@ -616,7 +616,7 @@ func (h *assistantHandlers) botDraft(c *gin.Context) {
 	case err != nil:
 		respond(c, err)
 	case invalid != "":
-		c.JSON(409, gin.H{"error": "操作已失效：" + invalid, "code": "draft_invalidated", "draft": h.botDraftView(current)})
+		c.JSON(409, gin.H{"error": "Operation invalidated: " + invalid, "code": "draft_invalidated", "draft": h.botDraftView(current)})
 	default:
 		c.JSON(200, h.botDraftView(current))
 	}
@@ -638,11 +638,11 @@ func (h *assistantHandlers) executeBotDraft(ctx context.Context, user domain.Use
 	}
 	bot, err := h.repo.NotificationBot(draft.ConfigID)
 	if err != nil || !bot.Enabled || !bot.InteractionEnabled || bot.EffectiveWriteApproval() != domain.BotWriteConfirm {
-		return invalidate("机器人已停用、删除或不再使用网页确认")
+		return invalidate("Bot is disabled, deleted, or no longer using web confirmation")
 	}
 	binding, err := h.repo.BotUserBinding(bot.IdentityScope(), draft.SenderID)
 	if err != nil || binding.UserID != user.ID {
-		return invalidate("聊天账号的绑定已解除或已变化")
+		return invalidate("Chat account binding was revoked or changed")
 	}
 	if _, err := h.botExecutionUser(bot, draft.SenderID); err != nil {
 		return invalidate(err.Error())
@@ -663,7 +663,7 @@ func (h *assistantHandlers) executeBotDraft(ctx context.Context, user domain.Use
 	}
 	var drafts []assistantDraft
 	if err := json.Unmarshal([]byte(begun.Drafts), &drafts); err != nil {
-		return finish(repo.BotDraftFailed, "草稿内容无法读取，没有执行")
+		return finish(repo.BotDraftFailed, "Draft content could not be read; nothing was executed")
 	}
 	for i := range drafts {
 		drafts[i].Saved, drafts[i].Auto, drafts[i].SaveError = false, false, ""
@@ -709,7 +709,7 @@ func (h *assistantHandlers) executeBotDraft(ctx context.Context, user domain.Use
 					drafts[choice.Index].Body = setDraftBodyField(drafts[choice.Index].Body, "workflowId", nil)
 				}
 			} else if !allowed[wf] {
-				return finish(repo.BotDraftFailed, "所选 LOOP 不可用于当前项目，没有执行")
+				return finish(repo.BotDraftFailed, "Selected LOOP is not available for this project; nothing was executed")
 			} else if wf != current {
 				drafts[choice.Index].Body = setDraftBodyField(drafts[choice.Index].Body, "workflowId", wf)
 			}
@@ -723,7 +723,7 @@ func (h *assistantHandlers) executeBotDraft(ctx context.Context, user domain.Use
 			repository := strings.TrimSpace(*choice.RepositoryID)
 			if repository != "" {
 				if r, ok := h.repo.Repository(repository); !ok || r.ProjectID != draft.ProjectID {
-					return finish(repo.BotDraftFailed, "所选仓库不属于当前项目，没有执行")
+					return finish(repo.BotDraftFailed, "Selected repository does not belong to this project; nothing was executed")
 				}
 			}
 			if repository != repos[choice.Index] {
@@ -761,24 +761,24 @@ func (h *assistantHandlers) executeBotDraft(ctx context.Context, user domain.Use
 		line := botDraftSummaryLineFor(d, repository, sop)
 		switch {
 		case d.Saved:
-			results = append(results, "已完成："+line)
+			results = append(results, "Done: "+line)
 			if created := botDraftCreatedIssue(d); created != "" && strings.TrimSpace(d.Tool) != "issues_dispatch" {
 				h.recordBotOrigin(origin, hasOrigin, created)
 			}
 			if start[i] {
 				if runID, err := h.startBotDraftIssue(execCtx, user, draft.ProjectID, d); err != nil {
 					status = repo.BotDraftFailed
-					results = append(results, "未启动："+sop+"（"+truncateRunes(err.Error(), 200)+"）")
+					results = append(results, "Not started: "+sop+" ("+truncateRunes(err.Error(), 200)+")")
 				} else {
-					results = append(results, "已启动："+sop+botRunLabel(runID))
+					results = append(results, "Started: "+sop+botRunLabel(runID))
 				}
 			}
 		case d.SaveError != "":
 			status = repo.BotDraftFailed
-			results = append(results, "未完成："+line+"（"+d.SaveError+"）")
+			results = append(results, "Incomplete: "+line+" ("+d.SaveError+")")
 		default:
 			status = repo.BotDraftFailed
-			results = append(results, "未执行："+line+"（"+strings.Join(d.Warnings, "；")+"）")
+			results = append(results, "Not executed: "+line+" ("+strings.Join(d.Warnings, "; ")+")")
 		}
 	}
 	return finish(status, strings.Join(results, "\n"))
@@ -795,16 +795,16 @@ func (h *assistantHandlers) botDraftCardAction(ctx context.Context, bot domain.N
 	now := time.Now().UTC()
 	draft, err := h.repo.BotPendingDraft(strings.TrimSpace(item.DeliveryID), now)
 	if err != nil || draft.UserID != user.ID || draft.ConfigID != bot.ID || draft.SenderID != item.SenderID {
-		return "这份操作不存在、已过期，或不是你发起的，没有执行。", nil
+		return "This operation does not exist, has expired, or was not started by you; nothing was executed.", nil
 	}
 	if draft.Status != repo.BotDraftPending {
 		return botDraftStateReply(draft), nil
 	}
 	if item.Action == botinteraction.DraftActionCancel {
-		if err := h.repo.CancelBotPendingDraft(draft.ID, user.ID, "用户在聊天卡片中取消", now); err != nil && !errors.Is(err, repo.ErrBotDraftNotPending) {
+		if err := h.repo.CancelBotPendingDraft(draft.ID, user.ID, "Cancelled by the user in the chat card", now); err != nil && !errors.Is(err, repo.ErrBotDraftNotPending) {
 			return "", err
 		}
-		return "已取消，这些操作不会执行。", nil
+		return "Cancelled; these operations will not run.", nil
 	}
 	startAll := item.Action == botinteraction.DraftActionConfirmStart
 	current, invalid, err := h.executeBotDraft(ctx, user, draft, botDraftCardChoices(draft, startAll), &startAll)
@@ -812,22 +812,22 @@ func (h *assistantHandlers) botDraftCardAction(ctx context.Context, bot domain.N
 		return "", err
 	}
 	if invalid != "" {
-		return "操作已失效：" + invalid + "。没有执行。", nil
+		return "Operation invalidated: " + invalid + ". Nothing was executed.", nil
 	}
 	return botDraftStateReply(current), nil
 }
 
 // botDraftStateReply describes a draft that is no longer pending.
 func botDraftStateReply(d domain.BotPendingDraft) string {
-	head := map[string]string{repo.BotDraftExecuted: "操作已执行：", repo.BotDraftFailed: "操作部分或全部未完成：", repo.BotDraftExecuting: "这份操作正在执行，请稍后在平台查看结果。", repo.BotDraftNeedsReview: "这份操作执行中断，结果待核对，平台不会自动重新执行。", repo.BotDraftExpired: "这份操作已过期，没有执行。请重新发起。", repo.BotDraftCancelled: "这份操作已取消，没有执行。"}[d.Status]
+	head := map[string]string{repo.BotDraftExecuted: "Operations executed:", repo.BotDraftFailed: "Some or all operations incomplete:", repo.BotDraftExecuting: "This operation is still running; check the result on the platform shortly.", repo.BotDraftNeedsReview: "This operation was interrupted and needs review; the platform will not re-run it automatically.", repo.BotDraftExpired: "This operation expired and was not executed. Please start again.", repo.BotDraftCancelled: "This operation was cancelled and was not executed."}[d.Status]
 	if head == "" {
-		head = "这份操作的状态：" + d.Status
+		head = "This operation's status: " + d.Status
 	}
 	if d.Result != "" && (d.Status == repo.BotDraftExecuted || d.Status == repo.BotDraftFailed) {
 		return head + "\n" + d.Result
 	}
 	if d.Reason != "" && d.Status == repo.BotDraftCancelled {
-		return head + "（" + d.Reason + "）"
+		return head + " (" + d.Reason + ")"
 	}
 	return head
 }

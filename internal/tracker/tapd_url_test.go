@@ -75,7 +75,7 @@ func TestParseTAPDStoryURLRejectsAmbiguousPaste(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParseTAPDStoryURL("第一条\n" + storyURL + "\n第二条\n" + other)
-			if err == nil || !strings.Contains(err.Error(), "多个不同") {
+			if err == nil || !strings.Contains(err.Error(), "multiple different") {
 				t.Fatalf("expected explicit ambiguity error, got %v", err)
 			}
 		})

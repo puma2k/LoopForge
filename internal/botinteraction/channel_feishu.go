@@ -69,10 +69,10 @@ func (f *feishuChannel) Verify(ctx context.Context, bot domain.NotificationBot, 
 	cli := f.client(bot, cred)
 	resp, err := cli.GetTenantAccessTokenBySelfBuiltApp(ctx, &larkcore.SelfBuiltTenantAccessTokenReq{AppID: bot.BotID, AppSecret: cred.Secret})
 	if err != nil {
-		return Verification{}, errors.New("飞书开放平台暂不可用，请稍后重试")
+		return Verification{}, errors.New("Feishu open platform temporarily unavailable; try again later")
 	}
 	if resp.Code != 0 || resp.TenantAccessToken == "" {
-		return Verification{}, fmt.Errorf("飞书拒绝了 App ID 或 App Secret（错误码 %d）", resp.Code)
+		return Verification{}, fmt.Errorf("Feishu rejected App ID or App Secret (error code %d)", resp.Code)
 	}
 	out := Verification{}
 	if q, err := cli.Tenant.V2.Tenant.Query(ctx); err == nil && q.Success() && q.Data != nil && q.Data.Tenant != nil {
@@ -101,11 +101,11 @@ func (f *feishuChannel) Connect(ctx context.Context, bot domain.NotificationBot,
 	}).OnP2CardActionTrigger(func(evCtx context.Context, ev *callback.CardActionTriggerEvent) (*callback.CardActionTriggerResponse, error) {
 		inbound, ok := feishuCardEvent(ev)
 		if !ok {
-			return feishuToast("error", "这张卡片已失效，请到平台查看运行状态"), nil
+			return feishuToast("error", "This card is no longer valid; check run status on the platform"), nil
 		}
 		ack, err := f.acknowledge(ctx, inbound, sink)
 		if err != nil {
-			return feishuToast("error", "暂时无法处理，请稍后再点一次"), nil
+			return feishuToast("error", "Unable to process right now; please tap again later"), nil
 		}
 		return feishuCardAnswer(ack), nil
 	})
@@ -132,10 +132,10 @@ func (f *feishuChannel) Connect(ctx context.Context, bot domain.NotificationBot,
 		return conn, nil
 	case <-conn.done:
 		cancel()
-		return nil, errors.New("飞书长连接建立失败")
+		return nil, errors.New("Feishu long connection failed")
 	case <-timer.C:
 		conn.Close()
-		return nil, errors.New("飞书长连接建立超时")
+		return nil, errors.New("Feishu long connection timed out")
 	case <-ctx.Done():
 		conn.Close()
 		return nil, ctx.Err()
@@ -143,7 +143,7 @@ func (f *feishuChannel) Connect(ctx context.Context, bot domain.NotificationBot,
 }
 
 // errFeishuAckTimeout: persistence did not finish inside the ack budget.
-var errFeishuAckTimeout = errors.New("飞书事件入库超时，等待平台重投")
+var errFeishuAckTimeout = errors.New("Feishu event ingest timed out; waiting for platform redelivery")
 
 // acknowledge persists an event within Feishu's three-second ack window. A
 // storage error is returned so the SDK answers 500 and Feishu redelivers;
@@ -178,7 +178,7 @@ func (f *feishuChannel) acknowledge(ctx context.Context, inbound InboundEvent, s
 func feishuCardAnswer(ack InboundAck) *callback.CardActionTriggerResponse {
 	kind, text := "info", ack.Toast
 	if text == "" {
-		text = "已收到"
+		text = "Received"
 	}
 	if ack.Ignored != "" && ack.Card == nil {
 		kind = "warning"
@@ -354,7 +354,7 @@ func (c *feishuConn) Close() error {
 // Reply answers the original message with the persisted key as uuid.
 func (c *feishuConn) Reply(ctx context.Context, msg OutboundMessage) SendResult {
 	if msg.Route.MessageID == "" {
-		return SendResult{Outcome: Rejected, Code: "route_missing", SafeDetail: "缺少飞书原消息标识，无法在原会话回复"}
+		return SendResult{Outcome: Rejected, Code: "route_missing", SafeDetail: "missing Feishu original message ID; cannot reply in the original chat"}
 	}
 	msgType, content := "text", []byte(nil)
 	if msg.Card != nil {
@@ -388,9 +388,9 @@ func (c *feishuConn) Reply(ctx context.Context, msg OutboundMessage) SendResult 
 func classifyFeishuTransport(err error) SendResult {
 	var dial *larkcore.DialFailedError
 	if errors.As(err, &dial) {
-		return SendResult{Outcome: NotDelivered, Code: "dial_failed", Retryable: true, SafeDetail: "无法连接飞书开放平台"}
+		return SendResult{Outcome: NotDelivered, Code: "dial_failed", Retryable: true, SafeDetail: "cannot connect to Feishu open platform"}
 	}
-	return SendResult{Outcome: Unknown, Code: "transport", SafeDetail: "飞书回复请求未返回结果"}
+	return SendResult{Outcome: Unknown, Code: "transport", SafeDetail: "Feishu reply request returned no result"}
 }
 
 // feishuRetryable lists platform codes that mean "not sent, try again":
@@ -405,7 +405,7 @@ var feishuRetryable = map[int]bool{
 }
 
 func classifyFeishuCode(code int) SendResult {
-	detail := "飞书拒绝了这次回复（错误码 " + strconv.Itoa(code) + "）"
+	detail := "Feishu rejected this reply (error code " + strconv.Itoa(code) + ")"
 	if feishuRetryable[code] {
 		return SendResult{Outcome: NotDelivered, Code: strconv.Itoa(code), Retryable: true, SafeDetail: detail}
 	}

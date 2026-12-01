@@ -71,21 +71,21 @@ func (r *AssistantRepo) SetAssistantSessionIssue(userID int64, id, issueID strin
 	err := r.DB.Transaction(func(tx *gorm.DB) error {
 		var row assistantSessionRow
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", assistantRecordID(id), userID).Take(&row).Error; err != nil {
-			return fmt.Errorf("会话不存在")
+			return fmt.Errorf("Session does not exist")
 		}
 		s := decodeAssistantSession(row)
 		if s.Shared {
-			return fmt.Errorf("共享运行会话的需求由运行决定")
+			return fmt.Errorf("Shared run sessions get their requirement from the run")
 		}
 		if !s.UpdatedAt.Equal(expected) {
-			return fmt.Errorf("会话已更新，请重新打开后关联需求")
+			return fmt.Errorf("Session was updated; reopen it before linking a requirement")
 		}
 		var active int64
 		if err := tx.Model(&assistantGenerationRow{}).Where("session_id = ? AND status = ?", id, "running").Count(&active).Error; err != nil {
 			return err
 		}
 		if active > 0 {
-			return fmt.Errorf("请等待回复结束或停止生成，再关联需求")
+			return fmt.Errorf("Wait for the reply to finish or stop generation before linking a requirement")
 		}
 		s.IssueID = strings.TrimSpace(issueID)
 		s.HistoryRevision++
@@ -112,7 +112,7 @@ func (r *AssistantRepo) LinkAssistantSessionIssue(userID int64, id, issueID stri
 	err := r.DB.Transaction(func(tx *gorm.DB) error {
 		var row assistantSessionRow
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", assistantRecordID(id), userID).Take(&row).Error; err != nil {
-			return fmt.Errorf("会话不存在")
+			return fmt.Errorf("Session does not exist")
 		}
 		s := decodeAssistantSession(row)
 		if s.Shared || s.RunID != "" || s.IssueID != "" {

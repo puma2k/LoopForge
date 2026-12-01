@@ -333,7 +333,7 @@ func (l *assistantActivityLog) snapshot() []domain.AssistantActivityEvent {
 	defer l.mu.Unlock()
 	out := append([]domain.AssistantActivityEvent(nil), l.events...)
 	if l.truncated {
-		out = append(out, domain.AssistantActivityEvent{Kind: "status", Text: "部分执行记录超过保存上限，已省略。"})
+		out = append(out, domain.AssistantActivityEvent{Kind: "status", Text: "Some execution records exceeded the save limit and were omitted."})
 	}
 	return out
 }

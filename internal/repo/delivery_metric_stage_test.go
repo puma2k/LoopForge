@@ -43,7 +43,7 @@ func TestNodeMetricStage(t *testing.T) {
 		{
 			name:       "blank stage on frozen snapshot falls back to name inference",
 			nodeID:     "verify",
-			definition: domain.WorkflowNode{Name: "测试验证", MetricStage: "   "},
+			definition: domain.WorkflowNode{Name: "Test verification", MetricStage: "   "},
 			frozen:     true,
 			wantStage:  "testing",
 			wantSource: "inferred",

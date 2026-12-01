@@ -15,7 +15,7 @@ func (e *Engine) validateSharedScheduleWorkflow(wf domain.WorkflowDefinition, pr
 	if err := sharedScheduleAssetVisible(projectID, "LOOP", wf.ProjectID, wf.Shared || wf.Generic); err != nil {
 		return err
 	}
-	if err := sharedScheduleAssetVisible(projectID, "沙箱", profile.ProjectID, profile.Shared); err != nil {
+	if err := sharedScheduleAssetVisible(projectID, "sandbox", profile.ProjectID, profile.Shared); err != nil {
 		return err
 	}
 	for _, node := range wf.Nodes {
@@ -24,9 +24,9 @@ func (e *Engine) validateSharedScheduleWorkflow(wf domain.WorkflowDefinition, pr
 		}
 		agent, ok := workflowAgent(e.repo, wf, node.AgentID)
 		if !ok {
-			return fmt.Errorf("共享任务使用的角色不存在")
+			return fmt.Errorf("The role used by the shared task does not exist")
 		}
-		if err := sharedScheduleAssetVisible(projectID, "角色", agent.ProjectID, agent.Shared); err != nil {
+		if err := sharedScheduleAssetVisible(projectID, "role", agent.ProjectID, agent.Shared); err != nil {
 			return err
 		}
 	}
@@ -38,5 +38,5 @@ func sharedScheduleAssetVisible(projectID, kind, owner string, shared bool) erro
 	if shared || projectID != "" && owner == projectID {
 		return nil
 	}
-	return fmt.Errorf("共享任务使用的%s不属于当前项目且尚未共享", kind)
+	return fmt.Errorf("Shared task %s is not in the current project and has not been shared", kind)
 }

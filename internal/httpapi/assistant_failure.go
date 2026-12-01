@@ -17,7 +17,7 @@ import (
 
 var errAssistantMissingResult = errors.New("CLI did not return a non-empty answer in type=result")
 var errAssistantExecutionUnavailable = errors.New("conversation execution machine unavailable")
-var errAssistantRunnerAccessRevoked = errors.New("当前无法使用会话绑定的执行机器，请新建对话或联系机器绑定人恢复共享")
+var errAssistantRunnerAccessRevoked = errors.New("The session-bound execution machine is unavailable; open a new conversation or ask the machine binder to restore sharing")
 
 func assistantCLIMaxTurns(text string) bool {
 	text = strings.ToLower(strings.TrimSpace(text))
@@ -86,29 +86,29 @@ func assistantGenerationFailure(ctx context.Context, err error) (int, string) {
 }
 
 func classifyAssistantFailure(ctx context.Context, err error) domain.AssistantFailure {
-	f := domain.AssistantFailure{Code: "GENERATION_FAILED", Phase: "execution", Message: "AI 助手生成失败，具体原因见诊断信息", Suggestion: "下载诊断信息交给管理员排查；重试前请检查已执行的操作。"}
+	f := domain.AssistantFailure{Code: "GENERATION_FAILED", Phase: "execution", Message: "AI assistant generation failed; see diagnostics for details", Suggestion: "Download diagnostics for an admin; check what already ran before retrying."}
 	if err == nil {
 		return f
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-		f.Code, f.Message = "EXECUTION_TIMEOUT", "生成已取消或超时，请重试"
+		f.Code, f.Message = "EXECUTION_TIMEOUT", "Generation canceled or timed out; please retry"
 		return f
 	}
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		f.Code, f.Message = "EXECUTION_CANCELLED", "生成已取消或超时，请重试"
+		f.Code, f.Message = "EXECUTION_CANCELLED", "Generation canceled or timed out; please retry"
 		return f
 	}
 	if errors.Is(err, runtime.ErrMaxTurns) || assistantCLIMaxTurns(err.Error()) {
-		f.Code, f.Message = "EXECUTION_LIMIT", "AI 助手已达到执行轮数上限，未能完成回答，请重试"
+		f.Code, f.Message = "EXECUTION_LIMIT", "The AI assistant hit the execution-turn limit and could not finish; please retry"
 		return f
 	}
 	if errors.Is(err, errAssistantNativeBusy) {
-		f.Code, f.Phase, f.Message, f.Suggestion = "SHARED_SESSION_BUSY", "setup", errAssistantNativeBusy.Error(), "等待正在执行的请求结束后再发送消息。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "SHARED_SESSION_BUSY", "setup", errAssistantNativeBusy.Error(), "Wait for the in-flight request to finish before sending another message."
 		return f
 	}
 	var stateErr *runtime.ConversationStateError
 	if errors.As(err, &stateErr) {
-		f.Code, f.Phase, f.Message, f.Suggestion = "CONVERSATION_STATE_ERROR", "setup", stateErr.Error(), "请联系管理员检查提示中的会话路径。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "CONVERSATION_STATE_ERROR", "setup", stateErr.Error(), "Ask an admin to check the session path in the prompt."
 		return f
 	}
 	if errors.Is(err, errAssistantRunnerAccessRevoked) {
@@ -116,22 +116,22 @@ func classifyAssistantFailure(ctx context.Context, err error) domain.AssistantFa
 		return f
 	}
 	if errors.Is(err, errAssistantExecutionUnavailable) {
-		f.Code, f.Phase, f.Message, f.Suggestion = "EXECUTION_MACHINE_UNAVAILABLE", "setup", "会话绑定的执行机器暂不可用，请等待原机器恢复后重试", "会话已固定在原执行机器上，请确认该 Runner 在线后再重试。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "EXECUTION_MACHINE_UNAVAILABLE", "setup", "The session-bound execution machine is temporarily unavailable; wait for the original machine to recover and retry", "The session is pinned to the original execution machine; confirm that Runner is online and retry."
 		return f
 	}
 	if errors.Is(err, engine.ErrConversationWorkspaceBound) {
-		f.Code, f.Phase, f.Message, f.Suggestion = "WORKSPACE_BOUND_ELSEWHERE", "setup", "工作区仍绑定在其他 LoopForge 实例，请等待该实例恢复后重试", "请确认持有该工作区的实例仍在线；实例已下线时重试会由当前实例接管。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "WORKSPACE_BOUND_ELSEWHERE", "setup", "The workspace is still bound to another LoopForge instance; wait for that instance to recover and retry", "Confirm the instance holding this workspace is still online; if it is offline, retrying lets the current instance take over."
 		return f
 	}
 	if errors.Is(err, engine.ErrConversationWorkspaceLost) {
-		f.Code, f.Phase, f.Message, f.Suggestion = "WORKSPACE_REBOUND", "setup", engine.ErrConversationWorkspaceLost.Error(), "请重新发送上一条消息。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "WORKSPACE_REBOUND", "setup", engine.ErrConversationWorkspaceLost.Error(), "Please resend the previous message."
 		return f
 	}
 	var missing assistantCLIMissingError
 	if errors.As(err, &missing) {
 		f.Code, f.Phase, f.Message = "CLI_NOT_INSTALLED", "setup", missing.Error()
 		if runtime.OnDemandInstallable(missing.engine) {
-			f.Suggestion = "可在对话中安装此执行器，安装后重新发送。"
+			f.Suggestion = "This executor can be installed from chat; resend after install."
 		}
 		return f
 	}
@@ -175,16 +175,16 @@ func classifyAssistantFailureText(f domain.AssistantFailure, err error, text str
 		return false
 	}
 	switch {
-	case has("本机登录态"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "RUNNER_LOGIN_REQUIRED", "setup", "执行机器上的 CLI 本机登录态不可用，请检查执行机器上的 CLI 登录", "请在运行 Runner 的系统账户下检查 CLI 登录，或切换到个人凭证。"
-	case has("执行机器需升级至"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "EXECUTION_MACHINE_UPDATE_REQUIRED", "setup", "执行机器版本过低，请升级 Runner 后重试", "请升级执行机器上的 Runner 后重试。"
-	case has("insufficient_quota", "quota exceeded", "credit balance", "billing", "额度不足", "余额不足"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "QUOTA_EXCEEDED", "provider", "模型服务额度不足，无法继续生成", "请检查模型服务的余额或额度。"
+	case has("local login"):
+		f.Code, f.Phase, f.Message, f.Suggestion = "RUNNER_LOGIN_REQUIRED", "setup", "CLI local login on the execution machine is unavailable; check CLI login on that machine", "Check CLI login under the system account that runs the Runner, or switch to personal credentials."
+	case has("Upgrade execution machine to"):
+		f.Code, f.Phase, f.Message, f.Suggestion = "EXECUTION_MACHINE_UPDATE_REQUIRED", "setup", "Execution machine version is too old; upgrade the Runner and retry", "Upgrade the Runner on the execution machine and retry."
+	case has("insufficient_quota", "quota exceeded", "credit balance", "billing", "quota exceeded", "insufficient balance"):
+		f.Code, f.Phase, f.Message, f.Suggestion = "QUOTA_EXCEEDED", "provider", "Model service quota exhausted; cannot continue generation", "Check the model service balance or quota."
 	case has("rate limit", "rate_limit", "too many requests", "http 429", "status 429", "status code 429", "status=429"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "RATE_LIMITED", "provider", "模型服务请求过于频繁（429）", "请稍后再试，或检查模型服务的限流配置。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "RATE_LIMITED", "provider", "Model service rate limited (429)", "Try again later, or check the model service rate-limit settings."
 	case errors.Is(err, errAssistantCredentialRejected), has("unauthorized", "invalid api key", "invalid_api_key", "invalid token", "api key expired", "invalid credential", "http 401", "status 401", "status code 401", "status=401", "authentication_error"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "AUTHENTICATION_FAILED", "provider", "模型服务凭据无效或已过期，请检查个人配置后重试", "请检查所用 CLI 的 API Key 和 Base URL。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "AUTHENTICATION_FAILED", "provider", "Model service credentials are invalid or expired; check personal settings and retry", "Check the API Key and Base URL for the CLI in use."
 		var credential assistantCredentialError
 		if errors.As(err, &credential) {
 			f.Message = credential.Error()
@@ -193,25 +193,25 @@ func classifyAssistantFailureText(f domain.AssistantFailure, err error, text str
 			f.Message = err.Error()
 		}
 	case has("forbidden", "http 403", "status 403", "status code 403", "status=403"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "PERMISSION_DENIED", "provider", "模型服务拒绝访问（403）", "请检查 API Key 的权限及模型访问范围。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "PERMISSION_DENIED", "provider", "Model service denied access (403)", "Check the API Key permissions and model access scope."
 	case has("context_length", "context window", "maximum context", "prompt is too long", "too many tokens"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "CONTEXT_LIMIT_EXCEEDED", "provider", "对话内容超过模型的上下文上限", "请缩短输入、开启新对话，或使用上下文更大的模型。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "CONTEXT_LIMIT_EXCEEDED", "provider", "Conversation exceeds the model context limit", "Shorten the input, start a new conversation, or use a model with a larger context window."
 	case has("model_not_found", "model not found", "unknown model", "model does not exist") || assistantModelMissingRe.MatchString(text):
-		f.Code, f.Phase, f.Message, f.Suggestion = "MODEL_UNAVAILABLE", "provider", "所选模型不存在或当前账号无权使用", "请检查模型名称和访问权限，或切换模型。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "MODEL_UNAVAILABLE", "provider", "Selected model does not exist or this account cannot use it", "Check the model name and access, or switch models."
 	case has("upstream unavailable", "service unavailable", "bad gateway", "gateway timeout", "http 502", "http 503", "http 504", "status 502", "status 503", "status 504", "status code 502", "status code 503", "status code 504", "overloaded", "servers are currently busy"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "UPSTREAM_UNAVAILABLE", "provider", "模型服务暂时不可用", "请稍后再试，或切换模型服务。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "UPSTREAM_UNAVAILABLE", "provider", "Model service temporarily unavailable", "Try again later, or switch model services."
 	case has("connection refused", "connection reset", "connection closed", "network interrupted", "network error", "network_error", "no such host", "dial tcp", "tls handshake", "tls: ", "i/o timeout", "broken pipe", "stream disconnected", "econnreset", "econnrefused", "unexpected eof"):
-		f.Code, f.Phase, f.Message, f.Suggestion = "NETWORK_ERROR", "connection", "CLI 与模型服务连接失败或连接中断", "请检查模型服务地址、网络与代理配置。"
+		f.Code, f.Phase, f.Message, f.Suggestion = "NETWORK_ERROR", "connection", "CLI lost connection to the model service", "Check the model service URL, network, and proxy settings."
 	default:
 		var exit *exec.ExitError
 		var path *os.PathError
 		switch {
 		case errors.As(err, &path), errors.Is(err, exec.ErrNotFound):
-			f.Code, f.Phase, f.Message, f.Suggestion = "CLI_START_FAILED", "setup", "CLI 启动或初始化失败", "请管理员检查 CLI 的安装、目录与文件权限。"
+			f.Code, f.Phase, f.Message, f.Suggestion = "CLI_START_FAILED", "setup", "CLI failed to start or initialize", "Ask an admin to check CLI install, directories, and file permissions."
 		case errors.Is(err, errAssistantMissingResult):
-			f.Code, f.Phase, f.Message = "MISSING_RESULT", "protocol", "AI 助手生成中断，未返回完整回答，请重试"
+			f.Code, f.Phase, f.Message = "MISSING_RESULT", "protocol", "AI assistant generation interrupted without a full answer; please retry"
 		case errors.As(err, &exit), has("exit status"):
-			f.Code, f.Message = "CLI_EXIT_NONZERO", "CLI 异常退出，未完成本轮回复"
+			f.Code, f.Message = "CLI_EXIT_NONZERO", "CLI exited abnormally without finishing this turn's reply"
 		}
 	}
 	return f
@@ -220,4 +220,4 @@ func classifyAssistantFailureText(f domain.AssistantFailure, err error, text str
 // assistantGenerationFailedMessage is the generic generation failure. A CLI
 // that was missing is reported separately, and a finished install replaces
 // both that report and this generic text.
-const assistantGenerationFailedMessage = "AI 助手生成失败，请稍后重试"
+const assistantGenerationFailedMessage = "AI assistant generation failed; please retry later"

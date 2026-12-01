@@ -9,16 +9,16 @@ import (
 
 func TestStopErrorClassifiesCause(t *testing.T) {
 	base := errors.New("signal: killed")
-	opts := Options{Label: "克隆仓库 web", Stall: 90 * time.Second, StallEnv: "STALL_ENV", Timeout: 10 * time.Minute}
+	opts := Options{Label: "Clone repository web", Stall: 90 * time.Second, StallEnv: "STALL_ENV", Timeout: 10 * time.Minute}
 	cases := []struct {
 		name    string
 		cause   error
 		stopped bool
 		want    string
 	}{
-		{"stalled", errStalled, true, "克隆仓库 web 已 1m30s 没有任何输出，判定卡住并停止（可用 STALL_ENV 调整）: signal: killed"},
-		{"timeout", errTimeout, true, "克隆仓库 web 超过 10m0s 仍未完成，已停止: signal: killed"},
-		{"caller deadline", context.DeadlineExceeded, true, "克隆仓库 web 在调用方时限内没有完成（已运行 3s），已停止: signal: killed"},
+		{"stalled", errStalled, true, "Clone repository web produced no output for 1m30s; treating as stuck and stopping (adjust with STALL_ENV): signal: killed"},
+		{"timeout", errTimeout, true, "Clone repository web exceeded 10m0s without finishing; stopped: signal: killed"},
+		{"caller deadline", context.DeadlineExceeded, true, "Clone repository web did not finish within the caller deadline (ran 3s); stopped: signal: killed"},
 		{"plain exit", nil, false, "signal: killed"},
 		{"caller canceled", context.Canceled, false, "signal: killed"},
 	}
@@ -40,11 +40,11 @@ func TestStopErrorClassifiesCause(t *testing.T) {
 
 func TestFailureMessageAppendsLastLines(t *testing.T) {
 	err := errors.New("exit status 128")
-	if got, want := failureMessage("构建镜像", 2*time.Second, err, ""), "构建镜像 失败（耗时 2s）：exit status 128"; got != want {
+	if got, want := failureMessage("Build image", 2*time.Second, err, ""), "Build image failed after 2s: exit status 128"; got != want {
 		t.Fatalf("no tail = %q, want %q", got, want)
 	}
-	got := failureMessage("构建镜像", 2*time.Second, err, "a\nb\nc\nd")
-	if want := "构建镜像 失败（耗时 2s）：exit status 128\nb\nc\nd"; got != want {
+	got := failureMessage("Build image", 2*time.Second, err, "a\nb\nc\nd")
+	if want := "Build image failed after 2s: exit status 128\nb\nc\nd"; got != want {
 		t.Fatalf("with tail = %q, want %q", got, want)
 	}
 }

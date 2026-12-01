@@ -28,7 +28,7 @@ import (
 //     GOOS/GOARCH from the request and caches the artifact.
 var runnerBinaryMu sync.Mutex
 
-// 路由: g.GET("/deploy/agentflow-runner", serveRunnerBinary)
+// Route: g.GET("/deploy/agentflow-runner", serveRunnerBinary)
 //
 //	g.GET("/runners/agentflow-runner", serveRunnerBinary)
 func serveRunnerBinary(c *gin.Context) {
@@ -52,19 +52,19 @@ func serveRunnerBinary(c *gin.Context) {
 	defer runnerBinaryMu.Unlock()
 	root := runnerSourceRoot()
 	if root == "" {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "此平台未配置 runner 二进制分发：请设置 AGENTFLOW_RUNNER_BINARY（预编译产物）或 AGENTFLOW_SOURCE_ROOT（源码目录）后重启服务，或在执行机上使用 bind-cli.sh --from <二进制> 安装"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "This platform is not configured with runner binary distribution: please set AGENTFLOW_RUNNER_BINARY (precompiled product) or AGENTFLOW_SOURCE_ROOT (source code directory) and restart the service, or use bind-cli.sh --from <binary> to install on the execution machine"})
 		return
 	}
 	sourceHash, err := runnerSourceDigest(root)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("计算 runner 源码摘要失败：%v", err)})
+		c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Failed to calculate runner source code summary: %v", err)})
 		return
 	}
 	cache := filepath.Join(os.TempDir(), fmt.Sprintf("agentflow-runner-%s-%s-%s", targetOS, targetArch, sourceHash[:16]))
 	if info, err := os.Stat(cache); err != nil || info.IsDir() || info.Size() == 0 {
 		tmp, err := os.CreateTemp(os.TempDir(), ".agentflow-runner-build-*")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("创建 runner 构建文件失败：%v", err)})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Failed to create runner build file: %v", err)})
 			return
 		}
 		tmp.Close()
@@ -74,11 +74,11 @@ func serveRunnerBinary(c *gin.Context) {
 		build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+targetOS, "GOARCH="+targetArch)
 		out, err := build.CombinedOutput()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("构建 runner 二进制失败：%v：%s", err, clipBuildOutput(out))})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Failed to build runner binary: %v: %s", err, clipBuildOutput(out))})
 			return
 		}
 		if err := os.Rename(tmp.Name(), cache); err != nil {
-			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("保存 runner 二进制失败：%v", err)})
+			c.JSON(http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Failed to save runner binary: %v", err)})
 			return
 		}
 		log.Printf("built runner binary %s/%s at %s", targetOS, targetArch, cache)

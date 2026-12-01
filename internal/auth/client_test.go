@@ -140,7 +140,7 @@ func TestExchangeCode_Degradation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
-		if !user.IsGuest || user.ChineseName != "访客" {
+		if !user.IsGuest || user.ChineseName != "Guest" {
 			t.Errorf("expected guest user, got %+v", user)
 		}
 	})

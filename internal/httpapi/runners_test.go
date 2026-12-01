@@ -572,7 +572,7 @@ func TestRunnerClaimRejectsQueuedUnsupportedSandboxes(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &response) != nil || response.Task.ID != domain.SandboxDriverNative {
 		t.Fatalf("claim returned %d: %s", rec.Code, rec.Body.String())
 	}
-	if old, _ := st.RunnerTask("old-local"); old.Status != domain.RunnerTaskFailed || !strings.Contains(old.Error, "已移除的 local") {
+	if old, _ := st.RunnerTask("old-local"); old.Status != domain.RunnerTaskFailed || !strings.Contains(old.Error, "removed local") {
 		t.Fatalf("legacy task status = %q, error = %q", old.Status, old.Error)
 	}
 	for _, id := range []string{"privileged", "privileged-action"} {

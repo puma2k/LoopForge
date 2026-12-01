@@ -114,9 +114,9 @@ func conversationRequirementIssue(s *AgentToolSession, run domain.Run, conv doma
 	if actor == "" {
 		actor = s.User.LoginName
 	}
-	detail := "对话中识别为需求并创建，在对话工作区 " + run.ID + " 直接改代码"
+	detail := "Recognized and created as an issue in chat, in the conversation workspace " + run.ID + " edit code directly"
 	if title := strings.TrimSpace(conv.Title); title != "" {
-		detail = "对话「" + truncateRunes(title, 40) + "」中识别为需求并创建，在对话工作区 " + run.ID + " 直接改代码"
+		detail = "conversation \"" + truncateRunes(title, 40) + "\" recognized and created as an issue in the conversation workspace " + run.ID + " edit code directly"
 	}
 	issue.AppendOperation(domain.IssueOperation{Actor: actor, ActorUserID: s.UserID, Action: "create", Detail: detail})
 	return issue

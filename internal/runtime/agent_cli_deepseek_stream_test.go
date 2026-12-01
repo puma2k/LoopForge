@@ -8,7 +8,7 @@ import (
 )
 
 func TestAgentCLITranslatorDeepSeekFlushesHeldTruncatedText(t *testing.T) {
-	// kinds 把翻译出的事件压成 "块类型:文本" 序列，便于断言顺序。
+	// kinds compresses translated events into a "blockType:text" sequence for order assertions.
 	kinds := func(lines []string) []string {
 		var out []string
 		for _, line := range lines {
@@ -103,7 +103,7 @@ func TestAgentCLITranslatorDeepSeekFlushesHeldTruncatedText(t *testing.T) {
 			raws: []string{
 				`{"type":"final","reason":{"kind":"aborted"}}`,
 			},
-			want: []string{"result:true:DeepSeek Harness 运行结束：aborted"},
+			want: []string{"result:true:DeepSeek Harness finished: aborted"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

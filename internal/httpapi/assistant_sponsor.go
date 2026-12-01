@@ -20,7 +20,7 @@ const (
 )
 
 func errAssistantSponsoredModel(models []string) string {
-	return "未配置个人 CodeBuddy API Key 时只能使用平台管理员允许的模型（" + strings.Join(models, "、") + "）。要使用其他模型，请先在个人配置中配置自己的 CodeBuddy API Key"
+	return "Without a personal CodeBuddy API Key you may only use models allowed by the platform admin (" + strings.Join(models, ", ") + "). To use other models, configure your own CodeBuddy API Key in personal settings first"
 }
 
 // assistantSharedKey returns the key users without their own borrow.

@@ -62,11 +62,11 @@ var devServerLookup = lookupBrowserEndpoint
 
 func handleDevServerHTTP(ctx context.Context, runID string, req *domain.BrowserHTTPRequest) (domain.BrowserState, error) {
 	if req == nil || req.Port <= 0 || req.Port > 65535 || !strings.HasPrefix(req.Path, "/") || strings.ContainsAny(req.Path, "\r\n") {
-		return domain.BrowserState{}, errors.New("无效的开发服务器请求")
+		return domain.BrowserState{}, errors.New("Invalid development server request")
 	}
 	client, endpoint, ok := devServerClientFor(ctx, runID)
 	if !ok {
-		return domain.BrowserState{Available: false, Reason: "Agent 浏览器尚未启动：开发服务器预览需要它所在的沙箱网络"}, nil
+		return domain.BrowserState{Available: false, Reason: "Agent browser has not started: development server preview needs its sandbox network"}, nil
 	}
 	var method string
 	switch strings.ToUpper(strings.TrimSpace(req.Method)) {
@@ -85,7 +85,7 @@ func handleDevServerHTTP(ctx context.Context, runID string, req *domain.BrowserH
 	case http.MethodOptions:
 		method = http.MethodOptions
 	default:
-		return domain.BrowserState{}, errors.New("无效或不支持的 HTTP 请求方法")
+		return domain.BrowserState{}, errors.New("Invalid or unsupported HTTP request method")
 	}
 	target := "http://localhost:" + strconv.Itoa(req.Port) + req.Path
 	out, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(req.Body))
@@ -110,23 +110,23 @@ func handleDevServerHTTP(ctx context.Context, runID string, req *domain.BrowserH
 		var unreachable devServerDialError
 		if errors.As(err, &unreachable) {
 			if devServerRefused(unreachable.err) {
-				return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("端口 %d 上没有正在监听的开发服务器", req.Port)}, nil
+				return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("No development server is listening on port %d", req.Port)}, nil
 			}
 			log.Printf("browser dev server dial run=%s kind=%s container=%s port=%d: %v", runID, endpoint.Kind, endpoint.Container, req.Port, unreachable.err)
-			return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("连接端口 %d 失败：%v", req.Port, unreachable.err)}, nil
+			return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("Failed to connect to port %d: %v", req.Port, unreachable.err)}, nil
 		}
 		if ctx.Err() != nil {
-			return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("端口 %d 的开发服务器响应超时", req.Port)}, nil
+			return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("Development server on port %d timed out", req.Port)}, nil
 		}
-		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "访问开发服务器失败：" + err.Error()}, nil
+		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "Failed to access development server: " + err.Error()}, nil
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, DevServerBodyLimit+1))
 	if err != nil {
-		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "读取开发服务器响应失败：" + err.Error()}, nil
+		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "Failed to read development server response: " + err.Error()}, nil
 	}
 	if len(body) > DevServerBodyLimit {
-		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("响应超过 %d MB，预览暂不支持", DevServerBodyLimit>>20)}, nil
+		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("Response exceeds %d MB; preview is not supported yet", DevServerBodyLimit>>20)}, nil
 	}
 	header := map[string][]string{}
 	for name, values := range res.Header {
@@ -296,7 +296,7 @@ func dialExecPort(ctx context.Context, name string, args ...string) (net.Conn, e
 		return nil, ctx.Err()
 	case <-time.After(15 * time.Second):
 		_ = conn.Close()
-		return nil, errors.New("连接开发服务器超时")
+		return nil, errors.New("Timed out connecting to the development server")
 	}
 }
 

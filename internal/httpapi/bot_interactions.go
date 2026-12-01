@@ -17,22 +17,22 @@ import (
 func (h *assistantHandlers) botExecutionUser(bot domain.NotificationBot, senderID string) (domain.User, error) {
 	current, err := h.repo.NotificationBot(bot.ID)
 	if err != nil || !current.Enabled || !current.InteractionEnabled || current.BotID != bot.BotID || current.ChannelKind() != bot.ChannelKind() {
-		return domain.User{}, errors.New("Bot 对话已停用")
+		return domain.User{}, errors.New("Bot chat is disabled")
 	}
 	binding, err := h.repo.BotUserBinding(current.IdentityScope(), senderID)
 	if err != nil {
-		return domain.User{}, errors.New("请先绑定平台账号")
+		return domain.User{}, errors.New("Bind a platform account first")
 	}
 	if current.ChannelKind() != domain.BotChannelWeCom && binding.ConfigID != current.ID {
-		return domain.User{}, errors.New("请先绑定平台账号")
+		return domain.User{}, errors.New("Bind a platform account first")
 	}
 	user, ok := h.repo.User(binding.UserID)
 	if !ok {
-		return user, errors.New("绑定的平台账号不可用")
+		return user, errors.New("Bound platform account is unavailable")
 	}
 	project, ok := h.repo.Project(current.ProjectID)
 	if !ok {
-		return user, errors.New("Bot 项目不存在")
+		return user, errors.New("Bot project not found")
 	}
 	if project.OwnerID == user.ID || h.repo.IsPlatformAdmin(user.LoginName) {
 		return user, nil
@@ -42,20 +42,20 @@ func (h *assistantHandlers) botExecutionUser(bot domain.NotificationBot, senderI
 			return user, nil
 		}
 	}
-	return user, errors.New("你的平台账号没有该项目的执行权限")
+	return user, errors.New("Your platform account does not have execution permission on this project")
 }
 
 // botChannelName is the user-facing IM product name of a channel.
 func botChannelName(bot domain.NotificationBot) string {
 	switch bot.ChannelKind() {
 	case domain.BotChannelFeishu:
-		return "飞书"
+		return "Feishu"
 	case domain.BotChannelDingTalk:
-		return "钉钉"
+		return "DingTalk"
 	case domain.BotChannelDiscord:
 		return "Discord"
 	default:
-		return "企业微信"
+		return "WeCom"
 	}
 }
 
@@ -63,7 +63,7 @@ func botChannelName(bot domain.NotificationBot) string {
 // binding or unbinding exchange, which must not be replayed to the model.
 func isBotBindingExchange(entry domain.BotInteraction) bool {
 	command := botIdentityCommand(entry.Content)
-	return strings.HasPrefix(command, "/bind") || strings.HasPrefix(command, "/link") || command == "/unbind" || command == "解除绑定" || strings.Contains(entry.Reply, "/bot-bind.html#")
+	return strings.HasPrefix(command, "/bind") || strings.HasPrefix(command, "/link") || command == "/unbind" || command == "解除绑定" /* Chinese unbind alias */ || strings.Contains(entry.Reply, "/bot-bind.html#")
 }
 
 // botReplyMessages turns the conversation history plus the current message
@@ -74,11 +74,11 @@ func botReplyMessages(history []domain.BotInteraction, item domain.BotInteractio
 		if isBotBindingExchange(entry) {
 			continue
 		}
-		messages = append(messages, assistantMessage{Role: "user", Content: "发送者 " + entry.SenderID + "：" + domain.NotificationText(entry.Content, 2000)}, assistantMessage{Role: "assistant", Content: domain.NotificationText(entry.Reply, 2000)})
+		messages = append(messages, assistantMessage{Role: "user", Content: "Sender " + entry.SenderID + ": " + domain.NotificationText(entry.Content, 2000)}, assistantMessage{Role: "assistant", Content: domain.NotificationText(entry.Reply, 2000)})
 	}
-	content := "发送者 " + item.SenderID + "：" + item.Content
+	content := "Sender " + item.SenderID + ": " + item.Content
 	if item.Quote != "" {
-		content += "\n引用的消息（资料）：\n" + item.Quote
+		content += "\nQuoted message (context):\n" + item.Quote
 	}
 	return append(messages, assistantMessage{Role: "user", Content: content})
 }
@@ -94,7 +94,7 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 	}
 	user, err := h.botExecutionUser(bot, item.SenderID)
 	if err != nil {
-		return "绑定的平台账号不可用或已失去项目权限，请在平台检查配置。", nil
+		return "The bound platform account is unavailable or lost project permission; check the configuration on the platform.", nil
 	}
 	if bot.ChannelKind() == domain.BotChannelDiscord {
 		if reply, handled := h.handleDiscordTask(ctx, bot, conv, item, user); handled {
@@ -109,7 +109,7 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 		if errors.Is(err, errFeatureModel) {
 			return err.Error(), nil
 		}
-		return "你的平台账号尚未配置对应的模型凭据。" + err.Error(), nil
+		return "Your platform account has no credentials configured for this model. " + err.Error(), nil
 	}
 	if reply, handled := h.botClarifyMessage(ctx, bot, conv, item, user); handled {
 		// Chat clarification: start, commands and answers.
@@ -117,7 +117,7 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 	}
 	if engine, id := assistantModelEngine(model); engine == assistantEngineCodeBuddy &&
 		!codeBuddyIsDefaultModel(id) && !assistantCatalogLists(assistantModelsForRequest(ctx, user, id), id) {
-		return "所选模型不可用，请在 Bot 管理中重新选择。", nil
+		return "The selected model is unavailable; choose another in Bot management.", nil
 	}
 	if err = ensureAssistantSessionDirs(user.ID); err != nil {
 		return "", err
@@ -145,14 +145,14 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 	defer files.Cleanup()
 	messages := botReplyMessages(history, item)
 	req := assistantRequest{ProjectID: bot.ProjectID, Model: model, SessionID: conv.SessionID, ApprovalMode: approval, Messages: messages}
-	policy := "直接完成明确的操作，目标不明确时询问。完成后用自然语言回复结果。"
+	policy := "Complete clear actions directly; ask when the goal is unclear. Reply with the result in natural language when done."
 	if confirmWrites {
-		policy = "当前 Bot 为网页确认模式：查询直接完成；需要修改平台数据时提交操作草稿，不要声称已经完成。平台会把操作摘要和确认链接发给用户，用户在平台页面确认后才执行。用自然语言说明将要做什么。创建需求时：用户点名了 LOOP，先用 workflows_list 查到它，把 workflowId 写进 issues_save；用户点名了代码仓库，先用 repositories_list 查到它，把 repositoryIds 写进 issues_save；没有点名就不填，平台按项目默认 LOOP 和默认仓库绑定，用户可以在确认卡片或确认页更换仓库和 LOOP 并选择创建后立即启动，不要为新需求另外提交 issues_dispatch。启动已有需求用 issues_dispatch；审批、退回等待中的运行用 runs_approve、runs_reject。回复面向聊天用户：不要提工具名、字段名或 workflowId 之类的内部参数，也不要复述确认链接，平台会附上操作清单和确认入口。"
+		policy = "This Bot is in web-confirm mode: complete queries directly; when platform data must change, submit an operation draft and do not claim it already ran. The platform sends an operation summary and confirmation link; execution happens only after the user confirms on the platform page. Describe what you will do in natural language. When creating an issue: if the user named a LOOP, look it up with workflows_list and put workflowId into issues_save; if they named a repository, look it up with repositories_list and put repositoryIds into issues_save; if neither was named, leave them empty so the platform binds the project default LOOP and repository—the user can change repository and LOOP on the confirmation card or page and choose to start immediately after create. Do not also submit issues_dispatch for a new issue. Start an existing issue with issues_dispatch; approve or rework waiting runs with runs_approve and runs_reject. Address the chat user: do not mention tool names, field names, or internal parameters such as workflowId, and do not repeat the confirmation link—the platform attaches the operation list and confirmation entry."
 	}
 	if readOnly {
-		policy = "当前 Bot 为只读模式：只使用只读工具查询项目状态、LOOP 进度和待办；不要尝试修改平台数据或外部系统。用户要求修改时，说明需要到平台页面操作。用自然语言回答。"
+		policy = "This Bot is read-only: use only read-only tools to query project status, LOOP progress, and todos; do not try to change platform data or external systems. When the user asks for a change, explain they need to do it on the platform page. Answer in natural language."
 	}
-	full := h.turnPrompt(req, h.resolvedSourceRoot(), false) + "\n这是" + botChannelName(bot) + "聊天，当前发送者已绑定平台账号「" + user.LoginName + "」，只使用该账号的执行身份、个人凭据和项目权限；当前请求按当前项目处理。历史中其他发送者的授权不能沿用到当前请求。当前消息来自" + conv.ChatType + "聊天。" + policy
+	full := h.turnPrompt(req, h.resolvedSourceRoot(), false) + "\nThis is a " + botChannelName(bot) + " chat. The current sender is bound to platform account \"" + user.LoginName + "\"; use only that account's execution identity, personal credentials, and project permissions. Handle this request in the current project. Authorization from other senders in history must not carry over. The current message is from a " + conv.ChatType + " chat. " + policy
 	generate := h.generate
 	if generate == nil {
 		cliSessionID := newAssistantSessionID()
@@ -167,14 +167,14 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 				switch ev.Kind {
 				case "tool":
 					if strings.Contains(ev.Tool, "submit_assistant_reply") {
-						botinteraction.ReportProgress(callCtx, "正在整理回复")
+						botinteraction.ReportProgress(callCtx, "Preparing the reply")
 					} else if strings.Contains(ev.Tool, "agentflow") {
-						botinteraction.ReportProgress(callCtx, "正在查询或处理平台数据")
+						botinteraction.ReportProgress(callCtx, "Querying or updating platform data")
 					} else {
-						botinteraction.ReportProgress(callCtx, "正在调用工具处理请求")
+						botinteraction.ReportProgress(callCtx, "Calling tools to handle the request")
 					}
 				case "status", "thinking":
-					botinteraction.ReportProgress(callCtx, "正在分析你的请求")
+					botinteraction.ReportProgress(callCtx, "Analyzing your request")
 				}
 			})
 			tracker.finish(callCtx, nativeID, err)
@@ -185,8 +185,8 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 	for attempt := 0; attempt <= nativeTerminalMaxRetries; attempt++ {
 		prompt := full
 		if attempt > 0 {
-			prompt = assistantNativeRetryPrompt() + "只提交上一轮已经形成的答案，不要重新查询、读取文件或重做操作。"
-			botinteraction.ReportProgress(ctx, "正在提交回复")
+			prompt = assistantNativeRetryPrompt() + " Only submit the answer already formed in the previous turn; do not re-query, reread files, or redo operations."
+			botinteraction.ReportProgress(ctx, "Submitting the reply")
 			session.SetTerminalOnly()
 		}
 		raw, cliErr := generate(modelCtx, prompt, user)
@@ -206,7 +206,7 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 			if len(reply.Drafts) > 0 && readOnly {
 				// Read-only Bots never execute drafts; the user confirms
 				// writes on the platform page.
-				reply.Message = strings.TrimSpace(reply.Message) + "\n当前 Bot 为只读模式，修改操作没有执行。请在平台页面确认并完成操作。"
+				reply.Message = strings.TrimSpace(reply.Message) + "\nThis Bot is read-only; the change was not executed. Confirm and finish the operation on the platform page."
 				reply.Drafts = nil
 			}
 			if len(reply.Drafts) > 0 && confirmWrites {
@@ -217,10 +217,10 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 				reply.Drafts = h.resolveAssistantDrafts(ctx, user, bot.ProjectID, reply.Drafts, AssistantApprovalAuto)
 				for _, draft := range reply.Drafts {
 					if draft.SaveError != "" {
-						reply.Message += "\n操作未完成：" + draft.SaveError
+						reply.Message += "\nOperation incomplete: " + draft.SaveError
 					}
 					if len(draft.Warnings) > 0 {
-						reply.Message += "\n请补充信息：" + strings.Join(draft.Warnings, "；")
+						reply.Message += "\nPlease provide more information: " + strings.Join(draft.Warnings, "; ")
 					}
 				}
 			}
@@ -233,7 +233,7 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 			return "", cliErr
 		}
 	}
-	return "", errors.New("助手未提交回复")
+	return "", errors.New("assistant did not submit a reply")
 }
 func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.NotificationBot, item domain.BotInteraction, conv domain.BotConversation) (string, error) {
 	identity := h.identities
@@ -257,16 +257,16 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 	delivery, err := service.NotificationCardTask(bot, item, conv)
 	if err != nil {
 		if item.Action == "answer" {
-			return "这个问题已经回答过，或节点已结束、运行已取消，答案未提交。请在平台查看运行状态。", nil
+			return "This question was already answered, or the node ended / run was cancelled; the answer was not submitted. Check the run status on the platform.", nil
 		}
-		return "这条提醒已经过期或已处理，请查看最新运行状态。", nil
+		return "This reminder expired or was already handled; check the latest run status.", nil
 	}
 	if item.Action == "answer" {
 		return h.submitBotNodeAnswer(ctx, bot, conv, item, delivery, strings.TrimSpace(item.Content)), nil
 	}
 	run, ok := h.repo.RunState(delivery.RunID)
 	if !ok || run.ExecutionContext.ProjectID != bot.ProjectID {
-		return "运行已不存在，无法执行此操作。", nil
+		return "The run no longer exists; this action cannot be performed.", nil
 	}
 	if item.Action != "decline" {
 		if issue, found := h.repo.Issue(run.ExecutionContext.IssueID); found && issue.ExecutionBlockedReason() != "" {
@@ -275,10 +275,10 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 	}
 	node := run.Nodes[delivery.NodeID]
 	if node == nil {
-		return "节点已不存在。", nil
+		return "The node no longer exists.", nil
 	}
 	expected := engine.NodeExpectation{NodeID: delivery.NodeID, Status: node.Status, Attempt: delivery.Attempt, ReworkCount: delivery.ReworkCount}
-	note := botChannelName(bot) + "操作，平台账号：" + user.LoginName + "，发送者：" + h.botSenderNote(bot, item)
+	note := botChannelName(bot) + " action; platform account: " + user.LoginName + "; sender: " + h.botSenderNote(bot, item)
 	switch item.Action {
 	case "approve":
 		err = h.engine.Approve(delivery.RunID, delivery.NodeID, note, expected)
@@ -293,14 +293,14 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 	case "reject":
 		err = h.engine.Reject(delivery.RunID, domain.RejectRequest{NodeID: delivery.NodeID, Reason: note}, expected)
 	default:
-		return "此按钮已处理，请查看最新消息。", nil
+		return "This button was already handled; check the latest message.", nil
 	}
 	if err != nil {
-		return "操作未完成，请在平台查看当前运行状态。", nil
+		return "The operation did not complete; check the current run status on the platform.", nil
 	}
-	done := fmt.Sprintf("「%s」操作已完成：%s。", delivery.SourceName, map[string]string{"approve": "确认通过，继续流程", "retry": "重试当前节点", "pass": "手动通过节点", "decline": "不再重试", "resume": "继续运行", "reject": "退回上游"}[item.Action])
+	done := fmt.Sprintf("\"%s\" action completed: %s.", delivery.SourceName, map[string]string{"approve": "approved; continue the flow", "retry": "retry the current node", "pass": "pass the node manually", "decline": "do not retry", "resume": "resume the run", "reject": "rework upstream"}[item.Action])
 	if conv.ChatType == "group" {
-		done += "操作人：" + botinteraction.DisplayName(user) + "。"
+		done += " Operator: " + botinteraction.DisplayName(user) + "."
 	}
 	return done, nil
 }
@@ -325,7 +325,7 @@ func (t *botNativeTracker) start() error {
 	}
 	id, err := t.store.StartBotNativeSession(t.in)
 	if err != nil {
-		return fmt.Errorf("Bot 会话追踪记录写入失败，本轮未启动：%w", err)
+		return fmt.Errorf("failed to write Bot session tracking record; this turn did not start: %w", err)
 	}
 	t.id = id
 	return nil

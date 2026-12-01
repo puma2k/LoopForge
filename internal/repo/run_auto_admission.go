@@ -47,13 +47,13 @@ func (r *RunsRepo) TryAdmitRunOnCandidate(run domain.Run, key string) (bool, err
 			return err
 		}
 		var runner *domain.Runner
-		message := "已自动分配至" + domain.PlatformRunnerName
+		message := "Automatically assigned to " + domain.PlatformRunnerName
 		if shared {
 			var err error
 			if runner, err = r.lockOnlineRunner(tx, runnerID); err != nil || runner == nil {
 				return err
 			}
-			message = "已自动分配至执行机器 " + cmp.Or(runner.Name, runner.ID)
+			message = "Automatically assigned to runner " + cmp.Or(runner.Name, runner.ID)
 		}
 		allowed, err := r.runners.canAssignProjectRun(tx, run.ExecutionContext, runner)
 		if err != nil || !allowed {
@@ -356,7 +356,7 @@ func (r *RunsRepo) promoteQueuedRun(tx *gorm.DB, row runRow, key string, runner 
 			return false, err
 		}
 	}
-	return true, appendAdmissionRunEvent(tx, row.ID, "run.started", "获得运行名额，开始执行", now)
+	return true, appendAdmissionRunEvent(tx, row.ID, "run.started", "Obtained a run slot; starting execution", now)
 }
 
 func (r *RunsRepo) failUnreachableAutoRuns(keys []string, eval *AutoAssignEvaluator) error {

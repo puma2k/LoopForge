@@ -147,7 +147,7 @@ func mcpInDestination(server domain.MCPServerDefinition, scope, owner string) bo
 // can create Gongfeng MRs and sync TAPD without opening the MCP market.
 var defaultProjectMarketMCPAliases = []string{}
 
-var errMCPMarketItemMissing = errors.New("MCP 市场条目不存在")
+var errMCPMarketItemMissing = errors.New("MCP Market entry does not exist")
 
 // installMarketMCP adds one market catalog item to a project. If the
 // same catalog entry is already installed there, it returns the existing row
@@ -159,13 +159,13 @@ func installMarketMCP(st *repo.Store, marketID, projectID string) (domain.MCPSer
 	}
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
-		return domain.MCPServerDefinition{}, false, fmt.Errorf("项目级 MCP 需要当前项目")
+		return domain.MCPServerDefinition{}, false, fmt.Errorf("Project level MCP requires the current project")
 	}
 	if st == nil {
-		return domain.MCPServerDefinition{}, false, fmt.Errorf("项目不存在")
+		return domain.MCPServerDefinition{}, false, fmt.Errorf("Project does not exist")
 	}
 	if _, exists := st.Project(projectID); !exists {
-		return domain.MCPServerDefinition{}, false, fmt.Errorf("项目不存在")
+		return domain.MCPServerDefinition{}, false, fmt.Errorf("Project does not exist")
 	}
 	for _, existing := range st.MCPServers() {
 		if sameMarketItem(existing.MarketID, item.ID) && existing.Scope == "project" && existing.ProjectID == projectID {
@@ -224,7 +224,7 @@ func marketItem(id string) (mcpMarketItem, bool) {
 	return mcpMarketItem{}, false
 }
 
-// 路由: g.GET("/api/mcp-market", h.mcpMarket)
+// Route: g.GET("/api/mcp-market", h.mcpMarket)
 type marketHandlers struct {
 	*deps
 }
@@ -280,7 +280,7 @@ func (h *marketHandlers) mcpMarket(c *gin.Context) {
 	})
 }
 
-// 路由: g.POST("/api/mcp-market/install", h.mcpMarketInstall)
+// Route: g.POST("/api/mcp-market/install", h.mcpMarketInstall)
 func (h *marketHandlers) mcpMarketInstall(c *gin.Context) {
 	var input struct {
 		MarketID  string `json:"marketId"`
@@ -292,20 +292,20 @@ func (h *marketHandlers) mcpMarketInstall(c *gin.Context) {
 	}
 	scope := strings.TrimSpace(input.Scope)
 	if scope != "project" {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "市场 MCP 只能添加到项目；个人范围请添加自定义 MCP"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Market MCP can only be added to projects; for personal scope, please add custom MCP"})
 		return
 	}
 	server, created, err := installMarketMCP(h.repo, input.MarketID, input.ProjectID)
 	if err != nil {
-		if strings.Contains(err.Error(), "MCP 市场条目不存在") {
+		if strings.Contains(err.Error(), "MCP Market entry does not exist") {
 			c.JSON(http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
-		if strings.Contains(err.Error(), "项目级 MCP") {
+		if strings.Contains(err.Error(), "Project Level MCP") {
 			c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		if strings.Contains(err.Error(), "项目不存在") {
+		if strings.Contains(err.Error(), "Project does not exist") {
 			c.JSON(http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
@@ -313,14 +313,14 @@ func (h *marketHandlers) mcpMarketInstall(c *gin.Context) {
 		return
 	}
 	if !created {
-		c.JSON(http.StatusConflict, map[string]string{"error": "当前范围已经添加过这个 MCP"})
+		c.JSON(http.StatusConflict, map[string]string{"error": "This MCP has already been added to the current scope"})
 		return
 	}
 	h.configureSync(h.repo.SyncConfig())
 	c.JSON(http.StatusCreated, domain.PublicMCPServer(server))
 }
 
-// 路由: g.POST("/api/mcp-servers/custom", h.mcpCustomInstall)
+// Route: g.POST("/api/mcp-servers/custom", h.mcpCustomInstall)
 func (h *marketHandlers) mcpCustomInstall(c *gin.Context) {
 	var input struct {
 		Server    domain.MCPServerDefinition `json:"server"`
@@ -340,34 +340,34 @@ func (h *marketHandlers) mcpCustomInstall(c *gin.Context) {
 	if server.Scope == "project" {
 		server.ProjectID = strings.TrimSpace(input.ProjectID)
 		if server.ProjectID == "" {
-			c.JSON(http.StatusBadRequest, map[string]string{"error": "项目级 MCP 需要当前项目"})
+			c.JSON(http.StatusBadRequest, map[string]string{"error": "Project level MCP requires the current project"})
 			return
 		}
 		if _, exists := h.repo.Project(server.ProjectID); !exists {
-			c.JSON(http.StatusNotFound, map[string]string{"error": "项目不存在"})
+			c.JSON(http.StatusNotFound, map[string]string{"error": "Project does not exist"})
 			return
 		}
 		ownerKey = server.ProjectID
 	} else if server.Scope == "personal" {
 		user, authenticated := h.requestUser(c.Request, true)
 		if !authenticated || user.ID <= 0 {
-			c.JSON(http.StatusUnauthorized, map[string]string{"error": "添加个人 MCP 前请先登录"})
+			c.JSON(http.StatusUnauthorized, map[string]string{"error": "Please log in before adding a personal MCP"})
 			return
 		}
 		server.OwnerUserID = user.ID
 		ownerKey = fmt.Sprintf("%d", user.ID)
 	} else {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "请选择项目级或个人级"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Please select project level or individual level"})
 		return
 	}
 	if baseID == "" {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "自定义 MCP 需要标识"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Custom MCP requires logo"})
 		return
 	}
 	server.ID = destinationMCPInstallID(h.repo, h.mcpInstallIDKey(), "custom-"+baseID, server.Scope, ownerKey)
 	saved, err := h.repo.SaveMCPServers(repo.MCPServerChange{Definition: server})
 	if errors.Is(err, repo.ErrMCPServerChanged) {
-		c.JSON(http.StatusConflict, map[string]string{"error": "当前范围已经存在相同标识的自定义 MCP"})
+		c.JSON(http.StatusConflict, map[string]string{"error": "A custom MCP with the same identity already exists in the current scope"})
 		return
 	}
 	if err != nil {

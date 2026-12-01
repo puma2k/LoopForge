@@ -1643,7 +1643,7 @@ async function openObsSources(){
     const row=document.createElement('div');row.className='obs-source-row';row.dataset.mapping='';
     row.innerHTML=`<input required maxlength="128" placeholder="外部账号" aria-label="外部账号"><span class="obs-source-pick"><select required data-obs-select data-icon="user" aria-label="平台责任人"><option value="">选择责任人</option>${options}</select></span><button type="button" class="obs-icon-btn" title="移除" aria-label="移除责任人映射">${obsIcon('trash')}</button>`;
     dialog.querySelector('[data-mappings]').appendChild(row);
-    // 原生 <dialog> 位于 top layer，挂在 body 上的面板会被它盖住。
+    // Native <dialog> is on the top layer; panels hung on body sit underneath it.
     const [picker]=obsEnhanceSelects(row,dialog);
     if(picker){
       selects.add(picker);

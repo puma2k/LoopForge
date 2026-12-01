@@ -30,7 +30,7 @@ const PublicURLMaxLen = 512
 // returned alongside a usable value: a loopback address is accepted for local
 // trials but cannot work in a link sent to somebody's phone, so the caller
 // warns instead of refusing.
-var ErrPublicURLLoopback = errors.New("回环地址只有本机能打开，发到 IM 里点不开，仅适合本机联调")
+var ErrPublicURLLoopback = errors.New("Loopback addresses only open on this machine and will not open from IM; local debugging only")
 
 // NormalizePublicURL validates an external platform address and returns it
 // without a trailing slash.
@@ -43,34 +43,34 @@ func NormalizePublicURL(raw string) (string, error) {
 		return "", nil
 	}
 	if len(raw) > PublicURLMaxLen {
-		return "", errors.New("地址过长")
+		return "", errors.New("URL is too long")
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		return "", errors.New("地址格式无法识别，请填写 http(s)://主机 形式")
+		return "", errors.New("Unrecognized URL format; use http(s)://host")
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return "", errors.New("地址必须以 http:// 或 https:// 开头")
+		return "", errors.New("URL must start with http:// or https://")
 	}
 	if parsed.Hostname() == "" {
-		return "", errors.New("地址缺少主机名")
+		return "", errors.New("URL is missing a hostname")
 	}
 	if parsed.User != nil {
-		return "", errors.New("地址不能包含用户名或密码")
+		return "", errors.New("URL must not include a username or password")
 	}
 	if parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", errors.New("地址不能包含查询参数或锚点")
+		return "", errors.New("URL must not include query parameters or a fragment")
 	}
 	if path := strings.TrimSuffix(parsed.Path, "/"); path != "" {
-		return "", errors.New("地址不能包含路径，只填到主机和端口")
+		return "", errors.New("URL must not include a path; host and port only")
 	}
 	if parsed.Port() != "" || strings.HasSuffix(parsed.Host, ":") {
 		_, port, err := net.SplitHostPort(parsed.Host)
 		if err != nil {
-			return "", errors.New("端口格式不正确")
+			return "", errors.New("Invalid port format")
 		}
 		if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
-			return "", errors.New("端口必须为 1 到 65535")
+			return "", errors.New("Port must be between 1 and 65535")
 		}
 	}
 	host := parsed.Hostname()
@@ -83,9 +83,9 @@ func NormalizePublicURL(raw string) (string, error) {
 		case ip.IsUnspecified():
 			// 0.0.0.0 / :: is what the platform listens on, never an address
 			// anybody can open.
-			return "", errors.New("这是监听地址，不是访问地址，请填服务器的 IP 或域名")
+			return "", errors.New("This is a listen address, not a public URL; use the server IP or domain")
 		case ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast():
-			return "", errors.New("链路本地地址无法作为访问地址")
+			return "", errors.New("Link-local addresses cannot be used as a public URL")
 		case ip.IsLoopback():
 			return normalized, ErrPublicURLLoopback
 		}

@@ -27,7 +27,7 @@ func (d deps) requireProjectWriter(c *gin.Context, projectIDs ...string) bool {
 	}
 	for _, id := range projectIDs {
 		if !d.projectWriterAllowed(c, id, user.ID) {
-			c.JSON(403, gin.H{"error": "只有项目成员、项目 Owner 或平台管理员可以修改该项目的内容"})
+			c.JSON(403, gin.H{"error": "Only project members, project owners or platform administrators can modify the content of the project"})
 			return false
 		}
 	}
@@ -100,7 +100,7 @@ func (d deps) runWriteGuard() gin.HandlerFunc {
 		if run.IsPersonalWorkspace() {
 			user, ok := d.requestUser(c.Request, true)
 			if !ok || user.ID <= 0 || user.ID != run.ExecutionContext.ResponsibleUserID {
-				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "无权访问个人工作区"})
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "No access to personal workspace"})
 				return
 			}
 		}
@@ -127,7 +127,7 @@ func (d deps) requirePlatformAdmin(c *gin.Context) bool {
 	if _, ok := d.requestUser(c.Request, true); !ok {
 		return true
 	}
-	c.JSON(403, gin.H{"error": "只有平台管理员可以修改平台级配置"})
+	c.JSON(403, gin.H{"error": "Only platform administrators can modify platform-level configurations"})
 	return false
 }
 

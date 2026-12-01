@@ -186,7 +186,7 @@ func TestLockedConversationRejectsTurnsAfterRunnerAccessChanges(t *testing.T) {
 				} else {
 					h.startGeneration(c)
 				}
-				if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "会话绑定的执行机器") {
+				if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "session-bound execution machine") {
 					t.Errorf("%s: got %d %s, want 403 with a machine access error", revoke, rec.Code, rec.Body.String())
 				}
 				if _, ok := h.repo.AssistantGeneration(member.ID, id); ok {

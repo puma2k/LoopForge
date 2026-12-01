@@ -57,7 +57,7 @@ func observerFrom(ctx context.Context) Observer {
 // Options describes one watched command.
 type Options struct {
 	Stage string // stable key reported on events
-	Label string // what the command does, e.g. "克隆仓库 web"
+	Label string // what the command does, e.g. "Clone repository web"
 	// Stall kills the command after this long without any output. Zero
 	// disables it. StallEnv names the setting that changes it, for the error.
 	Stall    time.Duration
@@ -135,9 +135,9 @@ func RunWithOutput(ctx context.Context, run func(context.Context, io.Writer) err
 			return
 		}
 		out.lastEmit = now
-		emit(Progress, opts.Label+"："+line, now.Sub(started))
+		emit(Progress, opts.Label+": "+line, now.Sub(started))
 	}
-	emit(Started, "正在"+opts.Label, 0)
+	emit(Started, "Running "+opts.Label, 0)
 
 	done := make(chan struct{})
 	if opts.Stall > 0 {
@@ -152,7 +152,7 @@ func RunWithOutput(ctx context.Context, run func(context.Context, io.Writer) err
 	}
 	tail := out.tail()
 	if err == nil {
-		emit(Completed, fmt.Sprintf("%s 完成，耗时 %s", opts.Label, roundDuration(elapsed)), elapsed)
+		emit(Completed, fmt.Sprintf("%s finished in %s", opts.Label, roundDuration(elapsed)), elapsed)
 		return tail, nil
 	}
 	err = stopError(context.Cause(runCtx), opts, elapsed, err)
@@ -166,12 +166,12 @@ func RunWithOutput(ctx context.Context, run func(context.Context, io.Writer) err
 func stopError(cause error, opts Options, elapsed time.Duration, err error) error {
 	switch {
 	case errors.Is(cause, errStalled):
-		return &StoppedError{fmt.Sprintf("%s 已 %s 没有任何输出，判定卡住并停止%s", opts.Label, roundDuration(opts.Stall), settingHint(opts.StallEnv)), err}
+		return &StoppedError{fmt.Sprintf("%s produced no output for %s; treating as stuck and stopping%s", opts.Label, roundDuration(opts.Stall), settingHint(opts.StallEnv)), err}
 	case errors.Is(cause, errTimeout):
-		return &StoppedError{fmt.Sprintf("%s 超过 %s 仍未完成，已停止%s", opts.Label, roundDuration(opts.Timeout), settingHint(opts.TimeoutEnv)), err}
+		return &StoppedError{fmt.Sprintf("%s exceeded %s without finishing; stopped%s", opts.Label, roundDuration(opts.Timeout), settingHint(opts.TimeoutEnv)), err}
 	case errors.Is(cause, context.DeadlineExceeded):
 		// The caller's own limit (an assistant turn, a preparation request).
-		return &StoppedError{fmt.Sprintf("%s 在调用方时限内没有完成（已运行 %s），已停止", opts.Label, roundDuration(elapsed)), err}
+		return &StoppedError{fmt.Sprintf("%s did not finish within the caller deadline (ran %s); stopped", opts.Label, roundDuration(elapsed)), err}
 	}
 	return err
 }
@@ -179,7 +179,7 @@ func stopError(cause error, opts Options, elapsed time.Duration, err error) erro
 // failureMessage is the Failed event text: the error plus the last few lines
 // of output.
 func failureMessage(label string, elapsed time.Duration, err error, tail string) string {
-	message := fmt.Sprintf("%s 失败（耗时 %s）：%v", label, roundDuration(elapsed), err)
+	message := fmt.Sprintf("%s failed after %s: %v", label, roundDuration(elapsed), err)
 	if last := lastLines(tail, 3); last != "" {
 		message += "\n" + last
 	}
@@ -235,7 +235,7 @@ func settingHint(env string) string {
 	if env == "" {
 		return ""
 	}
-	return "（可用 " + env + " 调整）"
+	return " (adjust with " + env + ")"
 }
 
 // DurationEnv reads a Go duration such as "10m" from name. "0" disables the

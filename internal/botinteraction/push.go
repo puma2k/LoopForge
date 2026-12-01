@@ -24,15 +24,15 @@ import (
 func (s *Service) Push(ctx context.Context, bot domain.NotificationBot, msg OutboundMessage) SendResult {
 	channel, err := s.Channel(bot)
 	if err != nil {
-		return SendResult{Outcome: NotDelivered, Code: ErrChannelNotReady.Error(), SafeDetail: "该渠道的主动发送未开放"}
+		return SendResult{Outcome: NotDelivered, Code: ErrChannelNotReady.Error(), SafeDetail: "proactive send is not enabled for this channel"}
 	}
 	sender, ok := channel.(PushSender)
 	if !ok {
-		return SendResult{Outcome: NotDelivered, Code: ErrChannelNotReady.Error(), SafeDetail: "该渠道的主动发送未开放"}
+		return SendResult{Outcome: NotDelivered, Code: ErrChannelNotReady.Error(), SafeDetail: "proactive send is not enabled for this channel"}
 	}
 	secret, err := s.Store.BotCredential(bot.ID)
 	if err != nil || secret == "" {
-		return SendResult{Outcome: NotDelivered, Code: "credential_unavailable", SafeDetail: "机器人凭据不可用，请重新填写 Secret"}
+		return SendResult{Outcome: NotDelivered, Code: "credential_unavailable", SafeDetail: "bot credentials unavailable; please re-enter the Secret"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
@@ -50,7 +50,7 @@ func PushIdempotent(bot domain.NotificationBot) bool {
 // the persisted key as uuid; Feishu drops a repeated uuid within one hour.
 func (f *feishuChannel) Push(ctx context.Context, bot domain.NotificationBot, cred Credential, msg OutboundMessage) SendResult {
 	if strings.TrimSpace(msg.ChatID) == "" {
-		return SendResult{Outcome: Rejected, Code: "target_missing", SafeDetail: "缺少飞书接收成员"}
+		return SendResult{Outcome: Rejected, Code: "target_missing", SafeDetail: "missing Feishu recipient member"}
 	}
 	msgType, content := "text", []byte(nil)
 	if msg.Card != nil {
@@ -112,7 +112,7 @@ func (d *dingtalkChannel) accessToken(ctx context.Context, bot domain.Notificati
 	}
 	status, data, err := d.postJSON(ctx, d.api+"/v1.0/oauth2/accessToken", map[string]string{"appKey": bot.BotID, "appSecret": cred.Secret})
 	if err != nil {
-		return "", &SendResult{Outcome: NotDelivered, Code: "token_unavailable", Retryable: true, SafeDetail: "无法获取钉钉访问凭证，稍后重试"}
+		return "", &SendResult{Outcome: NotDelivered, Code: "token_unavailable", Retryable: true, SafeDetail: "cannot get DingTalk access token; retry later"}
 	}
 	var out struct {
 		AccessToken string `json:"accessToken"`
@@ -122,9 +122,9 @@ func (d *dingtalkChannel) accessToken(ctx context.Context, bot domain.Notificati
 	_ = json.Unmarshal(data, &out)
 	if status != http.StatusOK || out.AccessToken == "" {
 		if status >= 500 || status == http.StatusTooManyRequests {
-			return "", &SendResult{Outcome: NotDelivered, Code: "token_unavailable", Retryable: true, SafeDetail: "无法获取钉钉访问凭证，稍后重试"}
+			return "", &SendResult{Outcome: NotDelivered, Code: "token_unavailable", Retryable: true, SafeDetail: "cannot get DingTalk access token; retry later"}
 		}
-		return "", &SendResult{Outcome: Rejected, Code: "credential_invalid", SafeDetail: "钉钉拒绝了 Client ID 或 Client Secret"}
+		return "", &SendResult{Outcome: Rejected, Code: "credential_invalid", SafeDetail: "DingTalk rejected Client ID or Client Secret"}
 	}
 	ttl := time.Duration(out.ExpireIn) * time.Second
 	if ttl <= 0 || ttl > 2*time.Hour {
@@ -149,7 +149,7 @@ func forgetDingTalkToken(bot domain.NotificationBot) {
 // automatically.
 func (d *dingtalkChannel) Push(ctx context.Context, bot domain.NotificationBot, cred Credential, msg OutboundMessage) SendResult {
 	if strings.TrimSpace(msg.ChatID) == "" {
-		return SendResult{Outcome: Rejected, Code: "target_missing", SafeDetail: "缺少钉钉接收成员"}
+		return SendResult{Outcome: Rejected, Code: "target_missing", SafeDetail: "missing DingTalk recipient member"}
 	}
 	token, failed := d.accessToken(ctx, bot, cred)
 	if failed != nil {
@@ -173,7 +173,7 @@ func (d *dingtalkChannel) Push(ctx context.Context, bot domain.NotificationBot, 
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.api+endpoint, bytes.NewReader(raw))
 	if err != nil {
-		return SendResult{Outcome: NotDelivered, Code: "request", SafeDetail: "钉钉请求无法构造"}
+		return SendResult{Outcome: NotDelivered, Code: "request", SafeDetail: "could not build DingTalk request"}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -205,26 +205,26 @@ func classifyDingTalkPush(status int, data []byte, staffID string) SendResult {
 	_ = json.Unmarshal(data, &out)
 	switch {
 	case status == http.StatusTooManyRequests:
-		return SendResult{Outcome: NotDelivered, Code: "429", Retryable: true, SafeDetail: "钉钉限流，稍后重试"}
+		return SendResult{Outcome: NotDelivered, Code: "429", Retryable: true, SafeDetail: "DingTalk rate limited; retry later"}
 	case status >= 500:
-		return SendResult{Outcome: Unknown, Code: strconv.Itoa(status), SafeDetail: "钉钉返回服务端错误，送达结果未知"}
+		return SendResult{Outcome: Unknown, Code: strconv.Itoa(status), SafeDetail: "DingTalk returned a server error; delivery unknown"}
 	case status == http.StatusUnauthorized || (status >= 400 && strings.Contains(strings.ToLower(out.Code), "accesstoken")):
-		return SendResult{Outcome: NotDelivered, Code: "token_invalid", Retryable: true, SafeDetail: "钉钉访问凭证已失效，稍后重试"}
+		return SendResult{Outcome: NotDelivered, Code: "token_invalid", Retryable: true, SafeDetail: "DingTalk access token expired; retry later"}
 	case status != http.StatusOK:
 		code := out.Code
 		if code == "" {
 			code = strconv.Itoa(status)
 		}
-		return SendResult{Outcome: Rejected, Code: truncate(code, 64), SafeDetail: "钉钉拒绝了这次发送（" + truncate(code, 64) + "）"}
+		return SendResult{Outcome: Rejected, Code: truncate(code, 64), SafeDetail: "DingTalk rejected this send (" + truncate(code, 64) + ")"}
 	}
 	if slices.Contains(out.InvalidStaffIDList, staffID) {
-		return SendResult{Outcome: Rejected, Code: "invalid_staff", SafeDetail: "钉钉不接受该成员：成员不在应用可见范围内或已离职"}
+		return SendResult{Outcome: Rejected, Code: "invalid_staff", SafeDetail: "DingTalk does not accept this member: outside app visibility or left the org"}
 	}
 	if slices.Contains(out.FlowControlledStaffIDList, staffID) {
-		return SendResult{Outcome: NotDelivered, Code: "flow_controlled", Retryable: true, SafeDetail: "钉钉对该成员限流，稍后重试"}
+		return SendResult{Outcome: NotDelivered, Code: "flow_controlled", Retryable: true, SafeDetail: "DingTalk rate limited this member; retry later"}
 	}
 	if out.ProcessQueryKey == "" {
-		return SendResult{Outcome: Unknown, Code: "unparsed", SafeDetail: "钉钉发送响应无法识别，送达结果未知"}
+		return SendResult{Outcome: Unknown, Code: "unparsed", SafeDetail: "DingTalk send response unrecognized; delivery unknown"}
 	}
 	return SendResult{Outcome: Delivered, PlatformMessageID: truncate(out.ProcessQueryKey, 191)}
 }

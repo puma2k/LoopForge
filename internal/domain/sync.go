@@ -41,9 +41,10 @@ type ConflictBlock struct {
 	Theirs string `json:"theirs,omitempty"`
 }
 
-// ScheduleJobBlocker 结构化记录定时任务的仓库级阻塞（基线冲突等）。
-// 随 ScheduleJob.Blockers 一起以 payload JSON 落库，供定时任务列表警示卡与
-// 「去处理基线冲突」按钮直达对齐 Run。
+// ScheduleJobBlocker is a structured repo-level blocker on a schedule job
+// (baseline conflicts, etc.). Stored with ScheduleJob.Blockers as payload JSON
+// for the schedule-job list warning card and the "Handle baseline conflict"
+// button that opens the align run.
 type ScheduleJobBlocker struct {
 	RepositoryID      string          `json:"repositoryId"`
 	RepositoryName    string          `json:"repositoryName,omitempty"`
@@ -69,7 +70,7 @@ type ScheduleJob struct {
 	Enabled              bool                  `json:"enabled"`
 	ProjectID            string                `json:"projectId"`
 	// Source limits which issues a trigger job starts.
-	// Empty means 工蜂 and TAPD (and platform-local issues). "gongfeng" or "tapd" starts only that source.
+	// Empty means Gongfeng and TAPD (and platform-local issues). "gongfeng" or "tapd" starts only that source.
 	Source           string `json:"source,omitempty"`
 	TAPDWorkspaceID  string `json:"tapdWorkspaceId,omitempty"`
 	TAPDIterationID  string `json:"tapdIterationId,omitempty"`
@@ -199,12 +200,12 @@ func NormalizeScheduleSource(raw string) (string, error) {
 	case "github", "gongfeng", "tapd":
 		return strings.ToLower(strings.TrimSpace(raw)), nil
 	default:
-		return "", fmt.Errorf("来源只能是工蜂、TAPD，或两边都同步")
+		return "", fmt.Errorf("Source must be Gongfeng, TAPD, or both")
 	}
 }
 
 // MatchesIssueSource reports whether a trigger job should start this issue.
-// An empty source matches 工蜂, TAPD, and platform-local issues.
+// An empty source matches Gongfeng, TAPD, and platform-local issues.
 func (j ScheduleJob) MatchesIssueSource(source string) bool {
 	want := strings.ToLower(strings.TrimSpace(j.Source))
 	if want == "" || want == "all" || want == "both" {

@@ -78,7 +78,7 @@ func TestStoppedGenerationKeepsTraceAndNextTurnSeesIt(t *testing.T) {
 		t.Fatalf("stopped reply not kept: %+v", s.Messages)
 	}
 	kept := s.Messages[1]
-	if kept.Role != "assistant" || kept.Unfinished != "生成已停止" || kept.StartedAt == nil {
+	if kept.Role != "assistant" || kept.Unfinished != "Generation stopped" || kept.StartedAt == nil {
 		t.Fatalf("unfinished reply: %+v", kept)
 	}
 	if replyMessageText(kept.Content) != "正在查看 zg 的节点" {
@@ -107,7 +107,7 @@ func TestStoppedGenerationKeepsTraceAndNextTurnSeesIt(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !strings.Contains(prompts[1], "这一轮回复未完成：生成已停止") || !strings.Contains(prompts[1], "runs_get") {
+	if !strings.Contains(prompts[1], "this turn's reply was incomplete: Generation stopped") || !strings.Contains(prompts[1], "runs_get") {
 		t.Fatalf("next prompt does not explain the unfinished turn: %s", prompts[1])
 	}
 }
@@ -180,7 +180,7 @@ func TestUnfinishedReplyIgnoresReplacedGeneration(t *testing.T) {
 }
 
 func TestUnfinishedTurnNoteForResumedSession(t *testing.T) {
-	unfinished := domain.AssistantMessage{Role: "assistant", Unfinished: "生成已停止", Content: `{"message":"看了 zg"}`, Activity: []domain.AssistantActivityEvent{{Kind: "tool", Tool: "runs_get"}}}
+	unfinished := domain.AssistantMessage{Role: "assistant", Unfinished: "Generation stopped", Content: `{"message":"看了 zg"}`, Activity: []domain.AssistantActivityEvent{{Kind: "tool", Tool: "runs_get"}}}
 	messages := []domain.AssistantMessage{
 		{Role: "user", Content: "早先的问题"},
 		{Role: "assistant", Content: `{"message":"已答"}`},
@@ -189,7 +189,7 @@ func TestUnfinishedTurnNoteForResumedSession(t *testing.T) {
 		{Role: "user", Content: "看 CI"},
 	}
 	note := assistantUnfinishedTurnNote(messages)
-	for _, want := range []string{"用户：查失败节点", "生成已停止", "runs_get", "看了 zg"} {
+	for _, want := range []string{"User: 查失败节点", "Generation stopped", "runs_get", "看了 zg"} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("note misses %q: %s", want, note)
 		}
@@ -201,7 +201,7 @@ func TestUnfinishedTurnNoteForResumedSession(t *testing.T) {
 		t.Fatal("a finished previous turn needs no note")
 	}
 	prompt := assistantPromptMessages(messages)
-	if prompt[3].Unfinished != "" || !strings.Contains(prompt[3].Content, "未完成") || prompt[3].Activity != nil {
+	if prompt[3].Unfinished != "" || !strings.Contains(prompt[3].Content, "incomplete") || prompt[3].Activity != nil {
 		t.Fatalf("prompt message: %+v", prompt[3])
 	}
 }

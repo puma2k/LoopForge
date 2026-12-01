@@ -140,7 +140,7 @@ func (e *Engine) restoreWorkspaceFiles(ctx context.Context, run domain.Run, file
 			if runnerWorkspaceBusy(result) {
 				return nil, nil
 			}
-			return nil, fmt.Errorf("补回归档产物失败（执行机器需支持 restore_artifacts）：%s", result.Error)
+			return nil, fmt.Errorf("Failed to restore archived artifacts (executor must support restore_artifacts): %s", result.Error)
 		}
 		var report struct {
 			Restored []string `json:"restoredArtifacts"`

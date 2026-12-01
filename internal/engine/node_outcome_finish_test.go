@@ -36,18 +36,18 @@ func TestCancelRunningNodesConvergesOnlyRunningNodes(t *testing.T) {
 	run := &domain.Run{ID: "run-cancel", Nodes: map[string]*domain.NodeRun{
 		"nil":     nil,
 		"blank":   {NodeID: "blank", Status: "running"},
-		"kept":    {NodeID: "kept", Status: "running", FinishedAt: finished, Activity: "执行测试"},
+		"kept":    {NodeID: "kept", Status: "running", FinishedAt: finished, Activity: "Running tests"},
 		"failed":  {NodeID: "failed", Status: "failed"},
 		"waiting": {NodeID: "waiting", Status: "waiting_approval"},
 	}}
 	(&Engine{}).cancelRunningNodes(run)
 
 	blank := run.Nodes["blank"]
-	if blank.Status != "cancelled" || blank.FinishedAt.IsZero() || blank.Activity != "运行终止时仍在执行，已收敛为已取消" {
+	if blank.Status != "cancelled" || blank.FinishedAt.IsZero() || blank.Activity != "Still running when the run terminated; converged to cancelled" {
 		t.Fatalf("blank running node = %+v", blank)
 	}
 	kept := run.Nodes["kept"]
-	if kept.Status != "cancelled" || !kept.FinishedAt.Equal(finished) || kept.Activity != "执行测试" {
+	if kept.Status != "cancelled" || !kept.FinishedAt.Equal(finished) || kept.Activity != "Running tests" {
 		t.Fatalf("running node with existing details = %+v", kept)
 	}
 	if run.Nodes["failed"].Status != "failed" || run.Nodes["waiting"].Status != "waiting_approval" {
@@ -55,7 +55,7 @@ func TestCancelRunningNodesConvergesOnlyRunningNodes(t *testing.T) {
 	}
 	cancelledEvents := map[string]bool{}
 	for _, event := range run.Events {
-		if event.Type != "node.cancelled" || event.RunID != run.ID || event.Message != "运行终止，节点由执行中收敛为已取消" {
+		if event.Type != "node.cancelled" || event.RunID != run.ID || event.Message != "Run terminated; node converged from running to cancelled" {
 			t.Fatalf("unexpected event %+v", event)
 		}
 		cancelledEvents[event.NodeID] = true

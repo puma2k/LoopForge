@@ -161,7 +161,7 @@ func (r *UsersRepo) RevokePlatformAdmin(loginName string) error {
 		return errors.New("loginName is required")
 	}
 	if IsAllowlistedPlatformAdmin(loginName) {
-		return errors.New("内置或环境变量配置的平台管理员不能通过界面撤销，请改 AGENTFLOW_PLATFORM_ADMINS 或代码白名单")
+		return errors.New("Built-in or environment-configured platform admins cannot be revoked in the UI; change AGENTFLOW_PLATFORM_ADMINS or the code allowlist")
 	}
 	user, ok := r.UserByLoginName(loginName)
 	if !ok {

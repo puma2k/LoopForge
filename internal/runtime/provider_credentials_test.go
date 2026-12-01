@@ -67,7 +67,7 @@ func TestProviderCredentialBindingIsolation(t *testing.T) {
 			}
 			// Without a responsible user's key, no host credential may be reused.
 			_, err = bindCommand(t.Context(), sb, workspace, command, RunCredentials{})
-			if err == nil || !strings.Contains(err.Error(), "未配置") {
+			if err == nil || !strings.Contains(err.Error(), "has no") {
 				t.Fatal("missing user key must fail before any CLI can reuse host login")
 			}
 		})

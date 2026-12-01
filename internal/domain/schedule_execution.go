@@ -163,7 +163,7 @@ func NormalizeScheduleTimeoutMinutes(minutes int) (int, error) {
 		return DefaultScheduleTimeoutMinutes, nil
 	}
 	if minutes < 1 || minutes > MaxScheduleTimeoutMinutes {
-		return 0, fmt.Errorf("执行超时必须为 1–%d 分钟", MaxScheduleTimeoutMinutes)
+		return 0, fmt.Errorf("Execution timeout must be 1–%d minutes", MaxScheduleTimeoutMinutes)
 	}
 	return minutes, nil
 }
@@ -210,7 +210,7 @@ func NormalizeScheduleSessionKeep(n int) (int, error) {
 			return n, nil
 		}
 	}
-	return 0, fmt.Errorf("保留会话数只能是 10、50、100 或不限")
+	return 0, fmt.Errorf("Kept sessions must be 10, 50, 100, or unlimited")
 }
 
 // SessionKeepLimit is how many newest conversations the job keeps; 0 means no

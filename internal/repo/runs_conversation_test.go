@@ -60,7 +60,7 @@ func checkConversationWorkspaceRunsInAnalytics(t *testing.T, s *Store) {
 	}
 	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	workspace := func(id string) domain.Run {
-		return domain.Run{ID: prefix + "-" + id, Kind: domain.RunKindWorkspace, WorkflowID: domain.ConversationWorkspaceWorkflowID, Status: "waiting", Input: "对话改代码：" + id, CreatedAt: at,
+		return domain.Run{ID: prefix + "-" + id, Kind: domain.RunKindWorkspace, WorkflowID: domain.ConversationWorkspaceWorkflowID, Status: "waiting", Input: "Chat code change：" + id, CreatedAt: at,
 			WorkflowSnapshot: domain.WorkflowDefinition{ID: domain.ConversationWorkspaceWorkflowID, Name: "对话工作区"}, ExecutionContext: domain.TelemetryContext{ProjectID: prefix, ResponsibleUserID: 7}, Nodes: map[string]*domain.NodeRun{}}
 	}
 	sop := domain.Run{ID: prefix + "-run", WorkflowID: "wf", Status: "succeeded", CreatedAt: at, WorkflowSnapshot: domain.WorkflowDefinition{ID: "wf", Name: "LOOP"},
@@ -178,7 +178,7 @@ func checkConversationWorkspaceRunsInAnalytics(t *testing.T, s *Store) {
 			conv = &out.Deliveries[i]
 		}
 	}
-	if conv == nil || !conv.DirectDelivery || conv.SOPSucceeded || !conv.Delivered || conv.MRState != "merged" || conv.Tokens != 300 || conv.RunCount != 0 || conv.WorkflowName != "对话改代码" || conv.Title != "对话需求" || conv.DurationMs != 0 {
+	if conv == nil || !conv.DirectDelivery || conv.SOPSucceeded || !conv.Delivered || conv.MRState != "merged" || conv.Tokens != 300 || conv.RunCount != 0 || conv.WorkflowName != "Chat code change" || conv.Title != "对话需求" || conv.DurationMs != 0 {
 		t.Fatalf("conversation delivery = %+v", conv)
 	}
 	if d := out.Delivery; d.Issues != 2 || d.DirectIssues != 1 || d.DirectWithMR != 1 || d.DirectDelivered != 1 || d.SOPSucceeded != 1 {

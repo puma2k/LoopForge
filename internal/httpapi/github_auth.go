@@ -45,13 +45,13 @@ func (h *githubHandlers) current(c *gin.Context) (int64, bool) {
 	c.Header("Cache-Control", "no-store")
 	user, ok := h.requestUser(c.Request, false)
 	if !ok || user == nil || user.IsGuest || user.ID <= 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录 LoopForge，再连接 GitHub"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Please log in to LoopForge first and then connect to GitHub"})
 		return 0, false
 	}
 	if c.Request.Method != http.MethodGet {
 		origin, err := url.Parse(c.GetHeader("Origin"))
 		if err != nil || origin.Host != c.Request.Host || (origin.Scheme != "http" && origin.Scheme != "https") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "请求来源不允许"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "The request source is not allowed"})
 			return 0, false
 		}
 	}
@@ -87,23 +87,23 @@ func (h *githubHandlers) configure(c *gin.Context) {
 		return
 	}
 	if !h.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "仅平台管理员可以配置 GitHub 授权应用"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can configure GitHub authorized applications"})
 		return
 	}
 	if strings.TrimSpace(os.Getenv("AGENTFLOW_GITHUB_CLIENT_ID")) != "" {
-		c.JSON(http.StatusConflict, gin.H{"error": "此实例由环境变量管理，请在部署配置中修改 Client ID"})
+		c.JSON(http.StatusConflict, gin.H{"error": "This instance is managed by environment variables, please modify the Client ID in the deployment configuration"})
 		return
 	}
 	var input struct {
 		ClientID string `json:"clientId"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请填写 GitHub OAuth App 的 Client ID"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please fill in the Client ID of GitHub OAuth App"})
 		return
 	}
 	input.ClientID = strings.TrimSpace(input.ClientID)
 	if input.ClientID != "" && !regexp.MustCompile(`^[A-Za-z0-9_.-]{10,80}$`).MatchString(input.ClientID) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Client ID 格式不正确；不要填写 Client Secret 或个人访问令牌"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Client ID format is incorrect; do not fill in Client Secret or Personal Access Token"})
 		return
 	}
 	h.mu.Lock()
@@ -138,14 +138,14 @@ func (h *githubHandlers) request(c *gin.Context, method, endpoint, token string,
 	}
 	response, err := h.client.Do(request)
 	if err != nil {
-		return errors.New("无法连接 GitHub，请稍后重试")
+		return errors.New("Unable to connect to GitHub, please try again later")
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return errors.New("GitHub 请求失败（HTTP " + strconv.Itoa(response.StatusCode) + "），请检查授权与组织访问策略")
+		return errors.New("GitHub Request failed (HTTP" + strconv.Itoa(response.StatusCode) + "), please check authorization and organizational access policies")
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(output); err != nil {
-		return errors.New("GitHub 返回了无效响应")
+		return errors.New("GitHub Returned an invalid response")
 	}
 	return nil
 }
@@ -161,7 +161,7 @@ func (h *githubHandlers) start(c *gin.Context) {
 		return
 	}
 	if clientID == "" {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "请管理员配置 GitHub OAuth App 的 Client ID 并启用 Device Flow；用户无需申请 PAT"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Please administrator configure the Client ID of GitHub OAuth App and enable Device Flow; users do not need to apply for PAT"})
 		return
 	}
 	nonce := make([]byte, 24)
@@ -174,7 +174,7 @@ func (h *githubHandlers) start(c *gin.Context) {
 	currentClientID, configErr := h.clientID()
 	if configErr != nil || currentClientID != clientID {
 		h.mu.Unlock()
-		c.JSON(http.StatusConflict, gin.H{"error": "GitHub 应用配置已变更，请重新连接"})
+		c.JSON(http.StatusConflict, gin.H{"error": "GitHub The application configuration has been changed, please reconnect."})
 		return
 	}
 	for owner, pending := range h.grants {
@@ -184,7 +184,7 @@ func (h *githubHandlers) start(c *gin.Context) {
 	}
 	if pending := h.grants[userID]; (pending != nil && (pending.busy || time.Now().Before(pending.next))) || len(h.grants) >= 1024 {
 		h.mu.Unlock()
-		c.JSON(http.StatusTooManyRequests, gin.H{"error": "请稍后再发起授权"})
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Please initiate authorization again later"})
 		return
 	}
 	grant.busy = true
@@ -201,12 +201,12 @@ func (h *githubHandlers) start(c *gin.Context) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.grants[userID] != grant {
-		c.JSON(http.StatusConflict, gin.H{"error": "GitHub 应用配置已变更，请重新连接"})
+		c.JSON(http.StatusConflict, gin.H{"error": "GitHub The application configuration has been changed, please reconnect."})
 		return
 	}
 	if err != nil || device.DeviceCode == "" || device.UserCode == "" || device.ExpiresIn <= 0 || device.ExpiresIn > 1800 || device.VerificationURI != "https://github.com/login/device" {
 		delete(h.grants, userID)
-		c.JSON(http.StatusBadGateway, gin.H{"error": "无法开始 GitHub 授权，请检查 OAuth App 是否启用 Device Flow 或稍后重试"})
+		c.JSON(http.StatusBadGateway, gin.H{"error": "Unable to start GitHub authorization, please check whether Device Flow is enabled in OAuth App or try again later"})
 		return
 	}
 	grant.code = device.DeviceCode
@@ -232,14 +232,14 @@ func (h *githubHandlers) poll(c *gin.Context) {
 	grant := h.grants[userID]
 	if grant == nil || grant.id != input.FlowID || time.Now().After(grant.expires) {
 		h.mu.Unlock()
-		c.JSON(http.StatusBadRequest, gin.H{"error": "授权已失效，请重新连接 GitHub"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The authorization has expired, please reconnect GitHub"})
 		return
 	}
 	clientID, configErr := h.clientID()
 	if configErr != nil || clientID != grant.clientID {
 		delete(h.grants, userID)
 		h.mu.Unlock()
-		c.JSON(http.StatusConflict, gin.H{"error": "GitHub 应用配置已变更，请重新连接"})
+		c.JSON(http.StatusConflict, gin.H{"error": "GitHub The application configuration has been changed, please reconnect."})
 		return
 	}
 	if grant.busy || time.Now().Before(grant.next) {
@@ -263,20 +263,20 @@ func (h *githubHandlers) poll(c *gin.Context) {
 	if err == nil && result.AccessToken != "" {
 		err = h.request(c, http.MethodGet, "https://api.github.com/user", result.AccessToken, nil, &identity)
 		if identity.Login == "" && err == nil {
-			err = errors.New("GitHub 未返回账号信息")
+			err = errors.New("GitHub No account information returned")
 		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	grant.busy = false
 	if h.grants[userID] != grant || time.Now().After(grant.expires) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "授权已失效，请重新连接 GitHub"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The authorization has expired, please reconnect GitHub"})
 		return
 	}
 	clientID, configErr = h.clientID()
 	if configErr != nil || clientID != grant.clientID {
 		delete(h.grants, userID)
-		c.JSON(http.StatusConflict, gin.H{"error": "GitHub 应用配置已变更，请重新连接"})
+		c.JSON(http.StatusConflict, gin.H{"error": "GitHub The application configuration has been changed, please reconnect."})
 		return
 	}
 	if err != nil {
@@ -293,11 +293,11 @@ func (h *githubHandlers) poll(c *gin.Context) {
 	}
 	delete(h.grants, userID)
 	if result.AccessToken == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "GitHub 授权被拒绝或已过期，请重新连接"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "GitHub Authorization denied or expired, please reconnect."})
 		return
 	}
 	if result.ExpiresIn > 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "当前仅支持非过期 OAuth 令牌，请管理员关闭 OAuth App 的令牌过期选项后重试"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Currently, only non-expired OAuth tokens are supported. Please administrator turn off the token expiration option of OAuth App and try again."})
 		return
 	}
 	existingID := ""
@@ -328,12 +328,12 @@ func (h *githubHandlers) repositories(c *gin.Context) {
 	}
 	credential, ok := h.repo.GitHTTPCredentialForHost(c.Request.Context(), userID, "github.com")
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请先连接 GitHub"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Please connect first GitHub"})
 		return
 	}
 	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
 	if err != nil || page < 1 || page > 10000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "无效页码"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid page number"})
 		return
 	}
 	var repositories []struct {

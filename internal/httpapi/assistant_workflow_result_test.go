@@ -24,7 +24,7 @@ func TestToolResultRedactionKeepsTheBody(t *testing.T) {
 	}
 	for _, mode := range []string{"", AssistantApprovalAuto, AssistantApprovalAssisted} {
 		prompt := assistantSystemPromptForMode(mode)
-		if !strings.Contains(prompt, "读取完整定义再改") || !strings.Contains(prompt, "未提交的节点会被删除") {
+		if !strings.Contains(prompt, "read the full definition") || !strings.Contains(prompt, "nodes you omit are deleted") {
 			t.Fatalf("mode %q prompt missing the workflow document rule", mode)
 		}
 	}

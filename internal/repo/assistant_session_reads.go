@@ -11,7 +11,7 @@ import (
 
 // ErrAssistantReplyNotFound: the conversation, as its owner holds it, has no
 // reply to mark read.
-var ErrAssistantReplyNotFound = errors.New("对话不存在或还没有回复")
+var ErrAssistantReplyNotFound = errors.New("Conversation does not exist or has no reply yet")
 
 // assistantSessionReadRow is the latest reply a reader has seen in a
 // conversation. The history list marks a reply that completed after it as

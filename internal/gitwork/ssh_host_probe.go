@@ -28,7 +28,7 @@ func ProbeSSHHostPublicKey(ctx context.Context, address string, dial func(contex
 
 	conn, err := dial(ctx, "tcp", endpoint)
 	if err != nil {
-		return "", fmt.Errorf("无法连接 SSH 主机 %s: %w", endpoint, err)
+		return "", fmt.Errorf("Could not connect to SSH host %s: %w", endpoint, err)
 	}
 	defer conn.Close()
 	deadline, _ := ctx.Deadline()
@@ -51,7 +51,7 @@ func ProbeSSHHostPublicKey(ctx context.Context, address string, dial func(contex
 		},
 	})
 	if !errors.Is(err, errSSHHostKeyObserved) {
-		return "", fmt.Errorf("无法读取 SSH 主机 %s 的公钥: %w", endpoint, err)
+		return "", fmt.Errorf("Could not read public key for SSH host %s: %w", endpoint, err)
 	}
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))), nil
 }

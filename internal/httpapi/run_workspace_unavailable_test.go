@@ -19,7 +19,7 @@ func TestWorkspaceUnavailablePayloadKeepsShape(t *testing.T) {
 			WorkBranch: "feat/x",
 		}},
 	}
-	payload := workspaceUnavailablePayload(run, "工作区尚未创建或已被清理")
+	payload := workspaceUnavailablePayload(run, "The workspace has not been created or has been cleaned")
 
 	if payload["available"] != false {
 		t.Fatalf("available = %v, want false", payload["available"])
@@ -27,7 +27,7 @@ func TestWorkspaceUnavailablePayloadKeepsShape(t *testing.T) {
 	if payload["readOnly"] != true {
 		t.Fatalf("readOnly = %v, want true", payload["readOnly"])
 	}
-	if payload["reason"] != "工作区尚未创建或已被清理" {
+	if payload["reason"] != "The workspace has not been created or has been cleaned" {
 		t.Fatalf("reason = %v", payload["reason"])
 	}
 	if payload["runStatus"] != "succeeded" {

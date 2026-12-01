@@ -21,7 +21,7 @@ func TestResolveCodeBuddyManagedInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", host)
-	if _, err := resolveCodeBuddyBin(); err == nil || !strings.Contains(err.Error(), "尚未安装") {
+	if _, err := resolveCodeBuddyBin(); err == nil || !strings.Contains(err.Error(), "not installed") {
 		t.Fatal("missing inventory fell back to host", err)
 	}
 	t.Setenv("AGENTFLOW_MANAGED_CLIS", "pi")
@@ -62,7 +62,7 @@ func TestResolveCodeBuddyManagedInventory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "state.json"), []byte("broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolveCodeBuddyBin(); err == nil || !strings.Contains(err.Error(), "清单失败") {
+	if _, err := resolveCodeBuddyBin(); err == nil || !strings.Contains(err.Error(), "Failed to read hosted CodeBuddy manifest") {
 		t.Fatal("corrupt manifest fell back", err)
 	}
 	t.Setenv("AGENTFLOW_CODEBUDDY_BIN", legacy)

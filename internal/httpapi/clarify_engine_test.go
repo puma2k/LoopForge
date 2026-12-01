@@ -31,7 +31,7 @@ func TestChatClarifyRejectsInvalidModel(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "请选择有效的 CLI 模型") {
+	if !strings.Contains(rec.Body.String(), "Please select a valid CLI model") {
 		t.Fatalf("error does not explain invalid model: %s", rec.Body.String())
 	}
 	if called {

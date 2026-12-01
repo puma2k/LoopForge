@@ -86,17 +86,17 @@ func (h *runsHandlers) startRunEval(c *gin.Context) {
 		return
 	}
 	if !domain.TerminalRunStatus(run.Status) {
-		c.JSON(http.StatusConflict, map[string]string{"error": "请等 LOOP 跑完后再评测"})
+		c.JSON(http.StatusConflict, map[string]string{"error": "Please wait until LOOP is finished before commenting."})
 		return
 	}
 	current, loggedIn := h.requestUser(c.Request, true)
 	if !loggedIn {
-		c.JSON(http.StatusUnauthorized, map[string]string{"error": "请先登录后评测"})
+		c.JSON(http.StatusUnauthorized, map[string]string{"error": "Please log in first before commenting"})
 		return
 	}
 	user, ok := h.repo.User(current.ID)
 	if !ok {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "当前用户不可用"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Unavailable for current user"})
 		return
 	}
 	var req struct {
@@ -128,13 +128,13 @@ func (h *runsHandlers) startRunEval(c *gin.Context) {
 		// Without a local job, a recent row may belong to another API process,
 		// as in streamRunEval. Starting again there would run a second evaluation.
 		return job != nil || time.Since(active.CreatedAt) < runEvalTimeout
-	}, "评测已中断，请重新评测。")
+	}, "The review has been interrupted, please review again.")
 	if err != nil {
 		respond(c, err)
 		return
 	}
 	if !started {
-		c.JSON(http.StatusConflict, map[string]string{"error": "这次运行已有评测在进行"})
+		c.JSON(http.StatusConflict, map[string]string{"error": "There are already reviews in progress for this run"})
 		return
 	}
 	h.launchRunEval(rec, run, user)
@@ -183,7 +183,7 @@ func (h *runsHandlers) streamRunEval(c *gin.Context) {
 			// record is still active even when this process has no progress.
 			if rec.Status == domain.RunEvalRunning && time.Since(rec.CreatedAt) >= runEvalTimeout {
 				rec.Status = domain.RunEvalFailed
-				rec.Error = "评测已中断，请重新评测。"
+				rec.Error = "The review has been interrupted, please review again."
 			}
 			c.Header("Content-Type", "text/event-stream; charset=utf-8")
 			c.Status(http.StatusOK)
@@ -242,7 +242,7 @@ func (h *runsHandlers) applyRunEval(c *gin.Context) {
 		return
 	}
 	if _, loggedIn := h.requestUser(c.Request, true); !loggedIn {
-		c.JSON(http.StatusUnauthorized, map[string]string{"error": "请先登录后再应用评测建议"})
+		c.JSON(http.StatusUnauthorized, map[string]string{"error": "Please log in first before applying review suggestions"})
 		return
 	}
 	var req struct {
@@ -261,7 +261,7 @@ func (h *runsHandlers) applyRunEval(c *gin.Context) {
 		return
 	}
 	if rec.Status != domain.RunEvalSucceeded {
-		c.JSON(http.StatusConflict, map[string]string{"error": "评测尚未完成"})
+		c.JSON(http.StatusConflict, map[string]string{"error": "The review has not yet been completed"})
 		return
 	}
 	wanted := map[string]bool{}
@@ -269,7 +269,7 @@ func (h *runsHandlers) applyRunEval(c *gin.Context) {
 		wanted[strings.TrimSpace(item)] = true
 	}
 	if len(wanted) == 0 {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "请选择要应用的建议"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Please select a suggestion to apply"})
 		return
 	}
 	projectID := run.ExecutionContext.ProjectID
@@ -282,7 +282,7 @@ func (h *runsHandlers) applyRunEval(c *gin.Context) {
 			continue
 		}
 		if !item.Applyable() {
-			rec.Result.Recommendations[i].ApplyError = "这条建议只能查看，不能一键应用"
+			rec.Result.Recommendations[i].ApplyError = "This suggestion can only be viewed and cannot be applied with one click."
 			changed = true
 			continue
 		}
@@ -368,7 +368,7 @@ func (h *runsHandlers) ensureProjectWorkflow(run domain.Run, projectID, workflow
 		}
 	}
 	if !ok {
-		return domain.WorkflowDefinition{}, fmt.Errorf("LOOP %q 不存在", workflowID)
+		return domain.WorkflowDefinition{}, fmt.Errorf("LOOP %q does not exist", workflowID)
 	}
 	if strings.TrimSpace(wf.Name) == "" {
 		wf.Name = firstNonEmpty(wf.ID, "workflow")
@@ -381,7 +381,7 @@ func (h *runsHandlers) ensureProjectWorkflow(run domain.Run, projectID, workflow
 		return existing, nil
 	}
 	wf.ID = cloneID
-	wf.Name = strings.TrimSpace(wf.Name) + "（评测副本）"
+	wf.Name = strings.TrimSpace(wf.Name) + "(review copy)"
 	wf.ProjectID = projectID
 	wf.Generic = false
 	wf.Shared = false
@@ -397,7 +397,7 @@ func (h *runsHandlers) ensureProjectWorkflow(run domain.Run, projectID, workflow
 func (h *runsHandlers) ensureProjectAgent(run domain.Run, projectID, agentID string) (domain.AgentDefinition, error) {
 	agent, ok := h.repo.Agent(agentID)
 	if !ok {
-		return domain.AgentDefinition{}, fmt.Errorf("角色 %q 不存在", agentID)
+		return domain.AgentDefinition{}, fmt.Errorf("Role %q does not exist", agentID)
 	}
 	// A platform role (no project) is used by every project, so a project's
 	// evaluation edits a project copy, as for shared roles.
@@ -409,7 +409,7 @@ func (h *runsHandlers) ensureProjectAgent(run domain.Run, projectID, agentID str
 		return existing, nil
 	}
 	agent.ID = cloneID
-	agent.Name = strings.TrimSpace(agent.Name) + "（评测副本）"
+	agent.Name = strings.TrimSpace(agent.Name) + "(review copy)"
 	agent.ProjectID = projectID
 	agent.Shared = false
 	agent.Version = 1
@@ -473,16 +473,16 @@ func (h *runsHandlers) runEvalJob(ctx context.Context, job *runEvalJob, rec doma
 	}()
 	hub := h.evalHub()
 	emit := func(event string, payload any) { job.publish(event, payload) }
-	emitRunEvalStage(emit, "queued", "评测已提交，正在等待执行")
+	emitRunEvalStage(emit, "queued", "The review has been submitted and is waiting for execution")
 	select {
 	case hub.tokens <- struct{}{}:
 		defer func() { <-hub.tokens }()
 	case <-ctx.Done():
-		h.failRunEval(rec, "评测排队超时")
-		job.publish("error", map[string]string{"error": "评测排队超时"})
+		h.failRunEval(rec, "Evaluation queue timeout")
+		job.publish("error", map[string]string{"error": "Evaluation queue timeout"})
 		return
 	}
-	emitRunEvalStage(emit, "collecting", "正在整理本次 LOOP 轨迹")
+	emitRunEvalStage(emit, "collecting", "The trajectory of this LOOP is being sorted out")
 	exec := currentRunEvalExec()
 	if exec == nil {
 		exec = h.executeRunEval
@@ -517,12 +517,12 @@ func (h *runsHandlers) executeRunEval(ctx context.Context, rec domain.RunEvalRec
 	rec.Facts = facts
 	_ = h.repo.PutRunEval(rec)
 	system, prompt := runeval.BuildPrompt(rec.Policy, facts)
-	emitRunEvalStage(emit, "evaluating", "正在用 "+rec.Model+" 分析并评分")
+	emitRunEvalStage(emit, "evaluating", "Currently using"+rec.Model+"Analyze and score")
 	raw, _, err := runAssistantCLI(ctx, assistantCLIRequest{Prompt: prompt, Model: rec.Model, SystemPrompt: system, UserID: user.ID, ReviewOnly: true}, user, nil)
 	if err != nil {
 		return domain.RunEvalResult{}, err
 	}
-	emitRunEvalStage(emit, "validating", "正在校验评分并保存报告")
+	emitRunEvalStage(emit, "validating", "Verifying scores and saving report")
 	result, err := runeval.ParseModelResult(raw, rec.Policy)
 	if err != nil {
 		return domain.RunEvalResult{}, err

@@ -15,13 +15,13 @@ func TestOAuthCallersPropagateConnectionError(t *testing.T) {
 	base := server.URL
 	server.Close()
 	cfg := Config{ClientID: "id", ClientSecret: "secret", RedirectURI: "https://app/cb", AuthorizeURL: base + "/authorize", TokenURL: base + "/token", APIBase: base + "/api"}
-	if _, err := Username(context.Background(), cfg, "access"); err == nil || !strings.HasPrefix(err.Error(), "无法连接工蜂：") {
+	if _, err := Username(context.Background(), cfg, "access"); err == nil || !strings.HasPrefix(err.Error(), "cannot reach Gongfeng:") {
 		t.Fatalf("username error = %v", err)
 	}
-	if _, err := Exchange(context.Background(), cfg, "code"); err == nil || !strings.HasPrefix(err.Error(), "无法连接工蜂：") {
+	if _, err := Exchange(context.Background(), cfg, "code"); err == nil || !strings.HasPrefix(err.Error(), "cannot reach Gongfeng:") {
 		t.Fatalf("exchange error = %v", err)
 	}
-	if _, err := Refresh(context.Background(), cfg, "refresh"); err == nil || !strings.HasPrefix(err.Error(), "无法连接工蜂：") {
+	if _, err := Refresh(context.Background(), cfg, "refresh"); err == nil || !strings.HasPrefix(err.Error(), "cannot reach Gongfeng:") {
 		t.Fatalf("refresh error = %v", err)
 	}
 }
@@ -59,12 +59,12 @@ func TestOAuthCallersRejectUnusablePayloads(t *testing.T) {
 	for _, api := range []string{"/api-blank", "/api-badjson", "/api-huge"} {
 		c := cfg
 		c.APIBase = server.URL + api
-		if _, err := Username(context.Background(), c, "access"); err == nil || err.Error() != "工蜂用户信息无法解析" {
+		if _, err := Username(context.Background(), c, "access"); err == nil || err.Error() != "Gongfeng user info could not be parsed" {
 			t.Fatalf("%s username error = %v", api, err)
 		}
 	}
 
-	if _, err := Exchange(context.Background(), cfg, "empty"); err == nil || !strings.Contains(err.Error(), "响应里没有 access_token") {
+	if _, err := Exchange(context.Background(), cfg, "empty"); err == nil || !strings.Contains(err.Error(), "response has no access_token") {
 		t.Fatalf("empty token error = %v", err)
 	}
 	_, err := Exchange(context.Background(), cfg, "described")
@@ -72,7 +72,7 @@ func TestOAuthCallersRejectUnusablePayloads(t *testing.T) {
 		t.Fatalf("described token error = %v", err)
 	}
 	_, err = Exchange(context.Background(), cfg, "huge-error")
-	if err == nil || !strings.HasPrefix(err.Error(), "工蜂令牌接口返回 HTTP 502：") || len(err.Error()) > 512 {
+	if err == nil || !strings.HasPrefix(err.Error(), "Gongfeng token endpoint returned HTTP 502:") || len(err.Error()) > 512 {
 		t.Fatalf("huge error = %.80v", err)
 	}
 }

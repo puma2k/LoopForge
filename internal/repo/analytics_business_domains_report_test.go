@@ -9,7 +9,7 @@ import (
 )
 
 // BusinessDomainReport must group project usage by the domains it is given,
-// in their order, append the "未分类" group last, drop groups without projects
+// in their order, append the "Uncategorized" group last, drop groups without projects
 // and leave projects whose domain is unknown out of every group.
 func TestBusinessDomainReportGroupsProjectUsageByDomain(t *testing.T) {
 	s, err := OpenTest()
@@ -70,7 +70,7 @@ func TestBusinessDomainReportGroupsProjectUsageByDomain(t *testing.T) {
 		byID[g.ID] = g
 	}
 	if want := []string{id("dom-z"), id("dom-a"), ""}; fmt.Sprint(gotOrder) != fmt.Sprint(want) {
-		t.Fatalf("group order = %v, want %v (input order, empty groups dropped, 未分类 last)", gotOrder, want)
+		t.Fatalf("group order = %v, want %v (input order, empty groups dropped, Uncategorized last)", gotOrder, want)
 	}
 	a := byID[id("dom-a")]
 	if a.Name != "A 业务" || !a.Active || a.ProjectCount != 2 || a.Runs != 3 || a.Success != 2 || a.Failed != 1 || a.Tokens != 70 || a.UniqueIssues != 3 {
@@ -81,8 +81,8 @@ func TestBusinessDomainReportGroupsProjectUsageByDomain(t *testing.T) {
 		t.Fatalf("a project without runs still counts towards its domain: %+v", z)
 	}
 	u := byID[""]
-	if u.Name != "未分类" || !u.Active || u.ProjectCount != 1 || u.Runs != 1 || u.Tokens != 80 {
-		t.Fatalf("project without a domain belongs to 未分类 only: %+v", u)
+	if u.Name != "Uncategorized" || !u.Active || u.ProjectCount != 1 || u.Runs != 1 || u.Tokens != 80 {
+		t.Fatalf("project without a domain belongs to Uncategorized only: %+v", u)
 	}
 	for _, g := range report.BusinessDomains {
 		if g.Tokens >= 160 {

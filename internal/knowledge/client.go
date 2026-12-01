@@ -32,7 +32,7 @@ func IsReadOnlyTool(name string) bool {
 	return slices.Contains(ReadOnlyTools, name)
 }
 
-var ErrNotConfigured = errors.New("知识库未接入：请在「知识库 → 接入配置」填写地址和 Token 并启用")
+var ErrNotConfigured = errors.New("knowledge base not connected: set address and Token under Knowledge → Connection and enable it")
 
 type Source struct {
 	ID          string `json:"id"`
@@ -178,7 +178,7 @@ func (c *Client) callJSON(ctx context.Context, tool string, args map[string]any,
 		return err
 	}
 	if err := json.Unmarshal([]byte(text), out); err != nil {
-		return fmt.Errorf("知识库 %s 返回无法解析：%s", tool, clip(text, 200))
+		return fmt.Errorf("knowledge base %s returned unparseable content: %s", tool, clip(text, 200))
 	}
 	return nil
 }
@@ -198,7 +198,7 @@ func ScopeSources(allowed, requested []string) ([]string, error) {
 	}
 	for _, s := range requested {
 		if !SourceAllowed(allowed, s) {
-			return nil, fmt.Errorf("知识库来源 %q 不在当前项目的授权范围", s)
+			return nil, fmt.Errorf("knowledge source %q is outside this project's authorized scope", s)
 		}
 	}
 	return requested, nil

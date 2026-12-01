@@ -79,7 +79,7 @@ func newClarifyChatFixture(t *testing.T, channel string) *clarifyChatFixture {
 }
 
 var clarifyQuestionsRound = map[string]any{"summary": "需要确认验收和短信", "ready": false, "questions": []any{
-	map[string]any{"id": "q1", "question": "验收怎么确认？", "options": []any{"接口回归", "手工验收"}},
+	map[string]any{"id": "q1", "question": "验收怎么确认？", "options": []any{"Interface regression", "Manual acceptance"}},
 	map[string]any{"id": "q2", "question": "要不要短信验证码？", "options": []any{"要", "不要"}},
 }}
 
@@ -171,8 +171,8 @@ func TestChatClarificationInAGroup(t *testing.T) {
 	f := newClarifyChatFixture(t, domain.BotChannelFeishu)
 	f.rounds = []map[string]any{clarifyQuestionsRound, clarifyReadyRound}
 	// The owner starts it in the group.
-	reply, start := f.say(t, "group", "oc_group", "ou_owner", "澄清 LOOP-7")
-	if !strings.Contains(reply, "已开始澄清 LOOP-7「登录优化」") || !strings.Contains(reply, "@我 回答") {
+	reply, start := f.say(t, "group", "oc_group", "ou_owner", "clarify LOOP-7")
+	if !strings.Contains(reply, `Started clarifying LOOP-7 "登录优化"`) || !strings.Contains(reply, "@me to answer") {
 		t.Fatalf("start = %q", reply)
 	}
 	conv := start.ConversationID
@@ -184,7 +184,7 @@ func TestChatClarificationInAGroup(t *testing.T) {
 	if len(posts) != 1 || posts[0].Quote != botinteraction.ClarifyPostQuestions || posts[0].SendRoute != repo.BotSendRoutePushChat || posts[0].SenderID != "ou_owner" {
 		t.Fatalf("posts = %+v", posts)
 	}
-	for _, want := range []string{"LOOP-7「登录优化」 · 第 1 轮澄清", "Q1 验收怎么确认？", "选项：接口回归 / 手工验收", "Q2 要不要短信验证码？", "@机器人 回复（引用）这条问题", "提交回答，进入下一轮"} {
+	for _, want := range []string{`LOOP-7 "登录优化" · clarification round 1`, "Q1 验收怎么确认？", "Options: Interface regression / Manual acceptance", "Q2 要不要短信验证码？", "reply quoting this question", "Submit answers, next round"} {
 		if !strings.Contains(posts[0].Content, want) {
 			t.Fatalf("questions text misses %q: %s", want, posts[0].Content)
 		}
@@ -193,7 +193,7 @@ func TestChatClarificationInAGroup(t *testing.T) {
 		t.Fatalf("issue clarification = %+v", issue.Clarification)
 	}
 	// A second start in the same group is refused.
-	if reply, _ := f.say(t, "group", "oc_group", "ou_member", "澄清 LOOP-7"); !strings.Contains(reply, "已经在澄清") {
+	if reply, _ := f.say(t, "group", "oc_group", "ou_member", "clarify LOOP-7"); !strings.Contains(reply, "already clarifying") {
 		t.Fatalf("second start = %q", reply)
 	}
 	// A sentence that merely starts with 澄清 is normal chat.
@@ -202,13 +202,13 @@ func TestChatClarificationInAGroup(t *testing.T) {
 		t.Fatalf("chatter = %q", reply)
 	}
 	// Rule ②: a numbered answer.
-	if reply, _ := f.say(t, "group", "oc_group", "ou_member", "Q1：接口回归"); !strings.Contains(reply, "已记录为 Q1 的回答（other-user）") || !strings.Contains(reply, "还有 Q2 待回答") {
+	if reply, _ := f.say(t, "group", "oc_group", "ou_member", "Q1：接口回归"); !strings.Contains(reply, "Recorded answer for Q1 (other-user)") || !strings.Contains(reply, "Q2 still open") {
 		t.Fatalf("numbered = %q", reply)
 	}
 	// Rule ⑤: the model is unsure, the speaker is asked.
 	f.classes = []string{`{"question":0,"guess":2,"confidence":0.4}`}
 	reply, unsure := f.say(t, "group", "oc_group", "ou_member", "我觉得得发个短信吧")
-	if !strings.Contains(reply, "这是对 Q2 的回答吗？") || !strings.Contains(reply, "请点卡片上的按钮确认") {
+	if !strings.Contains(reply, "is this an answer to Q2?") || !strings.Contains(reply, "Tap a button on the card") {
 		t.Fatalf("unsure = %q", reply)
 	}
 	sess, _ = f.s.ActiveBotClarifySession(conv)
@@ -218,14 +218,14 @@ func TestChatClarificationInAGroup(t *testing.T) {
 	// Only the speaker's click counts; it records Q2, everything is
 	// answered and the next round starts with attributed answers.
 	reply, err := f.h.handleBotCardAction(context.Background(), f.bot, domain.BotInteraction{SenderID: "ou_member", Action: botinteraction.ClarifyActionYes, DeliveryID: sess.ID, Quote: unsure.ID}, domain.BotConversation{ID: conv, ChatType: "group"})
-	if err != nil || !strings.Contains(reply, "已记录为 Q2 的回答") || !strings.Contains(reply, "AI 正在分析第 2 轮") {
+	if err != nil || !strings.Contains(reply, "Recorded answer for Q2") || !strings.Contains(reply, "analyzing round 2") {
 		t.Fatalf("confirm = %q %v", reply, err)
 	}
 	sess = f.waitStatus(t, conv, domain.BotClarifyConcluded)
 	f.mu.Lock()
 	second := f.inputs[1].Message
 	f.mu.Unlock()
-	for _, want := range []string{"Q1 验收怎么确认？\n- other-user：接口回归", "Q2 要不要短信验证码？\n- other-user：我觉得得发个短信吧", "矛盾点"} {
+	for _, want := range []string{"Q1 验收怎么确认？\n- other-user: 接口回归", "Q2 要不要短信验证码？\n- other-user: 我觉得得发个短信吧", "conflicts"} {
 		if !strings.Contains(second, want) {
 			t.Fatalf("round input misses %q: %s", want, second)
 		}
@@ -240,11 +240,11 @@ func TestChatClarificationInAGroup(t *testing.T) {
 	}
 	posts = f.waitPosts(t, conv, 2)
 	last := posts[len(posts)-1]
-	if last.Quote != botinteraction.ClarifyPostConclusion || !strings.Contains(last.Content, "保存澄清结果") {
+	if last.Quote != botinteraction.ClarifyPostConclusion || !strings.Contains(last.Content, "Save clarification") {
 		t.Fatalf("conclusion post = %+v", last)
 	}
 	// A plain member may not save (the owner started it; nobody is assigned).
-	if reply, _ := f.say(t, "group", "oc_group", "ou_member", "保存澄清"); !strings.Contains(reply, "只有需求负责人、发起澄清的人或项目维护者可以保存") {
+	if reply, _ := f.say(t, "group", "oc_group", "ou_member", "保存澄清"); !strings.Contains(reply, "Only the issue owner, clarification starter, or a project maintainer can save") {
 		t.Fatalf("member save = %q", reply)
 	}
 	// Switched to read-only after the conclusion: neither the card nor the
@@ -258,7 +258,7 @@ func TestChatClarificationInAGroup(t *testing.T) {
 	card, _ := f.h.handleBotCardAction(context.Background(), f.bot, domain.BotInteraction{SenderID: "ou_owner", Action: botinteraction.ClarifyActionSaveStart, DeliveryID: sess.ID, Quote: last.ID}, domain.BotConversation{ID: conv, ChatType: "group"})
 	text, _ := f.say(t, "group", "oc_group", "ou_owner", "保存并启动")
 	for _, got := range []string{card, text} {
-		if !strings.Contains(got, "只读查询，澄清结果没有保存") {
+		if !strings.Contains(got, "read-only") {
 			t.Fatalf("read-only save = %q", got)
 		}
 	}
@@ -273,14 +273,14 @@ func TestChatClarificationInAGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply, err = f.h.handleBotCardAction(context.Background(), f.bot, domain.BotInteraction{SenderID: "ou_owner", Action: botinteraction.ClarifyActionSave, DeliveryID: sess.ID, Quote: last.ID}, domain.BotConversation{ID: conv, ChatType: "group"})
-	if err != nil || !strings.Contains(reply, "澄清结果已保存到需求 LOOP-7「登录优化」（bot-owner）") {
+	if err != nil || !strings.Contains(reply, `Clarification saved to issue LOOP-7 "登录优化" (bot-owner)`) {
 		t.Fatalf("save = %q %v", reply, err)
 	}
 	issue, _ = f.s.Issue("iss-7")
 	if issue.Clarification.Status != domain.ClarificationReady || !strings.Contains(issue.Description, "只做手机号加短信验证码登录") || issue.Clarification.WriteBackStatus != "skipped" {
 		t.Fatalf("saved issue = %+v", issue.Clarification)
 	}
-	if again, _ := f.h.handleBotCardAction(context.Background(), f.bot, domain.BotInteraction{SenderID: "ou_owner", Action: botinteraction.ClarifyActionSave, DeliveryID: sess.ID, Quote: last.ID}, domain.BotConversation{ID: conv, ChatType: "group"}); !strings.Contains(again, "已结束") {
+	if again, _ := f.h.handleBotCardAction(context.Background(), f.bot, domain.BotInteraction{SenderID: "ou_owner", Action: botinteraction.ClarifyActionSave, DeliveryID: sess.ID, Quote: last.ID}, domain.BotConversation{ID: conv, ChatType: "group"}); !strings.Contains(again, "This clarification has ended") {
 		t.Fatalf("second save = %q", again)
 	}
 	if _, ok := f.s.ActiveBotClarifySession(conv); ok {
@@ -305,7 +305,7 @@ func TestChatClarificationStartAttributesTheSavingMember(t *testing.T) {
 			if err := f.s.PutIssue(issue); err != nil {
 				t.Fatal(err)
 			}
-			_, ask := f.say(t, "group", "oc_group", "ou_member", "澄清 LOOP-7")
+			_, ask := f.say(t, "group", "oc_group", "ou_member", "clarify LOOP-7")
 			sess := f.waitStatus(t, ask.ConversationID, domain.BotClarifyConcluded)
 			var reply string
 			if method == "card" {
@@ -318,7 +318,7 @@ func TestChatClarificationStartAttributesTheSavingMember(t *testing.T) {
 			} else {
 				reply, _ = f.say(t, "group", "oc_group", "ou_owner", "保存并启动")
 			}
-			if !strings.Contains(reply, "已启动 LOOP") {
+			if !strings.Contains(reply, "Started LOOP") {
 				t.Fatalf("save and start = %q", reply)
 			}
 			op := latestIssueOperation(t, f.s, "dispatch")
@@ -347,21 +347,21 @@ func TestChatClarificationInPrivateChat(t *testing.T) {
 	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "澄清进度"); reply != botClarifyNoSession {
 		t.Fatalf("no session = %q", reply)
 	}
-	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "澄清 LOOP-99"); !strings.Contains(reply, "没有找到需求「LOOP-99」") {
+	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "澄清 LOOP-99"); !strings.Contains(reply, "No issue \"LOOP-99\"") {
 		t.Fatalf("unknown issue = %q", reply)
 	}
 	reply, start := f.say(t, "single", "cid-p2p", "ou_member", "澄清 #7")
-	if !strings.Contains(reply, "已开始澄清 LOOP-7") {
+	if !strings.Contains(reply, "Started clarifying LOOP-7") {
 		t.Fatalf("start = %q", reply)
 	}
 	conv := start.ConversationID
 	sess := f.waitStatus(t, conv, domain.BotClarifyAsking)
 	posts := f.waitPosts(t, conv, 1)
-	if len(posts) != 1 || !strings.Contains(posts[0].Content, "直接回复即可") || !strings.Contains(posts[0].Content, "发「下一轮」") || strings.Contains(posts[0].Content, "卡片") {
+	if len(posts) != 1 || !strings.Contains(posts[0].Content, "Just reply directly") || !strings.Contains(posts[0].Content, "send \"next round\"") || strings.Contains(posts[0].Content, "卡片") {
 		t.Fatalf("dingtalk questions = %+v", posts)
 	}
 	// Two numbered answers in one message, then an unnumbered addition.
-	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "1. 手工验收\n2. 不要"); !strings.Contains(reply, "已记录为 Q1、Q2 的回答") || !strings.Contains(reply, "AI 正在分析第 2 轮") {
+	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "1. 手工验收\n2. 不要"); !strings.Contains(reply, "Recorded answer for Q1, Q2") || !strings.Contains(reply, "analyzing round 2") {
 		t.Fatalf("both answers = %q", reply)
 	}
 	sess = f.waitStatus(t, conv, domain.BotClarifyAsking)
@@ -369,18 +369,18 @@ func TestChatClarificationInPrivateChat(t *testing.T) {
 		t.Fatalf("round = %d", sess.Round)
 	}
 	f.waitPosts(t, conv, 2)
-	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "另外老用户也要能登录"); !strings.Contains(reply, "已记录补充说明") {
+	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "另外老用户也要能登录"); !strings.Contains(reply, "Recorded") {
 		t.Fatalf("general = %q", reply)
 	}
 	sess, _ = f.s.ActiveBotClarifySession(conv)
 	if len(sess.General) != 1 || sess.General[0].Name != "other-user" {
 		t.Fatalf("general answers = %+v", sess.General)
 	}
-	if status, _ := f.say(t, "single", "cid-p2p", "ou_member", "澄清进度"); !strings.Contains(status, "第 2 轮") || !strings.Contains(status, "Q1 验收怎么确认？：待回答") {
+	if status, _ := f.say(t, "single", "cid-p2p", "ou_member", "澄清进度"); !strings.Contains(status, "round 2") || !strings.Contains(status, "Q1 验收怎么确认？: awaiting answer") {
 		t.Fatalf("status = %q", status)
 	}
 	// The starter may end it.
-	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "结束澄清"); !strings.Contains(reply, "已结束澄清") {
+	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "End clarification"); !strings.Contains(reply, "Clarification ended") {
 		t.Fatalf("end = %q", reply)
 	}
 	if reply, _ := f.say(t, "single", "cid-p2p", "ou_member", "下一轮"); reply != botClarifyNoSession {
@@ -389,11 +389,11 @@ func TestChatClarificationInPrivateChat(t *testing.T) {
 }
 
 // The timers: the next round three minutes after the last answer, a pause
-// after thirty quiet minutes, and "继续澄清" resumes.
+// after thirty quiet minutes, and "Continue" resumes.
 func TestChatClarificationTimers(t *testing.T) {
 	f := newClarifyChatFixture(t, domain.BotChannelFeishu)
 	f.rounds = []map[string]any{clarifyQuestionsRound, clarifyQuestionsRound}
-	_, start := f.say(t, "single", "oc_p2p", "ou_member", "澄清 LOOP-7")
+	_, start := f.say(t, "single", "oc_p2p", "ou_member", "clarify LOOP-7")
 	conv := start.ConversationID
 	sess := f.waitStatus(t, conv, domain.BotClarifyAsking)
 	now := time.Now().UTC()
@@ -410,7 +410,7 @@ func TestChatClarificationTimers(t *testing.T) {
 	posts := f.waitPosts(t, conv, 3)
 	notice := false
 	for _, p := range posts {
-		if p.Quote == botinteraction.ClarifyPostNotice && strings.Contains(p.Content, "3 分钟没有新回答") {
+		if p.Quote == botinteraction.ClarifyPostNotice && strings.Contains(p.Content, "No new answer for 3 minutes") {
 			notice = true
 		}
 	}
@@ -421,7 +421,7 @@ func TestChatClarificationTimers(t *testing.T) {
 	if paused, _ := f.s.ActiveBotClarifySession(conv); paused.Status != domain.BotClarifyPaused {
 		t.Fatalf("not paused: %+v", paused)
 	}
-	if reply, _ := f.say(t, "single", "oc_p2p", "ou_member", "继续澄清"); !strings.Contains(reply, "已恢复澄清") {
+	if reply, _ := f.say(t, "single", "oc_p2p", "ou_member", "继续澄清"); !strings.Contains(reply, "Clarification resumed") {
 		t.Fatalf("resume = %q", reply)
 	}
 	if resumed, _ := f.s.ActiveBotClarifySession(conv); resumed.Status != domain.BotClarifyAsking {
@@ -490,14 +490,14 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 	if text := botClarifyText("@_user_1 @机器人 澄清 LOOP-7"); text != "澄清 LOOP-7" {
 		t.Fatalf("mentions = %q", text)
 	}
-	if botClarifyText("@机器人") != "" || botClarifyControl("下一轮。") != "next" || botClarifyControl("保存并启动 LOOP") != "save_start" || botClarifyControl("保存并启动loop") != "save_start" || botClarifyControl("保存并启动 SOP") != "save_start" {
+	if botClarifyText("@机器人") != "" || botClarifyControl("下一轮。") != "next" || botClarifyControl("Save and start LOOP") != "save_start" || botClarifyControl("保存并启动loop") != "save_start" || botClarifyControl("保存并启动 SOP") != "save_start" {
 		t.Fatal("command parsing")
 	}
 	if got := parseBotClarifyAnswers("前言\nQ1 甲\n第2题：乙\n3、丙", 2); len(got) != 3 || got[0].N != 0 || got[1].Text != "甲" || got[2].N != 2 || !strings.Contains(got[2].Text, "3、丙") {
 		t.Fatalf("parse = %+v", got)
 	}
 	// "这个需求" needs a requirement from this conversation.
-	if reply, _ := f.say(t, "group", "oc_edge", "ou_owner", "澄清这个需求"); !strings.Contains(reply, "请带上需求编号") {
+	if reply, _ := f.say(t, "group", "oc_edge", "ou_owner", "clarify this issue"); !strings.Contains(reply, "Include an issue id") {
 		t.Fatalf("this issue without origin = %q", reply)
 	}
 	// The issue is synced from TAPD; the project owner starts by title.
@@ -506,11 +506,11 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 	f.s.PutIssue(issue)
 	f.rounds = []map[string]any{clarifyQuestionsRound}
 	reply, start := f.say(t, "group", "oc_edge", "ou_owner", "澄清 登录优化")
-	if !strings.Contains(reply, "已开始澄清 1001「登录优化」") {
+	if !strings.Contains(reply, `Started clarifying 1001 "登录优化"`) {
 		t.Fatalf("start by title = %q", reply)
 	}
 	conv := start.ConversationID
-	if status, _ := f.say(t, "group", "oc_edge", "ou_owner", "澄清进度"); !strings.Contains(status, "正在分析") && !strings.Contains(status, "第 1 轮") {
+	if status, _ := f.say(t, "group", "oc_edge", "ou_owner", "澄清进度"); !strings.Contains(status, "analyzing") && !strings.Contains(status, "round 1") {
 		t.Fatalf("status = %q", status)
 	}
 	sess := f.waitStatus(t, conv, domain.BotClarifyAsking)
@@ -523,7 +523,7 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 	quoted, _ := f.s.BotInteraction(item.ID)
 	cconv, _ := f.s.BotConversation(quoted.ConversationID)
 	f.classes = []string{`{"question":2,"guess":2,"confidence":0.9}`}
-	if reply, err := f.h.generateBotReply(context.Background(), f.bot, cconv, nil, quoted); err != nil || !strings.Contains(reply, "已记录为 Q2 的回答") {
+	if reply, err := f.h.generateBotReply(context.Background(), f.bot, cconv, nil, quoted); err != nil || !strings.Contains(reply, "Recorded answer for Q2") {
 		t.Fatalf("quoted = %q %v", reply, err)
 	}
 	// A failed round keeps the answers and can be retried.
@@ -540,7 +540,7 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 		raw, _ := json.Marshal(round)
 		return round, string(raw), nil, nil
 	}
-	if reply, _ := f.say(t, "group", "oc_edge", "ou_member", "下一轮"); !strings.Contains(reply, "AI 正在分析第 2 轮") {
+	if reply, _ := f.say(t, "group", "oc_edge", "ou_member", "下一轮"); !strings.Contains(reply, "analyzing round 2") {
 		t.Fatalf("next = %q", reply)
 	}
 	sess = f.waitStatus(t, conv, domain.BotClarifyAsking)
@@ -548,10 +548,10 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 		t.Fatalf("failed round = %+v", sess)
 	}
 	posts := f.waitPosts(t, conv, 2)
-	if last := posts[len(posts)-1]; last.Quote != botinteraction.ClarifyPostNotice || !strings.Contains(last.Content, "没有完成") {
+	if last := posts[len(posts)-1]; last.Quote != botinteraction.ClarifyPostNotice || !strings.Contains(last.Content, "did not finish") {
 		t.Fatalf("failure notice = %+v", last)
 	}
-	if status, _ := f.say(t, "group", "oc_edge", "ou_member", "澄清进度"); !strings.Contains(status, "上一轮分析没有完成") || !strings.Contains(status, "已回答（other-user）") {
+	if status, _ := f.say(t, "group", "oc_edge", "ou_member", "澄清进度"); !strings.Contains(status, "Previous round analysis did not finish") || !strings.Contains(status, "answered (other-user)") {
 		t.Fatalf("status after failure = %q", status)
 	}
 	// An interrupted analysis is run again by the timer.
@@ -568,10 +568,10 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 	if rerun != "补充：要短信" {
 		t.Fatalf("rerun input = %q", rerun)
 	}
-	if status, _ := f.say(t, "group", "oc_edge", "ou_member", "澄清进度"); !strings.Contains(status, "等待需求负责人") {
+	if status, _ := f.say(t, "group", "oc_edge", "ou_member", "澄清进度"); !strings.Contains(status, "waiting for the issue owner") {
 		t.Fatalf("concluded status = %q", status)
 	}
-	if reply, _ := f.say(t, "group", "oc_edge", "ou_owner", "继续澄清"); !strings.Contains(reply, "澄清结论重新发在下面") {
+	if reply, _ := f.say(t, "group", "oc_edge", "ou_owner", "继续澄清"); !strings.Contains(reply, "Clarification conclusion posted below again") {
 		t.Fatalf("resume concluded = %q", reply)
 	}
 	// Save and start: written back fails without tracker sync, the LOOP
@@ -586,7 +586,7 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 	issue.WorkflowID = "wf-dev"
 	f.s.PutIssue(issue)
 	reply, _ = f.say(t, "group", "oc_edge", "ou_owner", "保存并启动")
-	if !strings.Contains(reply, "澄清结果已保存") || !strings.Contains(reply, "写回原单失败") {
+	if !strings.Contains(reply, "Clarification saved") || !strings.Contains(reply, "Write-back to the source issue failed") {
 		t.Fatalf("save and start = %q", reply)
 	}
 	issue, _ = f.s.Issue("iss-7")
@@ -606,13 +606,13 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 	}
 	issue.Clarification.Status = domain.ClarificationInProgress
 	f.s.PutIssue(issue)
-	if reply, _ := f.say(t, "single", "oc_p2p_edge", "ou_member", "澄清 LOOP-7"); !strings.Contains(reply, "已开始澄清") {
+	if reply, _ := f.say(t, "single", "oc_p2p_edge", "ou_member", "clarify LOOP-7"); !strings.Contains(reply, "Started clarifying") {
 		t.Fatalf("restart = %q", reply)
 	}
-	if reply, _ := f.say(t, "single", "oc_p2p_edge", "ou_member", "随便说一句"); !strings.Contains(reply, "AI 正在分析") {
+	if reply, _ := f.say(t, "single", "oc_p2p_edge", "ou_member", "随便说一句"); !strings.Contains(reply, "AI is analyzing") {
 		t.Fatalf("during analysis = %q", reply)
 	}
-	if reply, _ := f.say(t, "single", "oc_p2p_edge", "ou_member", "结束澄清"); !strings.Contains(reply, "已结束澄清") {
+	if reply, _ := f.say(t, "single", "oc_p2p_edge", "ou_member", "End clarification"); !strings.Contains(reply, "Clarification ended") {
 		t.Fatalf("end = %q", reply)
 	}
 	select {
@@ -627,14 +627,14 @@ func TestChatClarificationEdgePaths(t *testing.T) {
 func TestChatClarificationOnWeCom(t *testing.T) {
 	f := newClarifyChatFixture(t, domain.BotChannelWeCom)
 	f.rounds = []map[string]any{clarifyQuestionsRound}
-	reply, start := f.say(t, "group", "wr_group", "ou_owner", "澄清 LOOP-7")
-	if !strings.Contains(reply, "已开始澄清 LOOP-7") {
+	reply, start := f.say(t, "group", "wr_group", "ou_owner", "clarify LOOP-7")
+	if !strings.Contains(reply, "Started clarifying LOOP-7") {
 		t.Fatalf("start = %q", reply)
 	}
 	conv := start.ConversationID
 	f.waitStatus(t, conv, domain.BotClarifyAsking)
 	post := f.waitPosts(t, conv, 1)[0]
-	if !strings.Contains(post.Content, "点卡片上的「提交回答，进入下一轮」") || post.SendRoute != repo.BotSendRoutePushChat {
+	if !strings.Contains(post.Content, "Submit answers, next round") || post.SendRoute != repo.BotSendRoutePushChat {
 		t.Fatalf("questions = %+v", post)
 	}
 	item := domain.BotInteraction{ID: "wecom-quote", BotID: f.bot.ID, SenderID: "ou_member", Content: "要短信", Quote: strings.SplitN(post.Content, "\n", 2)[0] + "\nQ1 验收怎么确认？"}
@@ -643,11 +643,11 @@ func TestChatClarificationOnWeCom(t *testing.T) {
 	cconv, _ := f.s.BotConversation(quoted.ConversationID)
 	f.classes = []string{`{"question":2,"guess":2,"confidence":0.4}`}
 	reply, err := f.h.generateBotReply(context.Background(), f.bot, cconv, nil, quoted)
-	if err != nil || !strings.Contains(reply, "这是对 Q2 的回答吗？") || !strings.Contains(reply, "请点卡片上的按钮确认") {
+	if err != nil || !strings.Contains(reply, "is this an answer to Q2?") || !strings.Contains(reply, "Tap a button on the card") {
 		t.Fatalf("quoted = %q %v", reply, err)
 	}
 	// The speaker answers the question in text.
-	if reply, _ := f.say(t, "group", "wr_group", "ou_member", "是"); !strings.Contains(reply, "已记录为 Q2 的回答") {
+	if reply, _ := f.say(t, "group", "wr_group", "ou_member", "是"); !strings.Contains(reply, "Recorded answer for Q2") {
 		t.Fatalf("yes = %q", reply)
 	}
 }
@@ -660,7 +660,7 @@ func TestChatClarificationRunsAsTheStarter(t *testing.T) {
 	f := newClarifyChatFixture(t, domain.BotChannelDingTalk)
 	f.rounds = []map[string]any{clarifyQuestionsRound}
 	reply, start := f.say(t, "single", "cid-starter", "ou_member", "澄清 #7")
-	if !strings.Contains(reply, "已开始澄清 LOOP-7") {
+	if !strings.Contains(reply, "Started clarifying LOOP-7") {
 		t.Fatalf("start = %q", reply)
 	}
 	sess := f.waitStatus(t, start.ConversationID, domain.BotClarifyAsking)
@@ -688,7 +688,7 @@ func TestChatClarificationRunsAsTheStarter(t *testing.T) {
 	}
 	project.Members = members
 	f.s.PutProject(project)
-	if err := f.h.runBotClarifyRound(f.bot, sess, "补充：要短信"); err == nil || !strings.Contains(err.Error(), "发起澄清的成员不能继续") {
+	if err := f.h.runBotClarifyRound(f.bot, sess, "补充：要短信"); err == nil || !strings.Contains(err.Error(), "cannot continue") {
 		t.Fatalf("round after removal = %v", err)
 	}
 	f.mu.Lock()

@@ -27,7 +27,7 @@ type runSessionView struct {
 }
 
 // rootRunConversation reports whether the session is the shared conversation of
-// a LOOP run (branches keep their own "分支 · …" titles).
+// a LOOP run (branches keep their own "Branch · …" titles).
 func rootRunConversation(item domain.AssistantSession) bool {
 	return item.Shared && strings.TrimSpace(item.RunID) != "" && !strings.HasPrefix(item.ID, "sop-branch-")
 }
@@ -90,7 +90,7 @@ func disambiguateRunTitles(views []runSessionView, metas map[string]repo.Sidebar
 			if minute == "" || !strings.HasSuffix(title, minute) {
 				return title
 			}
-			return strings.TrimSuffix(title, minute) + m.CreatedAt.In(assistantClock).Format("1月2日 15:04:05")
+			return strings.TrimSuffix(title, minute) + m.CreatedAt.In(assistantClock).Format("Jan 2 15:04:05")
 		},
 	}
 	for _, step := range steps {
@@ -132,8 +132,8 @@ func decorateRunSessionView(st *repo.Store, item assistantConversation) runSessi
 }
 
 func applyRunSessionMeta(view *runSessionView, meta repo.SidebarRunMeta, issue repo.SidebarIssue, messageCount int, counted bool) {
-	// A retired 自由协作 run or a chat workspace is a conversation, not a LOOP:
-	// it has no nodes and stays "waiting" for good, so neither a 待处理 chip
+	// A retired free collaboration run or a chat workspace is a conversation, not a LOOP:
+	// it has no nodes and stays "waiting" for good, so neither a pending chip
 	// nor a LOOP name would mean anything. Only its task names the row.
 	if sopRun(meta) {
 		view.RunStatus = meta.Status
@@ -179,7 +179,7 @@ func runSessionDisplayTitle(meta repo.SidebarRunMeta, issue repo.SidebarIssue) s
 	}
 	sop := shortWorkflowName(meta.WorkflowName)
 	if sop == "" {
-		sop = "LOOP 运行"
+		sop = "LOOP run"
 	}
 	if started := runStartedLabel(meta.CreatedAt); started != "" {
 		return sop + " · " + started
@@ -217,12 +217,12 @@ func runHeadline(text string) string {
 	return ""
 }
 
-// runStartedLabel is the start time as people read it: "10月22日 17:36".
+// runStartedLabel is the start time as people read it: "Jan 2 15:04".
 func runStartedLabel(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.In(assistantClock).Format("1月2日 15:04")
+	return t.In(assistantClock).Format("Jan 2 15:04")
 }
 
 // shortWorkflowName drops the platform suffix so the requirement leads the row.
@@ -245,17 +245,17 @@ func shortWorkflowName(name string) string {
 func runSessionStatusLabel(status string) string {
 	switch status {
 	case "running":
-		return "运行中"
+		return "running"
 	case "waiting":
-		return "待处理"
+		return "pending"
 	case "succeeded":
-		return "已完成"
+		return "completed"
 	case "failed":
-		return "运行失败"
+		return "run failed"
 	case "cancelled":
-		return "已取消"
+		return "canceled"
 	case "pending", "queued":
-		return "排队中"
+		return "queued"
 	}
 	return ""
 }

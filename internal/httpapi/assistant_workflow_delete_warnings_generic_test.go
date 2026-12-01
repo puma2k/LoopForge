@@ -30,7 +30,7 @@ func TestWorkflowDeleteWarningsGenericTemplateAndOtherWorkflowsIgnored(t *testin
 	h := &assistantHandlers{deps: &deps{repo: st}}
 
 	warnings := h.workflowDeleteWarnings("gen-wf")
-	if len(warnings) != 1 || !strings.Contains(warnings[0], "通用模板不可删除") {
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "Built-in templates cannot be deleted") {
 		t.Fatalf("generic template warnings = %#v", warnings)
 	}
 
@@ -52,7 +52,7 @@ func TestWorkflowDeleteWarningsGenericTemplateAndOtherWorkflowsIgnored(t *testin
 	if len(warnings) != 2 {
 		t.Fatalf("generic template with a waiting run warnings = %#v", warnings)
 	}
-	if !strings.Contains(warnings[0], "通用模板不可删除") || !strings.Contains(warnings[1], "还有 1 个进行中的运行") {
+	if !strings.Contains(warnings[0], "Built-in templates cannot be deleted") || !strings.Contains(warnings[1], "1 in-progress run") {
 		t.Fatalf("warnings order/content = %#v", warnings)
 	}
 	for _, w := range warnings {
@@ -62,10 +62,10 @@ func TestWorkflowDeleteWarningsGenericTemplateAndOtherWorkflowsIgnored(t *testin
 	}
 
 	otherWarnings := h.workflowDeleteWarnings("other")
-	if len(otherWarnings) != 2 || strings.Contains(strings.Join(otherWarnings, "|"), "通用模板") {
+	if len(otherWarnings) != 2 || strings.Contains(strings.Join(otherWarnings, "|"), "built-in template") {
 		t.Fatalf("other workflow warnings = %#v", otherWarnings)
 	}
-	if !strings.Contains(otherWarnings[0], "还有 1 个进行中的运行") || !strings.Contains(otherWarnings[1], "1 个未关闭的 Issue 绑定（i-other）") {
+	if !strings.Contains(otherWarnings[0], "1 in-progress run") || !strings.Contains(otherWarnings[1], "open Issues (i-other)") {
 		t.Fatalf("other workflow warnings = %#v", otherWarnings)
 	}
 }

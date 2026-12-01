@@ -176,13 +176,13 @@ func (p SandboxProfile) ValidateResourceLimits() error {
 		return nil
 	}
 	if strings.TrimSpace(p.Driver) != SandboxDriverDocker {
-		return fmt.Errorf("只有 Docker 沙箱可以配置 CPU 和内存上限")
+		return fmt.Errorf("Only Docker sandboxes can configure CPU and memory limits")
 	}
 	if p.CPUMillicores != 0 && (p.CPUMillicores < DockerSandboxMinCPUMillicores || p.CPUMillicores > DockerSandboxMaxCPUMillicores) {
-		return fmt.Errorf("cpuMillicores 必须为 0 或 %d 至 %d 之间的整数", DockerSandboxMinCPUMillicores, DockerSandboxMaxCPUMillicores)
+		return fmt.Errorf("cpuMillicores must be 0 or an integer between %d and %d", DockerSandboxMinCPUMillicores, DockerSandboxMaxCPUMillicores)
 	}
 	if p.MemoryMiB != 0 && (p.MemoryMiB < DockerSandboxMinMemoryMiB || p.MemoryMiB > DockerSandboxMaxMemoryMiB) {
-		return fmt.Errorf("memoryMiB 必须为 0 或 %d 至 %d 之间的整数", DockerSandboxMinMemoryMiB, DockerSandboxMaxMemoryMiB)
+		return fmt.Errorf("memoryMiB must be 0 or an integer between %d and %d", DockerSandboxMinMemoryMiB, DockerSandboxMaxMemoryMiB)
 	}
 	return nil
 }
@@ -193,9 +193,9 @@ func ValidateSandboxAssets(v SandboxProfile) error {
 	switch strings.TrimSpace(v.Driver) {
 	case SandboxDriverDocker, SandboxDriverNative, SandboxDriverSeatbelt, SandboxDriverBwrap:
 	case SandboxDriverLocal:
-		return fmt.Errorf("local 沙箱已移除，请改用 native 沙箱")
+		return fmt.Errorf("local sandboxes were removed; use a native sandbox instead")
 	default:
-		return fmt.Errorf("不支持的沙箱类型 %q", v.Driver)
+		return fmt.Errorf("Unsupported sandbox type %q", v.Driver)
 	}
 	if err := v.ValidateResourceLimits(); err != nil {
 		return err
@@ -203,13 +203,13 @@ func ValidateSandboxAssets(v SandboxProfile) error {
 	docker := strings.TrimSpace(v.Driver) == SandboxDriverDocker
 	switch {
 	case docker && (v.Dockerfile == nil || strings.TrimSpace(v.Dockerfile.Content) == ""):
-		return fmt.Errorf("Docker 沙箱需要 Dockerfile 内容")
+		return fmt.Errorf("Docker sandboxes require Dockerfile content")
 	case !docker && v.Dockerfile != nil:
-		return fmt.Errorf("只有 Docker 沙箱可以配置 Dockerfile")
+		return fmt.Errorf("Only Docker sandboxes can configure a Dockerfile")
 	}
 	if v.Dockerfile != nil {
 		if err := ValidateManagedFiles(v.Dockerfile.Files); err != nil {
-			return fmt.Errorf("构建上下文：%w", err)
+			return fmt.Errorf("build context: %w", err)
 		}
 	}
 	return ValidateEnvironmentVariables(v.Environment)
@@ -261,7 +261,7 @@ func ConversationSandboxDriver(driver string) bool {
 // The removed local driver would run unisolated.
 func ValidateFrozenSandbox(profile SandboxProfile) error {
 	if strings.TrimSpace(profile.Driver) == SandboxDriverLocal {
-		return fmt.Errorf("沙箱 %s 使用已移除的 local 类型，请改用 native 沙箱后重新发起", profile.ID)
+		return fmt.Errorf("Sandbox %s still uses the removed local type; switch to a native sandbox and retry", profile.ID)
 	}
 	return profile.ValidateResourceLimits()
 }
@@ -282,7 +282,7 @@ func ResolveSandboxDriver(driver, goos string) (string, error) {
 	case "":
 		return driver, nil
 	default:
-		return "", fmt.Errorf("系统轻量隔离（native）仅支持 macOS 与 Linux，当前执行机器为 %s", goos)
+		return "", fmt.Errorf("Native lightweight isolation supports only macOS and Linux; this execution machine is %s", goos)
 	}
 }
 
@@ -360,13 +360,13 @@ func ValidateRelativeFilePath(name string) error {
 
 func ValidateMCPServer(v MCPServerDefinition) error {
 	if strings.TrimSpace(v.ID) == "" || strings.TrimSpace(v.Name) == "" {
-		return fmt.Errorf("MCP 需要 id 和 name")
+		return fmt.Errorf("MCP requires id and name")
 	}
 	if err := validateMCPTransport(v); err != nil {
 		return err
 	}
 	if v.TimeoutSec < 0 || v.TimeoutSec > 600 {
-		return fmt.Errorf("timeoutSec 需在 0–600 之间")
+		return fmt.Errorf("timeoutSec must be between 0 and 600")
 	}
 	if err := validateMCPScope(v); err != nil {
 		return err
@@ -379,13 +379,13 @@ func validateMCPTransport(v MCPServerDefinition) error {
 	switch strings.TrimSpace(v.Transport) {
 	case "http":
 		if !strings.HasPrefix(v.URL, "http://") && !strings.HasPrefix(v.URL, "https://") {
-			return fmt.Errorf("HTTP MCP 需要有效的 url")
+			return fmt.Errorf("HTTP MCP requires a valid url")
 		}
 		return nil
 	case "stdio", "":
 		return validateMCPStdio(v)
 	default:
-		return fmt.Errorf("transport 只能是 stdio 或 http")
+		return fmt.Errorf("transport must be stdio or http")
 	}
 }
 
@@ -393,10 +393,10 @@ func validateMCPTransport(v MCPServerDefinition) error {
 // paths of a stdio MCP server.
 func validateMCPStdio(v MCPServerDefinition) error {
 	if strings.TrimSpace(v.Command) == "" {
-		return fmt.Errorf("stdio MCP 需要 command")
+		return fmt.Errorf("stdio MCP requires command")
 	}
 	if strings.ContainsRune(v.InstallScript, '\x00') {
-		return fmt.Errorf("MCP 安装脚本不能包含 NUL")
+		return fmt.Errorf("MCP install script cannot contain NUL")
 	}
 	if cwd := strings.TrimSpace(v.WorkingDirectory); cwd != "" {
 		if err := ValidateRelativeFilePath(cwd); err != nil {
@@ -426,23 +426,23 @@ func validateMCPScope(v MCPServerDefinition) error {
 	case "":
 	case "project":
 		if strings.TrimSpace(v.ProjectID) == "" {
-			return fmt.Errorf("项目级 MCP 需要 projectId")
+			return fmt.Errorf("Project-scoped MCP requires projectId")
 		}
 		if v.OwnerUserID != 0 {
-			return fmt.Errorf("项目级 MCP 不能设置 ownerUserId")
+			return fmt.Errorf("Project-scoped MCP cannot set ownerUserId")
 		}
 	case "personal":
 		if v.OwnerUserID <= 0 {
-			return fmt.Errorf("个人级 MCP 需要 ownerUserId")
+			return fmt.Errorf("Personal MCP requires ownerUserId")
 		}
 		if strings.TrimSpace(v.ProjectID) != "" {
-			return fmt.Errorf("个人级 MCP 不能设置 projectId")
+			return fmt.Errorf("Personal MCP cannot set projectId")
 		}
 		if strings.TrimSpace(v.MarketID) != "" {
-			return fmt.Errorf("市场 MCP 只能安装到项目，个人级 MCP 必须为自定义")
+			return fmt.Errorf("Marketplace MCP can only be installed to a project; personal MCP must be custom")
 		}
 	default:
-		return fmt.Errorf("scope 只能为空、project 或 personal")
+		return fmt.Errorf("scope must be empty, project, or personal")
 	}
 	return nil
 }
@@ -456,7 +456,7 @@ func validateMCPAuth(v MCPServerDefinition) error {
 		return fmt.Errorf("authType must be empty, github-token or credential")
 	}
 	if v.AuthType == "github-token" && strings.TrimSpace(v.Transport) != "http" {
-		return fmt.Errorf("GitHub 令牌认证仅支持 HTTP MCP")
+		return fmt.Errorf("GitHub token auth supports only HTTP MCP")
 	}
 	if v.AuthType == "credential" {
 		if strings.TrimSpace(v.Transport) != "http" {
@@ -469,7 +469,7 @@ func validateMCPAuth(v MCPServerDefinition) error {
 	if v.AuthType == "github-token" {
 		for key := range v.Headers {
 			if strings.EqualFold(strings.TrimSpace(key), "authorization") {
-				return fmt.Errorf("GitHub 令牌认证不允许在资产 Headers 中保存 Authorization")
+				return fmt.Errorf("GitHub token auth cannot store Authorization in asset Headers")
 			}
 		}
 	}
@@ -488,13 +488,13 @@ func validateMCPAuth(v MCPServerDefinition) error {
 func ParseMCPImport(raw json.RawMessage) ([]MCPServerDefinition, error) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" {
-		return nil, fmt.Errorf("空的 MCP JSON")
+		return nil, fmt.Errorf("Empty MCP JSON")
 	}
 	raw = json.RawMessage(trimmed)
 	var many []MCPServerDefinition
 	if err := json.Unmarshal(raw, &many); err == nil {
 		if len(many) == 0 {
-			return nil, fmt.Errorf("空的 MCP 列表")
+			return nil, fmt.Errorf("Empty MCP list")
 		}
 		return many, nil
 	}
@@ -526,5 +526,5 @@ func ParseMCPImport(raw json.RawMessage) ([]MCPServerDefinition, error) {
 		}
 		return out, nil
 	}
-	return nil, fmt.Errorf("JSON 不是 MCP 对象、数组或 mcpServers 映射")
+	return nil, fmt.Errorf("JSON is not an MCP object, array, or mcpServers map")
 }

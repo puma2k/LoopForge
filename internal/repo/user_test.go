@@ -135,7 +135,7 @@ func TestResponsibleUserReportsMissingOwnerAndAssignee(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = st.ResponsibleUser(domain.Issue{ID: "req", ProjectID: "ownerless"})
-	if err == nil || !strings.Contains(err.Error(), "项目未配置 Owner") {
+	if err == nil || !strings.Contains(err.Error(), "Project has no Owner") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

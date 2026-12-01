@@ -207,7 +207,7 @@ func TestScheduledTaskRunsAsChatTurn(t *testing.T) {
 		t.Fatalf("scheduled reference context = %q", generatedPrompt)
 	}
 	session, _ := st.AssistantSession(user.ID, task.SessionID)
-	if session.Source != domain.AssistantSourceScheduled || session.TaskID != task.ID || session.Title != "定时 · 巡检" {
+	if session.Source != domain.AssistantSourceScheduled || session.TaskID != task.ID || session.Title != "Schedule · 巡检" {
 		t.Fatalf("scheduled session metadata = source %q task %q title %q", session.Source, session.TaskID, session.Title)
 	}
 	if n := len(session.Messages); n != 2 || session.Messages[1].Model == "" || strings.Contains(session.Messages[1].Content, "```notification") {

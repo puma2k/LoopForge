@@ -17,7 +17,7 @@ import (
 func (h *assistantHandlers) forkSession(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return
 	}
 	owner, _, err := h.conversationScope(c, c.Param("id"), "", "", user.ID)
@@ -27,7 +27,7 @@ func (h *assistantHandlers) forkSession(c *gin.Context) {
 	}
 	source, exists := h.repo.AssistantSession(owner, c.Param("id"))
 	if !exists {
-		c.JSON(404, gin.H{"error": "原会话不存在"})
+		c.JSON(404, gin.H{"error": "Original session not found"})
 		return
 	}
 	var body struct {
@@ -40,16 +40,16 @@ func (h *assistantHandlers) forkSession(c *gin.Context) {
 		return
 	}
 	if body.MessageIndex == nil || *body.MessageIndex < 0 || *body.MessageIndex >= len(source.Messages) || source.Messages[*body.MessageIndex].Role != "user" || strings.TrimSpace(body.Content) == "" || len(body.Content) > 64<<10 {
-		c.JSON(400, gin.H{"error": "请选择用户消息并填写内容（最多 64 KB）"})
+		c.JSON(400, gin.H{"error": "Select a user message and enter content (max 64 KB)"})
 		return
 	}
 	if !body.UpdatedAt.Equal(source.UpdatedAt) {
-		c.JSON(409, gin.H{"error": "原会话已更新，请重新打开后编辑"})
+		c.JSON(409, gin.H{"error": "Original session updated; reopen before editing"})
 		return
 	}
 	// Recover stale jobs before the transactional active-generation check.
 	if job, ok := h.readGeneration(owner, source.ID); ok && job.Status == "running" {
-		c.JSON(409, gin.H{"error": "请先停止原会话的生成，再创建分支"})
+		c.JSON(409, gin.H{"error": "Stop generation on the original session before creating a branch"})
 		return
 	}
 	index := *body.MessageIndex
@@ -71,7 +71,7 @@ func (h *assistantHandlers) forkSession(c *gin.Context) {
 		if attachmentOwner != user.ID {
 			copied, err := copyForkAttachment(attachmentOwner, user.ID, a.ID, source.ProjectID)
 			if err != nil {
-				c.JSON(400, gin.H{"error": "无法复制原消息附件"})
+				c.JSON(400, gin.H{"error": "Cannot copy original message attachments"})
 				return
 			}
 			edited.Attachments[i] = copied
@@ -102,7 +102,7 @@ func (h *assistantHandlers) forkSession(c *gin.Context) {
 	if executor == "" && source.Model != "" {
 		executor, _ = assistantModelEngine(source.Model)
 	}
-	branch := domain.AssistantSession{ID: newAssistantSessionID(), UserID: user.ID, ProjectID: source.ProjectID, IssueID: source.IssueID, Model: source.Model, Effort: source.Effort, Executor: executor, Messages: append(prefix, edited), Shared: source.Shared, RunID: source.RunID, ParentSessionID: source.ID, RootSessionID: source.RootSessionID, ForkMessageIndex: index, Title: "分支 · " + truncateRunes(edited.Content, 28)}
+	branch := domain.AssistantSession{ID: newAssistantSessionID(), UserID: user.ID, ProjectID: source.ProjectID, IssueID: source.IssueID, Model: source.Model, Effort: source.Effort, Executor: executor, Messages: append(prefix, edited), Shared: source.Shared, RunID: source.RunID, ParentSessionID: source.ID, RootSessionID: source.RootSessionID, ForkMessageIndex: index, Title: "Branch · " + truncateRunes(edited.Content, 28)}
 	if branch.RootSessionID == "" {
 		branch.RootSessionID = source.ID
 	}
@@ -216,7 +216,7 @@ func copyForkAttachment(from, to int64, id, project string) (domain.AssistantAtt
 func (h *assistantHandlers) editSession(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return
 	}
 	owner, _, err := h.conversationScope(c, c.Param("id"), "", "", user.ID)
@@ -226,7 +226,7 @@ func (h *assistantHandlers) editSession(c *gin.Context) {
 	}
 	source, ok := h.repo.AssistantSession(owner, c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "会话不存在"})
+		c.JSON(404, gin.H{"error": "Session not found"})
 		return
 	}
 	var body struct {
@@ -239,11 +239,11 @@ func (h *assistantHandlers) editSession(c *gin.Context) {
 		return
 	}
 	if body.MessageIndex == nil || *body.MessageIndex < 0 || *body.MessageIndex >= len(source.Messages) || source.Messages[*body.MessageIndex].Role != "user" || strings.TrimSpace(body.Content) == "" || len(body.Content) > 64<<10 {
-		c.JSON(400, gin.H{"error": "请选择用户消息并填写内容"})
+		c.JSON(400, gin.H{"error": "Select a user message and enter content"})
 		return
 	}
 	if !body.UpdatedAt.Equal(source.UpdatedAt) {
-		c.JSON(409, gin.H{"error": "会话已更新，请重新打开后编辑"})
+		c.JSON(409, gin.H{"error": "Session updated; reopen before editing"})
 		return
 	}
 	edited := source.Messages[*body.MessageIndex]
@@ -260,7 +260,7 @@ func (h *assistantHandlers) editSession(c *gin.Context) {
 		if attachmentOwner != user.ID {
 			copy, err := copyForkAttachment(attachmentOwner, user.ID, a.ID, source.ProjectID)
 			if err != nil {
-				c.JSON(400, gin.H{"error": "无法复制消息附件"})
+				c.JSON(400, gin.H{"error": "Cannot copy message attachments"})
 				return
 			}
 			edited.Attachments[i] = copy
@@ -274,7 +274,7 @@ func (h *assistantHandlers) editSession(c *gin.Context) {
 	if source.Shared && source.ParentSessionID != "" {
 		main, ok := h.repo.SharedAssistantSession(source.RootSessionID)
 		if !ok {
-			c.JSON(409, gin.H{"error": "主讨论不存在"})
+			c.JSON(409, gin.H{"error": "Main discussion not found"})
 			return
 		}
 		// The copied prefix has to be resumable using the main conversation's
@@ -286,7 +286,7 @@ func (h *assistantHandlers) editSession(c *gin.Context) {
 			mainEngine, _ = assistantModelEngine(assistantRequestModel(mainExecutor, main.Model))
 		}
 		if inherited != "" && mainEngine != "" && inherited != mainEngine {
-			c.JSON(409, gin.H{"error": "分支与主讨论使用不同的 CLI，无法将分支消息编辑到主讨论"})
+			c.JSON(409, gin.H{"error": "The branch and main discussion use different CLIs; branch messages cannot be edited into the main discussion"})
 			return
 		}
 		target = append(target, main)

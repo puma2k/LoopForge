@@ -77,7 +77,7 @@ func TestPushTargetSelectionTrialSwitchAndConfirm(t *testing.T) {
 	if out := put(map[string]any{"targetId": "stranger"}); out["code"] != "push_target_unverified" {
 		t.Fatalf("unbound target = %v", out)
 	}
-	push.results = []botinteraction.SendResult{{Outcome: botinteraction.Unknown, SafeDetail: "钉钉返回服务端错误，送达结果未知"}}
+	push.results = []botinteraction.SendResult{{Outcome: botinteraction.Unknown, SafeDetail: "DingTalk returned a server error; delivery unknown"}}
 	if out := put(map[string]any{"targetId": "staff-1"}); out["_code"].(float64) != 502 || out["code"] != "push_trial_failed" || out["outcome"] != "unknown" {
 		t.Fatalf("unknown trial = %v", out)
 	}
@@ -231,14 +231,14 @@ func TestFeishuCardClickApprovesWaitingNode(t *testing.T) {
 	item := domain.BotInteraction{DeliveryID: delivery.ID, Action: "approve", SenderID: "ou-member"}
 	conv := domain.BotConversation{ChatID: "ou-member", ChatType: "single"}
 	reply, err := h.handleBotCardAction(context.Background(), bot, item, conv)
-	if err != nil || !strings.Contains(reply, "操作已完成") {
+	if err != nil || !strings.Contains(reply, "action completed") {
 		t.Fatal(reply, err)
 	}
 	updated, _ := s.RunState(run.ID)
 	if updated.Nodes["gate"].Status != "succeeded" {
 		t.Fatalf("node = %s", updated.Nodes["gate"].Status)
 	}
-	if reply, _ := h.handleBotCardAction(context.Background(), bot, item, conv); !strings.Contains(reply, "过期") {
+	if reply, _ := h.handleBotCardAction(context.Background(), bot, item, conv); !strings.Contains(reply, "expired") {
 		t.Fatalf("second click = %q", reply)
 	}
 	if h.notifications.service.Interactions.PushCardFor(delivery, "", "") != nil {

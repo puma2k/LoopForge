@@ -25,7 +25,7 @@ type evoFindingRun struct {
 func (h *evolutionHandlers) findingRuns(c *gin.Context) {
 	f, ok := h.repo.EvoFinding(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "问题不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "The problem does not exist"})
 		return
 	}
 	if !h.requireProjectReader(c, f.ProjectID) {
@@ -48,7 +48,7 @@ func (h *evolutionHandlers) findingRuns(c *gin.Context) {
 			}
 		}
 		if cluster == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "报错分组已变化，请刷新问题列表"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "The error grouping has changed, please refresh the problem list"})
 			return
 		}
 		nodeID, expected = cluster.NodeID, cluster.Runs
@@ -59,7 +59,7 @@ func (h *evolutionHandlers) findingRuns(c *gin.Context) {
 		}
 	} else {
 		if key != "" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "报错分组不存在"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "The error group does not exist"})
 			return
 		}
 		for _, sig := range f.Signals {

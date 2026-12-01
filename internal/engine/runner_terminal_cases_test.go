@@ -157,7 +157,7 @@ func TestRunnerAlignTerminalResults(t *testing.T) {
 	}{
 		{name: "success", status: domain.RunnerTaskSuccess, result: `{}`},
 		{name: "invalid-json", status: domain.RunnerTaskSuccess, result: `{`, want: "decode align result"},
-		{name: "conflicts", status: domain.RunnerTaskSuccess, result: `{"conflicts":["a.go"],"blocks":[{"file":"a.go"}]}`, want: "冲突"},
+		{name: "conflicts", status: domain.RunnerTaskSuccess, result: `{"conflicts":["a.go"],"blocks":[{"file":"a.go"}]}`, want: "conflicts"},
 		{name: "failed-default", status: domain.RunnerTaskFailed, want: "align_baseline failed on runner"},
 		{name: "failed-message", status: domain.RunnerTaskFailed, errText: "runner alignment broke", want: "runner alignment broke"},
 	} {

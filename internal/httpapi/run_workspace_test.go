@@ -178,7 +178,7 @@ func TestRunWorkspaceReportsCleanedWorkspace(t *testing.T) {
 		Available bool   `json:"available"`
 		Reason    string `json:"reason"`
 	}](t, handler, http.MethodGet, "/api/runs/run-cleaned/workspace", http.StatusOK)
-	if info.Available || !strings.Contains(info.Reason, "已回收") {
+	if info.Available || !strings.Contains(info.Reason, "recycled") {
 		t.Fatalf("unexpected workspace info: %+v", info)
 	}
 }
@@ -206,14 +206,14 @@ func TestRunWorkspaceReportsRemoteRunnerBoundary(t *testing.T) {
 		Available bool   `json:"available"`
 		Reason    string `json:"reason"`
 	}](t, handler, http.MethodGet, "/api/runs/run-remote-workspace/workspace", http.StatusOK)
-	if info.Available || !strings.Contains(info.Reason, "Daemon 已卸载") || !strings.Contains(info.Reason, "无法恢复") {
+	if info.Available || !strings.Contains(info.Reason, "Daemon has been uninstalled") || !strings.Contains(info.Reason, "cannot restore") {
 		t.Fatalf("unexpected remote workspace info: %+v", info)
 	}
 
 	file := requestEmptyJSON[struct {
 		Error string `json:"error"`
 	}](t, handler, http.MethodGet, "/api/runs/run-remote-workspace/workspace/file?path=README.md", http.StatusGone)
-	if !strings.Contains(file.Error, "Daemon 已卸载") {
+	if !strings.Contains(file.Error, "Daemon has been uninstalled") {
 		t.Fatalf("unexpected remote workspace file error: %+v", file)
 	}
 }

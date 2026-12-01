@@ -41,7 +41,7 @@ func TestHandleDiscordTaskCreatesIssueAndResolvesWorkflow(t *testing.T) {
 	if !handled {
 		t.Fatal("expected handled")
 	}
-	if !strings.Contains(reply, "已创建需求") && !strings.Contains(reply, "登录页") {
+	if !strings.Contains(reply, "Created requirement") && !strings.Contains(reply, "登录页") {
 		t.Fatalf("reply = %q", reply)
 	}
 	var found domain.Issue
@@ -72,7 +72,7 @@ func TestHandleDiscordTaskIgnoresNonTask(t *testing.T) {
 	if reply, handled := h.handleDiscordTask(context.Background(), bot, domain.BotConversation{}, domain.BotInteraction{Content: "hello"}, user); handled || reply != "" {
 		t.Fatalf("non-task handled=%v reply=%q", handled, reply)
 	}
-	if reply, handled := h.handleDiscordTask(context.Background(), bot, domain.BotConversation{}, domain.BotInteraction{Content: "/task"}, user); !handled || !strings.Contains(reply, "用法") {
+	if reply, handled := h.handleDiscordTask(context.Background(), bot, domain.BotConversation{}, domain.BotInteraction{Content: "/task"}, user); !handled || !strings.Contains(reply, "Usage") {
 		t.Fatalf("empty task = handled=%v reply=%q", handled, reply)
 	}
 }
@@ -94,7 +94,7 @@ func TestHandleDiscordTaskRespectsWriteApproval(t *testing.T) {
 	reply, handled := h.handleDiscordTask(context.Background(), bot, conv, domain.BotInteraction{
 		SenderID: "discord-user-ro", Content: "/task 只读应拒绝",
 	}, user)
-	if !handled || !strings.Contains(reply, "只读") {
+	if !handled || !strings.Contains(reply, "read-only") {
 		t.Fatalf("readonly = handled=%v reply=%q", handled, reply)
 	}
 	before := len(s.Issues())
@@ -122,7 +122,7 @@ func TestFormatDiscordTaskProgressTruncates(t *testing.T) {
 		t.Fatalf("len=%d", utf8.RuneCountInString(out))
 	}
 	short := FormatDiscordTaskProgress([]string{"已创建", "已启动"}, "https://r", "https://i", "")
-	if !strings.Contains(short, "已创建") || !strings.Contains(short, "运行：https://r") || !strings.Contains(short, "链接：https://i") {
+	if !strings.Contains(short, "已创建") || !strings.Contains(short, "Run: https://r") || !strings.Contains(short, "Link: https://i") {
 		t.Fatal(short)
 	}
 }

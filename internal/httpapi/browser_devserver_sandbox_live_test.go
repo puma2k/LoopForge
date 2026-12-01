@@ -187,7 +187,7 @@ http.createServer((req,res)=>{
 	}
 
 	rec = serve(http.MethodGet, "/devpreview/"+runID+"/4174/", map[string]string{"Sec-Fetch-Mode": "navigate"})
-	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "没有正在监听") {
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "No development server is listening") {
 		t.Fatalf("idle port: %d %s", rec.Code, rec.Body.String())
 	}
 

@@ -78,7 +78,7 @@ func TestConversationSupportsEveryRegisteredCLI(t *testing.T) {
 
 func TestZCodeConversationSetupRequiresOfficialPreinstallation(t *testing.T) {
 	setup, err := dockerCLISetup(AgentCLIZCode, conversationBinary(AgentCLIZCode))
-	if err != nil || strings.Contains(setup, "npm install") || !strings.Contains(setup, "预装官方 ZCode CLI") {
+	if err != nil || strings.Contains(setup, "npm install") || !strings.Contains(setup, "preinstall the official ZCode CLI") {
 		t.Fatalf("ZCode must use its official preinstalled binary: %s: %v", setup, err)
 	}
 }
@@ -241,7 +241,7 @@ func TestJavaScriptApprovalDeniesWhenGatewayStaysUnavailable(t *testing.T) {
 import install from './approval.mjs';
 let hook; install({on:(_,handler)=>{hook=handler}});
 const denied=await hook({toolName:'write',input:{path:'never.txt'}},{});
-assert.equal(denied.block,true);assert.match(denied.reason,/长时间不可用/);
+assert.equal(denied.block,true);assert.match(denied.reason,/unavailable for too long/);
 `
 	path := filepath.Join(dir, "probe.mjs")
 	if err := os.WriteFile(path, []byte(probe), 0600); err != nil {
@@ -344,7 +344,7 @@ let hook; install({on:(_,handler)=>{hook=handler}});
 assert.equal(await hook({toolName:'write',input:{path:'waiting.txt'}},{}),undefined);
 const controller=new AbortController();setTimeout(()=>controller.abort(),200);
 const cancelled=await hook({toolName:'cancelled-write',input:{path:'never.txt'}},{signal:controller.signal});
-assert.equal(cancelled.block,true);assert.match(cancelled.reason,/本轮已停止/);
+assert.equal(cancelled.block,true);assert.match(cancelled.reason,/This turn was stopped/);
 `
 	path := filepath.Join(dir, "probe.mjs")
 	if err := os.WriteFile(path, []byte(probe), 0600); err != nil {

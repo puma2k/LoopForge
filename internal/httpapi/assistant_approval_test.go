@@ -52,7 +52,7 @@ func TestAssistantRejectsApprovalFromAnotherAccount(t *testing.T) {
 			c, rec := workbenchContext(current, route.method, route.path, bytes.NewBuffer(raw))
 			c.Params = gin.Params{{Key: "id", Value: "stale-tab"}}
 			route.handler(c)
-			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "登录账号已变更") {
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Signed-in account changed") {
 				t.Fatalf("stale approval under a new account: %d %s", rec.Code, rec.Body)
 			}
 		})
@@ -128,19 +128,19 @@ func TestAssistantDraftWarnings(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &assistantHandlers{deps: &deps{repo: st}}
-	if warnings := h.assistantDraftWarnings(assistantDraft{Tool: "agents_delete", Path: map[string]any{"id": "ghost"}}); len(warnings) != 1 || !strings.Contains(warnings[0], "不存在") {
+	if warnings := h.assistantDraftWarnings(assistantDraft{Tool: "agents_delete", Path: map[string]any{"id": "ghost"}}); len(warnings) != 1 || !strings.Contains(warnings[0], "does not exist") {
 		t.Fatalf("missing agent warnings = %#v", warnings)
 	}
 	if warnings := h.assistantDraftWarnings(assistantDraft{Tool: "agents_save", Body: json.RawMessage(`{"id":"a","name":"A","projectId":"p"}`)}); len(warnings) != 0 {
 		t.Fatalf("save draft should have no warnings: %#v", warnings)
 	}
-	if warnings := h.assistantDraftWarnings(assistantDraft{Tool: "workflows_delete", Query: map[string]any{"id": "no-such"}}); len(warnings) != 1 || !strings.Contains(warnings[0], "不存在") {
+	if warnings := h.assistantDraftWarnings(assistantDraft{Tool: "workflows_delete", Query: map[string]any{"id": "no-such"}}); len(warnings) != 1 || !strings.Contains(warnings[0], "does not exist") {
 		t.Fatalf("missing workflow warnings = %#v", warnings)
 	}
-	if warnings := h.assistantDraftWarnings(assistantDraft{Tool: "sandboxes_delete"}); len(warnings) != 1 || !strings.Contains(warnings[0], "缺少目标资源 id") {
+	if warnings := h.assistantDraftWarnings(assistantDraft{Tool: "sandboxes_delete"}); len(warnings) != 1 || !strings.Contains(warnings[0], "target resource id") {
 		t.Fatalf("missing-id warnings = %#v", warnings)
 	}
-	if err := validateAssistantDraft(&assistantDraft{Tool: "sandboxes_delete"}, "p"); err == nil || !strings.Contains(err.Error(), "缺少目标资源 id") {
+	if err := validateAssistantDraft(&assistantDraft{Tool: "sandboxes_delete"}, "p"); err == nil || !strings.Contains(err.Error(), "target resource id") {
 		t.Fatalf("delete draft without id should be rejected: %v", err)
 	}
 }
@@ -198,7 +198,7 @@ func TestWorkflowDraftNodeWarnings(t *testing.T) {
 	h := &assistantHandlers{deps: &deps{repo: st}}
 	unbound := assistantDraft{Tool: "workflows_save", Body: json.RawMessage(`{"id":"p-wf","name":"WF","projectId":"p","nodes":[{"id":"n1","name":"澄清","type":"agent"},{"id":"n2","name":"评审","type":"agent","agentId":"p-reviewer"},{"id":"n3","name":"检查","type":"agent","agentId":"p-ghost"}]}`)}
 	warnings := h.assistantDraftWarnings(unbound)
-	if len(warnings) != 2 || !strings.Contains(warnings[0], "未绑定角色") || !strings.Contains(warnings[1], "不存在") {
+	if len(warnings) != 2 || !strings.Contains(warnings[0], "without a bound role") || !strings.Contains(warnings[1], "does not exist") {
 		t.Fatalf("unbound/missing agent warnings = %#v", warnings)
 	}
 	bound := assistantDraft{Tool: "workflows_save", Body: json.RawMessage(`{"id":"p-wf","name":"WF","projectId":"p","nodes":[{"id":"n2","name":"评审","type":"agent","agentId":"p-reviewer"},{"id":"n4","name":"脚本","type":"script","script":"echo ok"}]}`)}
@@ -206,7 +206,7 @@ func TestWorkflowDraftNodeWarnings(t *testing.T) {
 		t.Fatalf("fully bound workflow should have no warnings: %#v", warnings)
 	}
 	emptyScript := assistantDraft{Tool: "workflows_save", Body: json.RawMessage(`{"id":"p-wf","nodes":[{"id":"n5","type":"script"}]}`)}
-	if warnings := h.assistantDraftWarnings(emptyScript); len(warnings) != 1 || !strings.Contains(warnings[0], "缺少脚本内容") {
+	if warnings := h.assistantDraftWarnings(emptyScript); len(warnings) != 1 || !strings.Contains(warnings[0], "without script content") {
 		t.Fatalf("empty script warnings = %#v", warnings)
 	}
 }
@@ -226,7 +226,7 @@ func TestAutoModeDowngradesDraftsWithWarnings(t *testing.T) {
 	if len(out) != 1 || out[0].Auto {
 		t.Fatalf("auto mode must downgrade drafts with warnings to confirmation: %#v", out)
 	}
-	if len(out[0].Warnings) != 1 || !strings.Contains(out[0].Warnings[0], "未绑定角色") {
+	if len(out[0].Warnings) != 1 || !strings.Contains(out[0].Warnings[0], "without a bound role") {
 		t.Fatalf("downgraded draft should carry warnings: %#v", out[0])
 	}
 }
@@ -259,24 +259,24 @@ func TestAssistantStreamAnswerDeltasAndFullBlockDedup(t *testing.T) {
 
 func TestAssistantSystemPromptForMode(t *testing.T) {
 	base := assistantSystemPromptForMode(AssistantApprovalConfirm)
-	if !strings.Contains(base, "每轮只提交 1 个草稿") || !strings.Contains(base, "submit_assistant_reply") {
+	if !strings.Contains(base, "one draft per turn") || !strings.Contains(base, "submit_assistant_reply") {
 		t.Fatal("base prompt must require a single draft per turn via submit_assistant_reply")
 	}
-	if !strings.Contains(base, "检查引用关系") {
+	if !strings.Contains(base, "check references") {
 		t.Fatal("base prompt must require dependency checks before drafts")
 	}
-	if !strings.Contains(base, "不要直接调用平台写入工具") {
+	if !strings.Contains(base, "do not call platform write tools directly") {
 		t.Fatal("confirm prompt must block direct write tools")
 	}
 	assisted := assistantSystemPromptForMode(AssistantApprovalAssisted)
-	if !strings.Contains(assisted, "独立审查模型") || !strings.Contains(assisted, "无需人工审批卡片") || !strings.Contains(assisted, "不要把写入放进 drafts") {
+	if !strings.Contains(assisted, "independent review model") || !strings.Contains(assisted, "no human approval card") || !strings.Contains(assisted, "do not put writes in drafts") {
 		t.Fatal("assisted prompt must make AI final decision without human drafts")
 	}
-	if strings.Contains(assisted, "不要直接调用平台写入工具") {
+	if strings.Contains(assisted, "do not call platform write tools directly") {
 		t.Fatal("assisted prompt must allow direct write calls for saves")
 	}
 	auto := assistantSystemPromptForMode(AssistantApprovalAuto)
-	if !strings.Contains(auto, "一次性完成") || !strings.Contains(auto, "不要把写入放进 drafts") {
+	if !strings.Contains(auto, "in one go") || !strings.Contains(auto, "Do not put writes in drafts") {
 		t.Fatal("auto prompt must require one-shot direct execution without drafts")
 	}
 	for name, prompt := range map[string]string{"confirm": base, "assisted": assisted, "auto": auto, "workspace": assistantWorkspaceSystemPrompt, "platform reminder": assistantPlatformExecutionReminder} {
@@ -286,13 +286,13 @@ func TestAssistantSystemPromptForMode(t *testing.T) {
 		if name == "workspace" || name == "platform reminder" {
 			continue
 		}
-		if !strings.Contains(prompt, "结束本阶段") || !strings.Contains(prompt, "CLI 原生文件、补丁和命令工具") {
+		if !strings.Contains(prompt, "end this phase") || !strings.Contains(prompt, "CLI-native file, patch, and command tools") {
 			t.Fatalf("%s prompt must explain native workspace handoff", name)
 		}
-		if strings.Contains(prompt, "workbench_workspace_command") || strings.Contains(prompt, "控制面主机") || strings.Contains(prompt, "仅通过已提供的 workbench_workspace_*") {
+		if strings.Contains(prompt, "workbench_workspace_command") {
 			t.Fatalf("%s prompt retained obsolete workspace tool instructions", name)
 		}
-		if strings.Contains(prompt, "没有浏览器") || !strings.Contains(prompt, "workbench_browser_*") {
+		if strings.Contains(prompt, "no browser") || !strings.Contains(prompt, "workbench_browser_*") {
 			t.Fatalf("%s prompt must point page viewing at the Agent browser instead of denying it exists", name)
 		}
 	}

@@ -25,14 +25,14 @@ func (r *AssistantRepo) PutAssistantSessionIfUnchanged(userID int64, next, expec
 		a, _ := json.Marshal(old.Messages)
 		b, _ := json.Marshal(expected.Messages)
 		if !old.UpdatedAt.Equal(expected.UpdatedAt) || !bytes.Equal(a, b) {
-			return fmt.Errorf("会话已更新，请重新打开")
+			return fmt.Errorf("Session was updated; reopen it")
 		}
 		var active int64
 		if err := tx.Model(&assistantGenerationRow{}).Where("session_id = ? AND status = ?", row.ID, "running").Count(&active).Error; err != nil {
 			return err
 		}
 		if active > 0 {
-			return fmt.Errorf("生成期间不能改写会话")
+			return fmt.Errorf("Cannot rewrite the session while generating")
 		}
 		scoped := *r
 		base := *r.deps

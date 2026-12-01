@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,5 +43,35 @@ func TestRunHasActiveNode(t *testing.T) {
 		if got := (Run{Nodes: c.nodes}).HasActiveNode(); got != c.want {
 			t.Errorf("%s: HasActiveNode() = %v want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestNodeRunQuestionActivitySync(t *testing.T) {
+	gate := &GateResult{Decision: "human", ActionRequired: "Need login method?"}
+	cases := []struct {
+		name     string
+		activity string
+		want     string
+	}{
+		{"engine producer", "Awaiting human confirmation", "Need login method?"},
+		{"legacy wrong English", "Waiting for human confirmation", "Need login method?"},
+		{"legacy Chinese", "等待人工确认", "Need login method?"},
+		{"other activity", "Awaiting human approval", ""},
+	}
+	for _, c := range cases {
+		n := &NodeRun{Status: "waiting_approval", Activity: c.activity, GateResult: gate}
+		if got := n.Question(); got != c.want {
+			t.Errorf("%s: Question() = %q want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestNodeAnswerHintPrefix(t *testing.T) {
+	got := NodeAnswerHint(BotChannelDingTalk, "group")
+	if !strings.HasPrefix(got, "How to reply:") {
+		t.Fatalf("prefix = %q, want start %q", got, "How to reply:")
+	}
+	if !strings.Contains(got, `"Answer: your reply"`) {
+		t.Fatalf("hint missing Answer example: %q", got)
 	}
 }

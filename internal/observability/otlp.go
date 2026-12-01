@@ -127,7 +127,7 @@ func spanEvent(span otlpSpan, attrs map[string]string) domain.TelemetryEvent {
 	if span.Status.Code == 2 {
 		phase = "finish"
 		if span.Status.Message != "" {
-			msg = clip(name+" 失败: "+span.Status.Message, 180)
+			msg = clip(name+" failed: "+span.Status.Message, 180)
 		}
 	}
 	start := unixNano(span.StartTimeUnixNano)

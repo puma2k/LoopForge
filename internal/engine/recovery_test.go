@@ -200,7 +200,7 @@ func TestResumeInterruptedRunsResumesScheduledRunSoIntegrateCanFinish(t *testing
 	}
 	found := false
 	for _, ev := range got.Events {
-		if ev.Type == "run.failed" && strings.Contains(ev.Message, "合入 integration") {
+		if ev.Type == "run.failed" && strings.Contains(ev.Message, "merge into integration") {
 			found = true
 			break
 		}

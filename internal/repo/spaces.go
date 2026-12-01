@@ -20,7 +20,7 @@ type SpacesRepo struct {
 }
 
 // ErrArtifactConflict reports an edit based on a stale artifact version.
-var ErrArtifactConflict = errors.New("产物已被其他人更新，请刷新后再保存")
+var ErrArtifactConflict = errors.New("Artifact was updated by someone else; refresh before saving")
 
 func (r *SpacesRepo) Space(id string) (domain.RequirementSpace, bool) {
 	return payloadOne[domain.RequirementSpace](r.DB, "requirement_spaces", strings.TrimSpace(id))

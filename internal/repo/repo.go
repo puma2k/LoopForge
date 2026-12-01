@@ -29,7 +29,7 @@ var (
 	ErrRunWorkspaceBound = errors.New("run workspace is already bound to another host path")
 )
 
-// deps 是所有领域 Repo 共享的依赖（repo 层的共享依赖只有 gorm 句柄）。
+// deps holds dependencies shared by all domain repos (the only shared repo-layer dependency is the gorm handle).
 type deps struct {
 	DB *gorm.DB
 }
@@ -171,8 +171,8 @@ type AnalyticsRepo struct {
 	insights *InsightsRepo
 }
 
-// Store 组合各领域 Repo。领域 Repo 以匿名指针嵌入（未导出类型）：包外仅能
-// 通过提升的方法调用，与现有调用形态完全兼容（方法提升对未导出类型同样生效）。
+// Store composes domain repos. Domain repos are embedded as anonymous pointers (unexported types): outside the package callers can only
+// invoke promoted methods, fully compatible with the existing call shape (method promotion works for unexported types too).
 type Store struct {
 	*deps
 	*CatalogRepo
@@ -249,7 +249,7 @@ func Open(dsn string) (*Store, error) {
 		dsn = strings.TrimSpace(os.Getenv("AGENTFLOW_MYSQL_DSN"))
 	}
 	if dsn == "" {
-		return nil, errors.New("AGENTFLOW_MYSQL_DSN 未配置：MySQL 是唯一数据源，缺少 DSN 时拒绝启动")
+		return nil, errors.New("AGENTFLOW_MYSQL_DSN is not set: MySQL is the only data source; refusing to start without a DSN")
 	}
 	if !strings.Contains(dsn, "charset=") {
 		if strings.Contains(dsn, "?") {
@@ -301,7 +301,7 @@ func (s *Store) StorageInfo() map[string]any {
 	return map[string]any{
 		"driver":   s.DB.Dialector.Name(),
 		"database": true,
-		"note":     "所有状态都在 MySQL：项目、Issue、LOOP、运行记录、助手对话和定时任务都直接读写数据库。",
+		"note":     "All state lives in MySQL: projects, issues, LOOPs, run history, assistant chats, and scheduled jobs read and write the database directly.",
 	}
 }
 

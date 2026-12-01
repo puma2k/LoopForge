@@ -85,7 +85,7 @@ func (e *Engine) StartWithRepositories(ctx context.Context, workflowID, input st
 			}
 		}
 		if !allowed {
-			return domain.Run{}, fmt.Errorf("LOOP 不在共享任务的引用范围内")
+			return domain.Run{}, fmt.Errorf("LOOP is outside the shared task reference scope")
 		}
 	}
 	return e.startWorkflowDefinition(ctx, wf, input, repositories, executionContext, false)
@@ -125,10 +125,10 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 	wf.GroupHistory = nil
 	if wf.Generic {
 		if strings.TrimSpace(executionContext.ProjectID) == "" {
-			return domain.Run{}, fmt.Errorf("直接运行通用模板需要先选择项目")
+			return domain.Run{}, fmt.Errorf("Running a generic template directly requires selecting a project first")
 		}
 		if _, found := e.repo.Project(executionContext.ProjectID); !found {
-			return domain.Run{}, fmt.Errorf("项目 %q 不存在，请刷新后重试", executionContext.ProjectID)
+			return domain.Run{}, fmt.Errorf("Project %q does not exist; refresh and retry", executionContext.ProjectID)
 		}
 	}
 	if wf.AutoSelectSandbox && !wf.Shared && !wf.Generic && wf.ProjectID != "" {
@@ -136,7 +136,7 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 			executionContext.ProjectID = wf.ProjectID
 		}
 		if executionContext.ProjectID != wf.ProjectID {
-			return domain.Run{}, apperr.New(apperr.Forbidden, "只能在当前项目运行其私有 LOOP")
+			return domain.Run{}, apperr.New(apperr.Forbidden, "Private LOOPs can only run in their own project")
 		}
 	}
 	wf = defaultWorkflowSandboxProfile(wf)
@@ -157,7 +157,7 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 		var ok bool
 		parent, ok = e.repo.RunState(executionContext.ParentRunID)
 		if !ok {
-			return domain.Run{}, fmt.Errorf("父 LOOP 运行不存在")
+			return domain.Run{}, fmt.Errorf("Parent LOOP run does not exist")
 		}
 		if wf.AutoSelectSandbox {
 			workspaceSandboxID = parent.WorkflowSnapshot.SandboxProfileID
@@ -175,20 +175,20 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 			return domain.Run{}, err
 		}
 		if domain.TerminalRunStatus(owner.Status) || owner.CancelRequested {
-			return domain.Run{}, fmt.Errorf("对话工作区已结束")
+			return domain.Run{}, fmt.Errorf("Conversation workspace ended")
 		}
 		workspaceSandboxID = owner.WorkflowSnapshot.SandboxProfileID
 		executionContext.ExecutionRunnerID = e.defaultExecutionRunner(owner)
 		if executionContext.ExecutionRunnerID != "" {
 			runner, ok := e.repo.Runner(executionContext.ExecutionRunnerID)
 			if !ok || !runner.SupportsWorkspaceOwnerPreparation() || owner.ExecutionContext.RunnerWorkspaceLayout != domain.RunnerWorkspaceLayoutShared {
-				return domain.Run{}, fmt.Errorf("原执行机器或工作区不支持共享检出目录，请更新执行机器并重新打开工作区")
+				return domain.Run{}, fmt.Errorf("Original executor machine or workspace does not support shared checkout directories; update the executor and reopen the workspace")
 			}
 			if runner.OwnerUserID > 0 && !e.repo.CanUseRunner(runner, executionContext.ProjectID, executionContext.ResponsibleUserID) {
 				return domain.Run{}, apperr.New(apperr.Forbidden, repo.ErrRunnerProjectDenied.Error())
 			}
 			if len(repositories) > 0 && !runner.SupportsConversationSOPWorkspace() {
-				return domain.Run{}, fmt.Errorf("复用对话中的仓库检出需要执行机器升级至 %s", domain.RunnerVersionConversationSOPWorkspace)
+				return domain.Run{}, fmt.Errorf("Reusing a conversation repository checkout requires executor machine version %s", domain.RunnerVersionConversationSOPWorkspace)
 			}
 		}
 		executionContext.ExecutionPinned = true
@@ -288,18 +288,18 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 		r.Status = "waiting"
 	}
 	if workspace {
-		e.event(&r, "", "workspace.created", "对话工作区已创建")
+		e.event(&r, "", "workspace.created", "Conversation workspace created")
 	} else {
-		e.event(&r, "", "run.started", "流水线开始执行")
+		e.event(&r, "", "run.started", "Pipeline started")
 		if sandboxSelection != "" {
 			e.event(&r, "", domain.RunEventSandboxSelected, sandboxSelection)
 		}
 		if borrowsConversationWorkspace(r) {
-			e.event(&r, "", "workspace.shared", "复用对话工作区 "+workspaceRunID(r))
+			e.event(&r, "", "workspace.shared", "Reuse conversation workspace "+workspaceRunID(r))
 		}
 	}
 	if len(canaryNames) > 0 {
-		e.event(&r, "", "evolution.canary", "本次运行参与进化试用，使用「"+strings.Join(canaryNames, "、")+"」的候选正文")
+		e.event(&r, "", "evolution.canary", "This run is in an evolution trial and uses \""+strings.Join(canaryNames, ", ")+"\" candidate body")
 	}
 	if seed != nil {
 		seed(&r)

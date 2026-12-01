@@ -145,7 +145,7 @@ func assistantAgentCLILine(kind, line string, native *string) (string, bool) {
 	}
 	message := strings.TrimSpace(event.Result)
 	if message == "" {
-		message = assistantEngineLabel(kind) + " 本轮执行失败"
+		message = assistantEngineLabel(kind) + " failed this turn"
 	}
 	return codexLine(map[string]any{"type": "error", "error": message, "session_id": *native}), true
 }

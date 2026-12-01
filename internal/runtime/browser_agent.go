@@ -63,7 +63,7 @@ func (v *browserView) evaluate(ctx context.Context, expression string, out any) 
 	session := v.session
 	v.mu.Unlock()
 	if session == "" {
-		return errors.New("没有可操作的标签页")
+		return errors.New("No operable browser tab")
 	}
 	var result cdpEvaluateResult
 	if err := v.client.call(ctx, session, "Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true, "awaitPromise": true}, &result); err != nil {
@@ -74,7 +74,7 @@ func (v *browserView) evaluate(ctx context.Context, expression string, out any) 
 		if msg == "" {
 			msg = result.ExceptionDetails.Text
 		}
-		return fmt.Errorf("页面脚本执行失败：%s", msg)
+		return fmt.Errorf("Page script failed: %s", msg)
 	}
 	if out == nil || len(result.Result.Value) == 0 {
 		return nil
@@ -115,10 +115,10 @@ func (v *browserView) settle(ctx context.Context) {
 func browserRefSelector(ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if len(ref) < 2 || ref[0] != 'e' {
-		return "", errors.New("ref 无效：请先获取页面快照，使用其中的元素 ref（如 e12）")
+		return "", errors.New("Invalid ref: take a page snapshot first and use an element ref from it (for example e12)")
 	}
 	if _, err := strconv.Atoi(ref[1:]); err != nil {
-		return "", errors.New("ref 无效：请先获取页面快照，使用其中的元素 ref（如 e12）")
+		return "", errors.New("Invalid ref: take a page snapshot first and use an element ref from it (for example e12)")
 	}
 	return `document.querySelector('[` + browserRefAttr + `="` + ref + `"]')`, nil
 }
@@ -136,7 +136,7 @@ func (v *browserView) clickRef(ctx context.Context, ref string) error {
 		return err
 	}
 	if point == nil {
-		return fmt.Errorf("找不到元素 %s：页面可能已变化，请重新获取快照", ref)
+		return fmt.Errorf("Element %s not found: the page may have changed; take a new snapshot", ref)
 	}
 	for _, step := range []map[string]any{
 		{"type": "mouseMoved", "x": point.X, "y": point.Y},
@@ -161,7 +161,7 @@ func (v *browserView) typeRef(ctx context.Context, ref, text string, submit bool
 		return err
 	}
 	if !found {
-		return fmt.Errorf("找不到元素 %s：页面可能已变化，请重新获取快照", ref)
+		return fmt.Errorf("Element %s not found: the page may have changed; take a new snapshot", ref)
 	}
 	if text == "" {
 		if err := v.press(ctx, "Backspace"); err != nil {
@@ -192,7 +192,7 @@ func (v *browserView) press(ctx context.Context, key string) error {
 	}
 	spec, ok := browserKeys[key]
 	if !ok {
-		return fmt.Errorf("不支持的按键 %q", key)
+		return fmt.Errorf("Unsupported key %q", key)
 	}
 	down := map[string]any{"type": "rawKeyDown", "key": key, "code": spec.code, "windowsVirtualKeyCode": spec.keyCode, "nativeVirtualKeyCode": spec.keyCode}
 	if spec.text != "" {
@@ -209,7 +209,7 @@ func (v *browserView) screenshot(ctx context.Context) (string, error) {
 	session := v.session
 	v.mu.Unlock()
 	if session == "" {
-		return "", errors.New("没有可操作的标签页")
+		return "", errors.New("No operable browser tab")
 	}
 	// The browser renders at a high device scale for the panel; the model
 	// gets CSS-pixel screenshots, which carry the same content in a quarter

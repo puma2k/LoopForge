@@ -90,7 +90,7 @@ func (e *Engine) selectSOPSandboxForTargets(ctx context.Context, wf domain.Workf
 	choices := e.repo.ConversationSandboxes(ec.ProjectID)
 	choices = slices.DeleteFunc(choices, func(profile domain.SandboxProfile) bool { return !supported(profile) })
 	if len(choices) == 0 {
-		return domain.SandboxProfile{}, "", fmt.Errorf("当前项目和执行机器没有可用的 LOOP 沙箱")
+		return domain.SandboxProfile{}, "", fmt.Errorf("Current project and executor machine have no available LOOP sandbox")
 	}
 	rank := func(profile domain.SandboxProfile) int {
 		switch {
@@ -133,18 +133,18 @@ func (e *Engine) selectSOPSandboxForTargets(ctx context.Context, wf domain.Workf
 		if err != nil || !supported(profile) || (bind != nil && !bind(profile)) {
 			continue
 		}
-		source := "自动选择使用默认沙箱"
+		source := "Auto-selected the default sandbox"
 		switch {
 		case profile.ID == selected:
-			source = "Agent 选择沙箱"
+			source = "Agent selected sandbox"
 		case profile.ID == workspaceSandboxID:
-			source = "自动选择沿用工作区沙箱"
+			source = "Auto-selected the existing workspace sandbox"
 		case len(choices) == 1:
-			source = "自动选择使用唯一可用的沙箱"
+			source = "Auto-selected the only available sandbox"
 		}
 		return profile, source + " " + profile.ID, nil
 	}
-	return domain.SandboxProfile{}, "", fmt.Errorf("当前项目和执行机器没有可用的 LOOP 沙箱")
+	return domain.SandboxProfile{}, "", fmt.Errorf("Current project and executor machine have no available LOOP sandbox")
 }
 
 func sopNativeRunnerSupports(runner domain.Runner, driver string, wf domain.WorkflowDefinition, repositories []domain.RepositoryContext) bool {

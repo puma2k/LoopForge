@@ -31,12 +31,12 @@ type readOnlyConversation struct {
 func (h *assistantHandlers) listSessions(c *gin.Context) {
 	current, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录后使用 AI 助手"})
+		c.JSON(401, gin.H{"error": "Sign in before using the AI assistant"})
 		return
 	}
 	items, err := listAssistantConversations(h.repo, current.ID)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "读取对话失败"})
+		c.JSON(500, gin.H{"error": "Failed to read conversation"})
 		return
 	}
 	shared, projectChats := h.repo.ListCrossUserAssistantSessions(current.ID)
@@ -62,12 +62,12 @@ func (h *assistantHandlers) listSessions(c *gin.Context) {
 	}
 	runProjects, err := h.repo.RunProjectIDs(runIDs)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "读取对话失败"})
+		c.JSON(500, gin.H{"error": "Failed to read conversation"})
 		return
 	}
 	projects, err := h.repo.ProjectMemberships(projectIDs)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "读取对话失败"})
+		c.JSON(500, gin.H{"error": "Failed to read conversation"})
 		return
 	}
 	allowedProjects := make(map[string]bool, len(projects))
@@ -156,7 +156,7 @@ func visibleAssistantConversations(candidates []assistantConversation, userID in
 func (h *assistantHandlers) archiveSession(c *gin.Context) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return
 	}
 	ownerID, _, err := h.conversationScope(c, c.Param("id"), "", "", user.ID)
@@ -165,7 +165,7 @@ func (h *assistantHandlers) archiveSession(c *gin.Context) {
 		return
 	}
 	if _, ok := h.repo.SharedAssistantSession(c.Param("id")); ok {
-		c.JSON(403, gin.H{"error": "共享 LOOP 会话不能个人归档"})
+		c.JSON(403, gin.H{"error": "Shared LOOP sessions cannot be archived personally"})
 		return
 	}
 	var body struct {
@@ -175,7 +175,7 @@ func (h *assistantHandlers) archiveSession(c *gin.Context) {
 		return
 	}
 	if body.Archived == nil {
-		c.JSON(400, gin.H{"error": "请提供归档状态"})
+		c.JSON(400, gin.H{"error": "Please provide archive status"})
 		return
 	}
 	if err := h.repo.SetAssistantSessionArchived(ownerID, c.Param("id"), *body.Archived); err != nil {
@@ -188,7 +188,7 @@ func (h *assistantHandlers) archiveSession(c *gin.Context) {
 func (h *assistantHandlers) renameSession(c *gin.Context) {
 	current, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return
 	}
 	session, found := h.repo.AssistantSessionMetadata(c.Param("id"))
@@ -197,7 +197,7 @@ func (h *assistantHandlers) renameSession(c *gin.Context) {
 		return
 	}
 	if !h.workbenchProjectAllowed(c, session.ProjectID, current.ID) {
-		c.JSON(403, gin.H{"error": "无权修改此会话"})
+		c.JSON(403, gin.H{"error": "No permission to modify this session"})
 		return
 	}
 	if session.Shared {
@@ -212,11 +212,11 @@ func (h *assistantHandlers) renameSession(c *gin.Context) {
 	}
 	title := strings.TrimSpace(body.Title)
 	if title == "" {
-		c.JSON(400, gin.H{"error": "请输入会话名称"})
+		c.JSON(400, gin.H{"error": "Please enter a session name"})
 		return
 	}
 	if utf8.RuneCountInString(title) > 128 {
-		c.JSON(400, gin.H{"error": "会话名称最多 128 个字符"})
+		c.JSON(400, gin.H{"error": "Session name is limited to 128 characters"})
 		return
 	}
 	switch err := h.repo.SetAssistantSessionTitle(session.UserID, session.ID, session.ProjectID, title); {
@@ -227,7 +227,7 @@ func (h *assistantHandlers) renameSession(c *gin.Context) {
 	case errors.Is(err, repo.ErrAssistantSessionProjectChanged):
 		c.JSON(409, gin.H{"error": err.Error()})
 	case err != nil:
-		c.JSON(500, gin.H{"error": "保存会话名称失败"})
+		c.JSON(500, gin.H{"error": "Failed to save session name"})
 	default:
 		c.JSON(200, gin.H{"title": title, "titleEdited": true})
 	}
@@ -239,7 +239,7 @@ func (h *assistantHandlers) renameSession(c *gin.Context) {
 func (h *assistantHandlers) markSessionRead(c *gin.Context) {
 	current, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录后使用 AI 助手"})
+		c.JSON(401, gin.H{"error": "Sign in before using the AI assistant"})
 		return
 	}
 	id := strings.TrimSpace(c.Param("id"))
@@ -256,7 +256,7 @@ func (h *assistantHandlers) markSessionRead(c *gin.Context) {
 	}
 	body.GenerationID = strings.TrimSpace(body.GenerationID)
 	if body.GenerationID == "" || len(body.GenerationID) > 64 {
-		c.JSON(400, gin.H{"error": "请提供回复 ID"})
+		c.JSON(400, gin.H{"error": "Please provide a reply ID"})
 		return
 	}
 	recorded, err := h.repo.MarkAssistantSessionRead(current.ID, ownerID, id, body.GenerationID)
@@ -265,13 +265,13 @@ func (h *assistantHandlers) markSessionRead(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		c.JSON(500, gin.H{"error": "记录已读失败"})
+		c.JSON(500, gin.H{"error": "Failed to mark read"})
 		return
 	}
 	c.JSON(200, gin.H{"ok": true, "recorded": recorded})
 }
 
-// assistantSessionIncludesUser matches the sidebar's "仅我参与的对话": the
+// assistantSessionIncludesUser matches the sidebar's "Conversations I joined": the
 // people a transcript names, or its owner while it names nobody. A
 // colleague's conversation the reader never joined is not news to them.
 func assistantSessionIncludesUser(item domain.AssistantSession, userID int64) bool {
@@ -289,7 +289,7 @@ func assistantSessionIncludesUser(item domain.AssistantSession, userID int64) bo
 func (h *assistantHandlers) session(c *gin.Context) {
 	current, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录后使用 AI 助手"})
+		c.JSON(401, gin.H{"error": "Sign in before using the AI assistant"})
 		return
 	}
 	id := strings.TrimSpace(c.Param("id"))
@@ -309,7 +309,7 @@ func (h *assistantHandlers) session(c *gin.Context) {
 	case "GET":
 		item, err := loadAssistantConversation(h.repo, ownerID, id)
 		if err != nil {
-			c.JSON(404, gin.H{"error": "对话不存在"})
+			c.JSON(404, gin.H{"error": "Conversation not found"})
 			return
 		}
 		if !item.Shared && !readOnly {
@@ -339,7 +339,7 @@ func (h *assistantHandlers) session(c *gin.Context) {
 		c.JSON(200, decorateRunSessionView(h.repo, item))
 	case "PUT":
 		if job, ok := h.readGeneration(ownerID, id); ok && job.Status == "running" {
-			c.JSON(409, gin.H{"error": "生成期间不能改写会话"})
+			c.JSON(409, gin.H{"error": "Cannot rewrite the session while generating"})
 			return
 		}
 		existing, _ := loadAssistantConversation(h.repo, ownerID, id)
@@ -410,11 +410,11 @@ func (h *assistantHandlers) session(c *gin.Context) {
 		conv.Shared = existing.Shared
 		if !existing.Shared && conv.ProjectID != "" {
 			if !h.workbenchProjectAllowed(c, conv.ProjectID, current.ID) {
-				c.JSON(403, gin.H{"error": "无权绑定此项目"})
+				c.JSON(403, gin.H{"error": "No permission to bind this project"})
 				return
 			}
 			if existing.ProjectID != "" && existing.ProjectID != conv.ProjectID {
-				c.JSON(409, gin.H{"error": "会话已绑定其他项目，请新建会话或创建分支"})
+				c.JSON(409, gin.H{"error": "Session is bound to another project; start a new session or create a branch"})
 				return
 			}
 		}
@@ -494,12 +494,12 @@ func (h *assistantHandlers) session(c *gin.Context) {
 				c.JSON(409, gin.H{"error": saveErr.Error()})
 				return
 			}
-			c.JSON(500, gin.H{"error": "保存对话失败"})
+			c.JSON(500, gin.H{"error": "Failed to save conversation"})
 			return
 		}
 		stored, err := loadAssistantConversation(h.repo, ownerID, conv.ID)
 		if err != nil {
-			c.JSON(500, gin.H{"error": "保存对话失败"})
+			c.JSON(500, gin.H{"error": "Failed to save conversation"})
 			return
 		}
 		c.JSON(200, stored)
@@ -507,16 +507,16 @@ func (h *assistantHandlers) session(c *gin.Context) {
 		if shared {
 			_, project := h.repo.ProjectAssistantSession(id)
 			if !project {
-				c.JSON(403, gin.H{"error": "共享 LOOP 会话随运行保留，不能个人删除"})
+				c.JSON(403, gin.H{"error": "Shared LOOP sessions stay with the run and cannot be deleted personally"})
 				return
 			}
 		}
 		if job, ok := h.readGeneration(ownerID, id); ok && job.Status == "running" {
-			c.JSON(409, gin.H{"error": "请先停止生成后删除会话"})
+			c.JSON(409, gin.H{"error": "Stop generation before deleting the session"})
 			return
 		}
 		if err := h.deleteConversation(ownerID, id); err != nil {
-			c.JSON(404, gin.H{"error": "对话不存在"})
+			c.JSON(404, gin.H{"error": "Conversation not found"})
 			return
 		}
 		c.JSON(200, gin.H{"ok": true})
@@ -602,7 +602,7 @@ func saveAssistantConversation(st *repo.Store, userID int64, conv assistantConve
 			}
 		}
 		if conv.Title == "" {
-			conv.Title = "新对话"
+			conv.Title = "New chat"
 		}
 	}
 	if runes := []rune(conv.Title); len(runes) > 36 {

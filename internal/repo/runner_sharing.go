@@ -11,8 +11,8 @@ import (
 )
 
 var (
-	ErrRunnerShareForbidden = errors.New("只有机器绑定人可以管理共享项目")
-	ErrRunnerProjectDenied  = errors.New("执行机器未向该项目共享，或你没有该项目的执行权限")
+	ErrRunnerShareForbidden = errors.New("Only the machine binder can manage shared projects")
+	ErrRunnerProjectDenied  = errors.New("The runner is not shared with this project, or you lack execute permission on the project")
 )
 
 func (r *RunnersRepo) lockRunner(tx *gorm.DB, id string) (runnerRow, error) {
@@ -252,7 +252,7 @@ func (r *RunnersRepo) SetProjectRunnerPreference(userID int64, projectID, runner
 	}
 	if mode != "" {
 		if runnerID != "" || (mode != domain.RunnerSelectionModeAuto && mode != domain.RunnerSelectionModePlatform) {
-			return errors.New("无效的项目执行模式")
+			return errors.New("Invalid project execution mode")
 		}
 		return upsert(r.DB, "user_project_runner_prefs", values)
 	}

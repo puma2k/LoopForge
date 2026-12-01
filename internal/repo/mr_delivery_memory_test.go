@@ -389,7 +389,7 @@ func TestCanonicalMRPollStillUpdatesDeliveryLabel(t *testing.T) {
 	}
 	got, _ := s.Issue(issue.ID)
 	if got.DeliveryMRState != "merged" {
-		t.Fatalf("canonical merged poll should set MR 已合入, got %+v", got)
+		t.Fatalf("canonical merged poll should set MR merged, got %+v", got)
 	}
 }
 
@@ -416,7 +416,7 @@ func TestMultiRepositoryDeliveryMRs(t *testing.T) {
 	if !got.DeliveryLocked() || len(got.DeliveryMRs) != 2 || got.DeliveryMRURL != urlA || got.DeliveryMRState != "opened" {
 		t.Fatalf("multi-repo delivery not recorded: %+v", got)
 	}
-	if got.DeliveryMRs[0].State != "merged" || got.DeliveryMRs[1].State != "opened" || got.DeliveryLockedLabel() != "交付闭环" {
+	if got.DeliveryMRs[0].State != "merged" || got.DeliveryMRs[1].State != "opened" || got.DeliveryLockedLabel() != "Delivery closed" {
 		t.Fatalf("per-MR states / label wrong: %+v label=%s", got.DeliveryMRs, got.DeliveryLockedLabel())
 	}
 	// Both MRs are registered for polling; the second merge lands the item.
@@ -424,8 +424,8 @@ func TestMultiRepositoryDeliveryMRs(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ = s.Issue(issue.ID)
-	if got.DeliveryMRState != "merged" || got.DeliveryLockedLabel() != "MR 已合入" || got.DeliveryMRURL != urlA {
-		t.Fatalf("all MRs merged must read MR 已合入: %+v", got)
+	if got.DeliveryMRState != "merged" || got.DeliveryLockedLabel() != "MR merged" || got.DeliveryMRURL != urlA {
+		t.Fatalf("all MRs merged must read MR merged: %+v", got)
 	}
 	// A leftover MR from an earlier run must not join or relabel the item.
 	if err := s.EnsureMRDeliveryState("org/a", 9, "https://git.example.com/org/a/-/merge_requests/9", issue.ID); err != nil {

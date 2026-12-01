@@ -126,7 +126,7 @@ func preparationNodes(wf domain.WorkflowDefinition) ([]domain.WorkflowNode, erro
 			for _, edge := range wf.Edges {
 				if edge.Target == node.ID {
 					if _, exists := nodes[edge.Source]; !exists {
-						return nil, fmt.Errorf("工作区重建步骤依赖不存在的节点 %s", edge.Source)
+						return nil, fmt.Errorf("Workspace rebuild step depends on missing node %s", edge.Source)
 					}
 					if !done[edge.Source] {
 						blocked = true
@@ -143,7 +143,7 @@ func preparationNodes(wf domain.WorkflowDefinition) ([]domain.WorkflowNode, erro
 			}
 		}
 		if !progress {
-			return nil, fmt.Errorf("工作区重建步骤存在循环依赖")
+			return nil, fmt.Errorf("Workspace rebuild steps have a cyclic dependency")
 		}
 	}
 	return ordered, nil
@@ -341,7 +341,7 @@ func EnsureWorkspacePreparation(ctx context.Context, sb Sandbox, wf domain.Workf
 		fingerprint := preparationFingerprint(node, repositories, wf.SandboxSnapshot)
 		cached := prior[node.ID]
 		if old.Environment == epoch && (old.Status == "ready" || old.ReplayBlocked) && cached.Fingerprint == "" {
-			message := fmt.Sprintf("当前环境缺少已完成脚本 %s 的执行记录；为避免重复操作，请从该节点正常重跑，或重建工作区后再恢复", node.Name)
+			message := fmt.Sprintf("Current environment is missing the execution record for completed script %s; to avoid duplicate work, rerun normally from that node, or rebuild the workspace before restoring", node.Name)
 			state.ReplayBlocked = true
 			setStep(WorkspacePreparationStep{NodeID: node.ID, Name: node.Name, Status: "unprepared", Error: message})
 			return fail(fmt.Errorf("%s", message))
@@ -357,7 +357,7 @@ func EnsureWorkspacePreparation(ctx context.Context, sb Sandbox, wf domain.Workf
 		if err = saveWorkspacePreparationStatus(sb.Workspace(), state, sb.ID()); err != nil {
 			return fail(err)
 		}
-		emit(node, "started", "正在恢复工作区环境："+node.Name)
+		emit(node, "started", "Restoring workspace environment: "+node.Name)
 		var output string
 		execute := func(repo *domain.RepositoryContext) error {
 			spec := CommandSpec{Argv: []string{"sh", "-lc", preparationCommand(node, repo)}, Provider: "script", CredentialBindings: []CredentialBinding{BindGit, BindMCP}}
@@ -384,7 +384,7 @@ func EnsureWorkspacePreparation(ctx context.Context, sb Sandbox, wf domain.Workf
 		}
 		if node.ExecutionScope == domain.ExecutionScopeRepositories {
 			if len(repositories) == 0 {
-				err = fmt.Errorf("重建步骤 %s 需要代码仓库", node.Name)
+				err = fmt.Errorf("Rebuild step %s requires a code repository", node.Name)
 			} else {
 				for i := range repositories {
 					err = execute(&repositories[i])
@@ -400,16 +400,16 @@ func EnsureWorkspacePreparation(ctx context.Context, sb Sandbox, wf domain.Workf
 		state.Steps[at].FinishedAt = time.Now().UTC()
 		if err != nil {
 			state.Steps[at].Status = "failed"
-			failure := fmt.Errorf("恢复工作区 %s：%w", node.Name, err)
+			failure := fmt.Errorf("restore workspace %s: %w", node.Name, err)
 			if detail := preparationFailureDetail(output); detail != "" {
 				failure = fmt.Errorf("%w\n%s", failure, detail)
 			}
 			state.Steps[at].Error = failure.Error()
-			emit(node, "failed", "工作区环境恢复失败："+node.Name)
+			emit(node, "failed", "Workspace environment restore failed: "+node.Name)
 			return fail(failure)
 		}
 		state.Steps[at].Status = "ready"
-		emit(node, "completed", "工作区环境恢复完成："+node.Name)
+		emit(node, "completed", "Workspace environment restore completed: "+node.Name)
 	}
 	state.Status = "ready"
 	state.StepName = ""
@@ -433,10 +433,10 @@ func RecordWorkspacePreparation(ctx context.Context, sb Sandbox, wf domain.Workf
 		}
 	}
 	if selected == nil {
-		return WorkspacePreparationStatus{}, fmt.Errorf("节点 %s 未启用工作区重建执行", nodeID)
+		return WorkspacePreparationStatus{}, fmt.Errorf("Node %s does not enable workspace rebuild execution", nodeID)
 	}
 	if selected.Type != "script" && selected.Type != "command" {
-		return WorkspacePreparationStatus{}, fmt.Errorf("工作区重建节点必须为脚本")
+		return WorkspacePreparationStatus{}, fmt.Errorf("Workspace rebuild nodes must be scripts")
 	}
 	epoch, err := ReadSandboxEnvironmentIdentity(ctx, sb)
 	if err != nil {

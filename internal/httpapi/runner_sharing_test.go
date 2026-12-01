@@ -174,7 +174,7 @@ func TestPlatformRunnerRunLimitWriteGuardAndPromotion(t *testing.T) {
 	rec := put(f.user, origin, `{"runLimit":0}`, 200)
 	var got domain.PlatformRunnerStatus
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.RunLimit != 0 || !got.CanEditLimit ||
-		got.Load == nil || got.Status != domain.RunnerStatusOnline || !strings.Contains(got.Name, "平台执行机器") {
+		got.Load == nil || got.Status != domain.RunnerStatusOnline || !strings.Contains(got.Name, "Platform execution machine") {
 		t.Fatalf("updated platform status: %s", rec.Body)
 	}
 	waitFor(1500*time.Millisecond, func() bool {
@@ -378,7 +378,7 @@ func TestRunnerProjectSharing(t *testing.T) {
 		if err := json.Unmarshal(check(member, http.MethodPost, path, staleDraft, 400), &outcome); err != nil {
 			t.Fatal(err)
 		}
-		if outcome.Error != "无权使用此执行机器" {
+		if outcome.Error != "No permission to use this execution machine" {
 			t.Fatalf("%s returned %q for a revoked draft machine", path, outcome.Error)
 		}
 	}

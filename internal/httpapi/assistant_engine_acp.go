@@ -190,7 +190,7 @@ func (a *assistantACP) translate(line string) []string {
 			text = message.Error.Message
 		}
 		if text == "" {
-			text = "ACP 请求失败"
+			text = "ACP request failed"
 		}
 		lower := strings.ToLower(text)
 		missing := strings.Contains(lower, "unknown session") || strings.Contains(lower, "session") &&
@@ -209,14 +209,14 @@ func (a *assistantACP) translate(line string) []string {
 			} `json:"agentCapabilities"`
 		}
 		if json.Unmarshal(message.Result, &result) != nil || result.ProtocolVersion != 1 {
-			return a.result("CLI 返回了不支持的 ACP 协议版本", true)
+			return a.result("CLI returned an unsupported ACP protocol version", true)
 		}
 		params := map[string]any{"cwd": a.cwd, "mcpServers": []any{}}
 		if a.resume == "" {
 			a.request(2, "session/new", params)
 		} else {
 			if !result.AgentCapabilities.LoadSession {
-				return a.result("此 CLI 版本不支持通过 ACP 继续会话", true)
+				return a.result("This CLI version cannot continue sessions via ACP", true)
 			}
 			params["sessionId"] = a.resume
 			a.request(2, "session/load", params)
@@ -229,14 +229,14 @@ func (a *assistantACP) translate(line string) []string {
 			} `json:"models"`
 		}
 		if json.Unmarshal(message.Result, &result) != nil {
-			return a.result("ACP 返回了无效的会话信息", true)
+			return a.result("ACP returned invalid session info", true)
 		}
 		a.session = result.SessionID
 		if a.session == "" {
 			a.session = a.resume
 		}
 		if !agentCLISessionValid(a.session) {
-			return a.result("ACP 返回了无效的会话编号", true)
+			return a.result("ACP returned an invalid session id", true)
 		}
 		a.request(3, "session/prompt", map[string]any{
 			"sessionId": a.session, "prompt": []map[string]string{{"type": "text", "text": a.prompt}},
@@ -247,7 +247,7 @@ func (a *assistantACP) translate(line string) []string {
 			StopReason string `json:"stopReason"`
 		}
 		if json.Unmarshal(message.Result, &result) != nil || result.StopReason != "end_turn" {
-			return a.result("ACP 会话未完成："+result.StopReason, true)
+			return a.result("ACP session incomplete: "+result.StopReason, true)
 		}
 		out := a.answer(a.routes.Finish())
 		return append(out, a.result(a.text.String(), false)...)

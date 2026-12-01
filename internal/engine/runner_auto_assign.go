@@ -94,12 +94,12 @@ func autoAssignRunnerCapabilities(runner domain.Runner, wf domain.WorkflowDefini
 		return err
 	}
 	if len(wf.ProjectCredentialIDs) > 0 && !runner.SupportsProjectCredentials() {
-		return fmt.Errorf("请升级执行机器以使用项目凭据")
+		return fmt.Errorf("Upgrade the executor machine to use project credentials")
 	}
 	if (ec.SharedScheduleID != "" || ec.ScheduleJobID != "") &&
 		!(runner.SupportsReportedOutputs() && runner.SupportsIntegrate()) &&
 		slices.ContainsFunc(repositories, func(rc domain.RepositoryContext) bool { return strings.TrimSpace(rc.IntegrateBranch) != "" }) {
-		return fmt.Errorf("请升级执行机器以合入定时任务的集成分支")
+		return fmt.Errorf("Upgrade the executor machine to merge scheduled-task integration branches")
 	}
 	return nil
 }
@@ -115,7 +115,7 @@ func (e *Engine) planAutoAssignCandidate(candidate *autoAssignCandidate, wf doma
 		}
 		for _, req := range requirements {
 			if !req.Configured {
-				return fmt.Errorf("请在个人配置中添加可用的执行器凭据（%s）", cmp.Or(req.Name, req.Kind, "LOOP 默认执行器"))
+				return fmt.Errorf("Add usable executor credentials in personal settings (%s)", cmp.Or(req.Name, req.Kind, "LOOP default executor"))
 			}
 		}
 		candidate.executorDefaults = defaults
@@ -155,9 +155,9 @@ func (e *Engine) prepareAutoAssign(ctx context.Context, wf domain.WorkflowDefini
 	}
 	if len(candidates) == 0 {
 		if incompatible != nil {
-			return nil, profile, "", fmt.Errorf("没有在线执行机器可运行此 LOOP：%w", incompatible)
+			return nil, profile, "", fmt.Errorf("No online executor machine can run this LOOP: %w", incompatible)
 		}
-		return nil, profile, "", fmt.Errorf("项目暂无可用的在线执行机器，请启动平台执行机器或共享一台在线机器")
+		return nil, profile, "", fmt.Errorf("Project has no available online executor machine; start a platform executor or share an online machine")
 	}
 	if err := e.assignSOPWorkBranches(ctx, ec, repositories, input, time.Now().UTC(), candidates); err != nil {
 		return nil, profile, "", err
@@ -172,7 +172,7 @@ func (e *Engine) prepareAutoAssign(ctx context.Context, wf domain.WorkflowDefini
 		return false
 	})
 	if len(candidates) == 0 {
-		return nil, profile, "", fmt.Errorf("没有在线执行机器可运行此 LOOP：%w", branchIncompatible)
+		return nil, profile, "", fmt.Errorf("No online executor machine can run this LOOP: %w", branchIncompatible)
 	}
 	var selection string
 	if wf.AutoSelectSandbox {
@@ -203,7 +203,7 @@ func (e *Engine) prepareAutoAssign(ctx context.Context, wf domain.WorkflowDefini
 		platformAdded = platformAdded || !candidate.shared
 	}
 	if len(compatible) == 0 {
-		return nil, profile, "", fmt.Errorf("没有在线执行机器支持此 LOOP 的沙箱 %s（%s），请启用兼容的沙箱或执行机器", profile.ID, profile.Driver)
+		return nil, profile, "", fmt.Errorf("No online executor supports sandbox %s (%s) for this LOOP; enable a compatible sandbox or executor", profile.ID, profile.Driver)
 	}
 	return compatible, profile, selection, nil
 }
@@ -257,12 +257,12 @@ func (e *Engine) autoAssignPlan(run domain.Run, target string, runner *domain.Ru
 		return repo.AutoAssignPlan{}, false
 	}
 	var candidates []autoAssignCandidate
-	message := "已自动分配至" + domain.PlatformRunnerName
+	message := "Auto-assigned to" + domain.PlatformRunnerName
 	if runner == nil {
 		candidates = e.platformAutoCandidates(ec.ProjectID, false)
 	} else if runner.DefaultSelectionBlocker() == "" && e.repo.CanUseRunner(*runner, ec.ProjectID, ec.ResponsibleUserID) {
 		candidates = []autoAssignCandidate{{runner: *runner, shared: true}}
-		message = "已自动分配至执行机器 " + cmp.Or(runner.Name, runner.ID)
+		message = "Auto-assigned to executor machine " + cmp.Or(runner.Name, runner.ID)
 	}
 	for _, candidate := range candidates {
 		if candidate.bucket() == target && e.planAutoAssignCandidate(&candidate, wf, ec, run.RepositoryContexts()) == nil &&
@@ -276,7 +276,7 @@ func (e *Engine) autoAssignPlan(run domain.Run, target string, runner *domain.Ru
 func (e *Engine) checkAutoRunReachable(run domain.Run, now time.Time) string {
 	wf, ec := run.WorkflowSnapshot, run.ExecutionContext
 	if wf.SandboxSnapshot == nil {
-		return "自动分配缺少已选沙箱，请重新启动 LOOP"
+		return "Auto-assign is missing the selected sandbox; restart the LOOP"
 	}
 	offline := false
 	graceStart := run.QueueEnteredAt
@@ -297,9 +297,9 @@ func (e *Engine) checkAutoRunReachable(run domain.Run, now time.Time) string {
 		if now.Sub(graceStart) <= autoAssignOfflineGrace {
 			return ""
 		}
-		return "兼容的项目执行机器已离线超过 2 分钟，请启动执行机器后重试"
+		return "Compatible project executor machines have been offline for more than 2 minutes; start an executor and retry"
 	}
-	return "项目已无兼容的执行机器，请检查机器共享、沙箱和执行器凭据后重试"
+	return "Project has no compatible executor machine; check machine sharing, sandboxes, and executor credentials, then retry"
 }
 
 func runnerOfflineSince(runner domain.Runner) time.Time {
@@ -317,18 +317,18 @@ func (e *Engine) validateAutoAssignBinding(run domain.Run) error {
 		if run.ExecutionContext.ExecutionMode == domain.ExecutionModeCloud {
 			return nil
 		}
-		return fmt.Errorf("LOOP 正在等待自动分配执行机器")
+		return fmt.Errorf("LOOP is waiting for an executor machine to be auto-assigned")
 	}
 	runner, ok := e.repo.Runner(id)
 	if !ok || runner.Status != domain.RunnerStatusOnline {
-		return fmt.Errorf("无法重连原执行环境：执行机器 %s 暂不可用", id)
+		return fmt.Errorf("Cannot reconnect to the original execution environment: executor machine %s is temporarily unavailable", id)
 	}
 	if run.ConcurrencyExempt {
 		if !e.repo.CanUseRunner(runner, run.ExecutionContext.ProjectID, run.ExecutionContext.ResponsibleUserID) {
 			return repo.ErrRunnerProjectDenied
 		}
 	} else if runner.OwnerUserID != 0 {
-		return fmt.Errorf("原执行机器 %s 已退出平台执行池", id)
+		return fmt.Errorf("Original executor machine %s left the platform executor pool", id)
 	}
 	return nil
 }

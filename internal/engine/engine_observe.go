@@ -222,12 +222,12 @@ func (e *Engine) applyObservation(r *domain.Run, nodeID string, observation doma
 func observationActivity(observation domain.TelemetryEvent) (activity string, ok bool) {
 	switch observation.Category {
 	case "reasoning":
-		return "模型正在推理", true
+		return "Model is reasoning", true
 	case "output":
-		return "模型正在生成输出", true
+		return "Model is generating output", true
 	case "tool":
 		if observation.Name == "tool.call" && (observation.Phase != "finish" || observation.Level == "error") {
-			return "调用工具：" + observation.Message, true
+			return "Calling tool: " + observation.Message, true
 		}
 		return "", false
 	case "sandbox":
@@ -241,12 +241,12 @@ func observationActivity(observation domain.TelemetryEvent) (activity string, ok
 		}
 		label := observation.Provider
 		if label == "" {
-			label = "执行器"
+			label = "executor"
 		}
 		if observation.Model != "" {
 			label += " · " + observation.Model
 		}
-		return label + " 已启动", true
+		return label + " started", true
 	default:
 		if observation.Message != "" {
 			return observation.Message, true

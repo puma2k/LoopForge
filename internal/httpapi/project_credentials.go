@@ -25,13 +25,13 @@ func (d deps) projectCredentialAccess(req *http.Request, projectID string, userI
 func (h *projectCredentialsHandlers) authorize(c *gin.Context, manage bool) (string, bool, bool) {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok || user.ID <= 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录后访问项目凭据"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Please log in first to access project credentials"})
 		return "", false, false
 	}
 	id := strings.TrimSpace(c.Param("id"))
 	use, canManage := h.projectCredentialAccess(c.Request, id, user.ID)
 	if !use || (manage && !canManage) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "无权访问或管理该项目的凭据"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Don't have permission to access or manage credentials for this project"})
 		return "", false, false
 	}
 	c.Header("Cache-Control", "no-store")
@@ -45,7 +45,7 @@ func (h *projectCredentialsHandlers) list(c *gin.Context) {
 	}
 	items, err := h.repo.ProjectCredentials(c.Request.Context(), projectID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "读取项目凭据失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read project credentials"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"credentials": items, "canManage": canManage})
@@ -59,7 +59,7 @@ func (h *projectCredentialsHandlers) save(c *gin.Context) {
 	var input domain.ProjectCredentialInput
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 512*1024)
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "项目凭据格式无效或超过大小限制"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Project credentials are in invalid format or exceed size limit"})
 		return
 	}
 	id := c.Param("credentialId")
@@ -98,7 +98,7 @@ func (h *projectCredentialsHandlers) delete(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除项目凭据失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Deletion of project credentials failed"})
 		return
 	}
 	c.Status(http.StatusNoContent)

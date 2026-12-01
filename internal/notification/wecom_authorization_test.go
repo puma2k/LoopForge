@@ -12,10 +12,10 @@ import (
 // awaiting_authorization rather than a generic error.
 func TestWeComAuthorizationFailuresAreActionable(t *testing.T) {
 	for code, want := range map[int]string{
-		850002: "授权管理",
-		850003: "重新授权",
-		851009: "审批",
-		853004: "重新验证",
+		850002: "Authorization",
+		850003: "re-authorize",
+		851009: "approval",
+		853004: "re-verify",
 	} {
 		err := failure(code)
 		if !strings.Contains(err.Message, want) {
@@ -24,7 +24,7 @@ func TestWeComAuthorizationFailuresAreActionable(t *testing.T) {
 		if !err.awaitingAuthorization() {
 			t.Errorf("failure(%d) is not reported as awaiting authorization", code)
 		}
-		if !strings.Contains(err.Message, "权限恢复后") || !strings.Contains(err.Message, "发送记录」点击「重试") {
+		if !strings.Contains(err.Message, "After permission is restored") || !strings.Contains(err.Message, "Send records") {
 			t.Errorf("failure(%d) does not explain how to retry after authorization: %q", code, err.Message)
 		}
 	}
@@ -34,7 +34,7 @@ func TestWeComAuthorizationFailuresAreActionable(t *testing.T) {
 	if blocked.awaitingAuthorization() {
 		t.Error("853006 is reported as awaiting authorization, but no authorization resolves it")
 	}
-	if !strings.Contains(blocked.Message, "未开通") {
+	if !strings.Contains(blocked.Message, "has not enabled") {
 		t.Errorf("failure(853006) message = %q", blocked.Message)
 	}
 	// An unknown code keeps the generic advice and is not an authorization.

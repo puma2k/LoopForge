@@ -458,7 +458,7 @@ func TestCatalogBindingHelpers(t *testing.T) {
 			t.Fatalf("market %s", market)
 		}
 	}
-	if trackerDisplayName("tapd") != "TAPD" || trackerDisplayName("x") != "工蜂" {
+	if trackerDisplayName("tapd") != "TAPD" || trackerDisplayName("x") != "Gongfeng" {
 		t.Fatal("display names")
 	}
 	if sameMCPHost("bad", "https://x") || !sameMCPHost("https://EXAMPLE/a", "https://example/b") {

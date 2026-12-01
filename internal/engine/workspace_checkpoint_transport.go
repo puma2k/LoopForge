@@ -18,38 +18,38 @@ import (
 
 // A missing/mismatched service credential is not a model or node failure.
 // Retrying the same node cannot repair it and must not trigger upstream rework.
-var ErrWorkspaceControlConfiguration = errors.New("工作区控制通道配置错误")
+var ErrWorkspaceControlConfiguration = errors.New("Workspace control channel is misconfigured")
 
 func workspaceOperationLabel(operation string) string {
 	switch operation {
 	case domain.RunnerWorkspaceOperationCheckpointStatus:
-		return "检查工作区恢复状态"
+		return "Check workspace restore status"
 	case domain.RunnerWorkspaceOperationCheckpointExport, domain.RunnerWorkspaceOperationCheckpointRead, domain.RunnerWorkspaceOperationCheckpointClose:
-		return "保存工作区快照"
+		return "Save workspace snapshot"
 	case domain.RunnerWorkspaceOperationCheckpointUpload, domain.RunnerWorkspaceOperationCheckpointAppend, domain.RunnerWorkspaceOperationCheckpointCommit:
-		return "恢复工作区快照"
+		return "Restore workspace snapshot"
 	case domain.RunnerWorkspaceOperationCheckpoint:
-		return "保存工作区快照"
+		return "Save workspace snapshot"
 	case domain.RunnerWorkspaceOperationRestore:
-		return "恢复工作区快照"
+		return "Restore workspace snapshot"
 	case domain.RunnerWorkspaceOperationReclaim:
-		return "回收工作区"
+		return "Reclaim workspace"
 	case domain.RunnerWorkspaceOperationPrepare:
-		return "重建工作区环境"
+		return "Rebuild workspace environment"
 	case domain.RunnerWorkspaceOperationPreparationStatus:
-		return "检查工作区环境"
+		return "Check workspace environment"
 	case domain.RunnerWorkspaceOperationPreparationRecord:
-		return "记录工作区准备结果"
+		return "Record workspace preparation result"
 	case domain.RunnerWorkspaceOperationArtifacts:
-		return "恢复归档产物"
+		return "Restore archived artifacts"
 	case domain.RunnerWorkspaceOperationBrowser:
-		return "连接 Agent 浏览器"
+		return "Connect Agent browser"
 	case domain.RunnerWorkspaceOperationPreviewService:
-		return "操作预览服务"
+		return "Operate preview service"
 	case domain.RunnerWorkspaceOperationTerminal:
-		return "访问工作区终端"
+		return "Access workspace terminal"
 	default:
-		return "访问工作区"
+		return "Access workspace"
 	}
 }
 
@@ -68,14 +68,14 @@ func (e *Engine) requestWorkspaceCheckpoint(ctx context.Context, run domain.Run,
 	}
 	operation := workspaceOperationLabel(request.Operation)
 	if token == "" {
-		return domain.RunnerWorkspaceResponse{}, fmt.Errorf("%w：无法%s；请为 API 和 Worker 配置相同的 AGENTFLOW_CONTROL_TOKEN", ErrWorkspaceControlConfiguration, operation)
+		return domain.RunnerWorkspaceResponse{}, fmt.Errorf("%w: unable to %s; configure the same AGENTFLOW_CONTROL_TOKEN for the API and Worker", ErrWorkspaceControlConfiguration, operation)
 	}
 	if base == "" {
-		hint := "工作区所属 Worker 未公布有效的 AGENTFLOW_CONTROL_URL"
+		hint := "Workspace Worker did not publish a valid AGENTFLOW_CONTROL_URL"
 		if e.defaultExecutionRunner(run) != "" {
-			hint = "Worker 未配置内部 API 地址 AGENTFLOW_API_URL"
+			hint = "Worker has no internal API address AGENTFLOW_API_URL configured"
 		}
-		return domain.RunnerWorkspaceResponse{}, fmt.Errorf("%w：无法%s；%s", ErrWorkspaceControlConfiguration, operation, hint)
+		return domain.RunnerWorkspaceResponse{}, fmt.Errorf("%w: unable to %s; %s", ErrWorkspaceControlConfiguration, operation, hint)
 	}
 	if request.CheckpointLease == "" {
 		request.CheckpointLease = ConversationWorkspaceToken(ctx, request.RunID)
@@ -106,9 +106,9 @@ func postWorkspaceRequest(ctx context.Context, base, token string, request domai
 			return domain.RunnerWorkspaceResponse{Status: 400, Error: "unsupported workspace operation"}, nil
 		}
 		if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
-			return result, fmt.Errorf("%w：%s认证失败（HTTP %d）；请核对 API/Worker 的 AGENTFLOW_CONTROL_TOKEN 和内部 API 地址", ErrWorkspaceControlConfiguration, operation, response.StatusCode)
+			return result, fmt.Errorf("%w: %s authentication failed (HTTP %d); verify AGENTFLOW_CONTROL_TOKEN and the internal API address for the API/Worker", ErrWorkspaceControlConfiguration, operation, response.StatusCode)
 		}
-		return result, fmt.Errorf("%s失败：工作区控制服务返回 HTTP %d", operation, response.StatusCode)
+		return result, fmt.Errorf("%s failed: workspace control service returned HTTP %d", operation, response.StatusCode)
 	}
 	err = json.NewDecoder(io.LimitReader(response.Body, 20<<20)).Decode(&result)
 	return result, err

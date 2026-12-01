@@ -387,13 +387,13 @@ func TestProbeApprovalReviewModelsAllProtocolsAndStoredKey(t *testing.T) {
 	defer otherSrv.Close()
 
 	res = probe(`{"protocol":"chat","baseUrl":"` + otherSrv.URL + `/v1","apiKey":""}`)
-	if !strings.Contains(res.Error, "跨源") || otherHits != 0 {
+	if !strings.Contains(res.Error, "origin changed") || otherHits != 0 {
 		t.Fatalf("cross-origin probe should block stored key reuse: res=%+v otherHits=%d", res, otherHits)
 	}
 
 	// 6. Switching to official endpoint (empty baseUrl) is also cross-origin vs custom gateway.
 	res = probe(`{"protocol":"chat","baseUrl":"","apiKey":""}`)
-	if !strings.Contains(res.Error, "跨源") || len(res.Models) != 0 {
+	if !strings.Contains(res.Error, "origin changed") || len(res.Models) != 0 {
 		t.Fatalf("switching from custom gateway to official endpoint must block stored key reuse: %+v", res)
 	}
 
@@ -455,7 +455,7 @@ func TestApprovalHTTPEgressAndRedirectProtection(t *testing.T) {
 			APIKey:   "sk-secret",
 			Model:    "gpt-4.1-mini",
 		}, "policy", "{}")
-		if err == nil || !strings.Contains(err.Error(), "重定向") || targetHits != 0 {
+		if err == nil || !strings.Contains(err.Error(), "redirect") || targetHits != 0 {
 			t.Fatalf("approval HTTP must refuse redirect: err=%v targetHits=%d", err, targetHits)
 		}
 
@@ -466,7 +466,7 @@ func TestApprovalHTTPEgressAndRedirectProtection(t *testing.T) {
 			h.probeApprovalReviewModels(c)
 			var res cliModelProbeResult
 			_ = json.Unmarshal(rec.Body.Bytes(), &res)
-			if !strings.Contains(res.Error, "重定向") || targetHits != 0 {
+			if !strings.Contains(res.Error, "redirect") || targetHits != 0 {
 				t.Fatalf("probe %s must refuse redirect: res=%+v targetHits=%d", proto, res, targetHits)
 			}
 		}
@@ -551,7 +551,7 @@ func TestApprovalHTTPEgressAndRedirectProtection(t *testing.T) {
 		hProbe.probeApprovalReviewModels(cProbe)
 		var probeRes cliModelProbeResult
 		_ = json.Unmarshal(recProbe.Body.Bytes(), &probeRes)
-		if !strings.Contains(probeRes.Error, "重定向") || targetHits != 0 {
+		if !strings.Contains(probeRes.Error, "redirect") || targetHits != 0 {
 			t.Fatalf("probe on truncated 3xx response must reject redirect before body read: res=%+v targetHits=%d", probeRes, targetHits)
 		}
 
@@ -577,7 +577,7 @@ func TestApprovalHTTPEgressAndRedirectProtection(t *testing.T) {
 			Messages:  []assistantMessage{{Role: "user", AuthorID: u.ID, Content: "保存规则"}},
 		}, u, nil)
 		res := reviewer(withApprovalActionSource(context.Background(), approvalSourceBuiltinPlatform), "rules_save", "保存规则", map[string]any{"body": map[string]any{"id": "r1"}})
-		if res.allows() || res.Outcome != "unavailable" || !strings.Contains(res.Rationale, "出站策略") || cliCalls != 0 {
+		if res.allows() || res.Outcome != "unavailable" || !strings.Contains(res.Rationale, "egress policy") || cliCalls != 0 {
 			t.Fatalf("egress block in custom API must abort candidate fallback: res=%+v cliCalls=%d", res, cliCalls)
 		}
 

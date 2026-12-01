@@ -593,8 +593,8 @@ func TestStartInsertsLeasedRunAndBlocksOtherResume(t *testing.T) {
 	}
 }
 
-// 回归：run 绑在已下线的 host 上时，worker 仍然要认取消请求。API 进程执行被
-// 关闭，Engine.Cancel 拿不到租约只能静默返回，没人结算 run 就永远是 running。
+// Regression: when a run is bound to an offline host, the worker must still honor cancel requests. API-process execution was
+// shut down, Engine.Cancel could not take the lease and returned silently, and with nobody settling the run it stayed running forever.
 func TestResumeSettlesCancelForRetiredWorkspaceBind(t *testing.T) {
 	t.Parallel()
 	s, _ := repo.OpenTest()
@@ -614,7 +614,7 @@ func TestResumeSettlesCancelForRetiredWorkspaceBind(t *testing.T) {
 	}
 }
 
-// 没有取消/暂停请求时，绑定 host 仍有存活 worker 的 run 不能被接管执行。
+// Without cancel/pause requests, runs whose bound host still has a live worker must not be taken over for execution.
 func TestResumeStillSkipsLiveForeignWorkspaceBindWithoutRequest(t *testing.T) {
 	t.Parallel()
 	s, _ := repo.OpenTest()

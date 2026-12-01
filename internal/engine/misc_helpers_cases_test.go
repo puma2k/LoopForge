@@ -107,7 +107,7 @@ func TestObservabilityFilteringCoalescingAndFormattingBranches(t *testing.T) {
 	if isNoisyWorkerLog(domain.TelemetryEvent{Level: "error", Category: "tool", Phase: "finish"}) {
 		t.Fatal("error log marked noisy")
 	}
-	for _, message := range []string{"工具完成", "工具完成 Bash", "Bash 完成", "Read 结果: ok"} {
+	for _, message := range []string{"Tool finished", "工具完成", "工具完成 Bash", "Bash finished", "Bash 完成", "Read 结果: ok"} {
 		if !toolCompletionMessage(message) {
 			t.Fatalf("completion not detected: %q", message)
 		}
@@ -173,7 +173,7 @@ func TestRepositoryPatchParsingAndGateResultErrors(t *testing.T) {
 	if _, err := readGateResultFrom(workspaceOutputs(workspace), "gate.json"); err == nil {
 		t.Fatal("invalid gate JSON accepted")
 	}
-	if formatElapsedCN(2*time.Hour) != "120 分钟" {
+	if formatElapsedCN(2*time.Hour) != "120 min" {
 		t.Fatal("long elapsed formatting")
 	}
 }
@@ -489,12 +489,12 @@ func TestPromptObservabilityAlignAndResumeRemainingBranches(t *testing.T) {
 		Nodes: map[string]*domain.NodeRun{"review": {Feedback: "fix"}},
 	}
 	prompt := applyPromptPlaceholders(nil, domain.WorkflowDefinition{ID: "issue-flow"}, node, role, run)
-	if !strings.Contains(prompt, "https://ci/current") || !strings.Contains(prompt, "人工补充上下文") {
+	if !strings.Contains(prompt, "https://ci/current") || !strings.Contains(prompt, "Human-provided context") {
 		t.Fatalf("prompt=%q", prompt)
 	}
 	run.Repository.PipelineURLPattern = ""
 	run.Repository.PipelineProjectID, run.Repository.PipelineDefID = 12, 34
-	if prompt = applyPromptPlaceholders(nil, domain.WorkflowDefinition{}, node, role, run); !strings.Contains(prompt, "未配置 Pipeline") {
+	if prompt = applyPromptPlaceholders(nil, domain.WorkflowDefinition{}, node, role, run); !strings.Contains(prompt, "Pipeline not configured") {
 		t.Fatalf("pipeline prompt=%q", prompt)
 	}
 	continued := domain.Run{
@@ -541,7 +541,7 @@ func TestPromptObservabilityAlignAndResumeRemainingBranches(t *testing.T) {
 		{errors.New("ordinary"), "human"},
 		{nil, ""},
 	} {
-		if got := buildLoopRetro(retroRun, "node", 2, tc.err, tc.strategy); !strings.Contains(got, "Loop 复盘") {
+		if got := buildLoopRetro(retroRun, "node", 2, tc.err, tc.strategy); !strings.Contains(got, "Loop retrospective") {
 			t.Fatalf("retro=%q", got)
 		}
 	}

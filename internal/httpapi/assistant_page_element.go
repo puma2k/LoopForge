@@ -24,7 +24,7 @@ const pageElementStyleLimit = 32
 
 func pageElementContext(ref domain.AssistantReference) (domain.AssistantReference, string, error) {
 	if !pageElementIDPattern.MatchString(ref.ID) || ref.Element == nil {
-		return ref, "", fmt.Errorf("页面元素引用无效")
+		return ref, "", fmt.Errorf("Invalid page element reference")
 	}
 	in := ref.Element
 	e := &domain.AssistantPageElement{
@@ -60,7 +60,7 @@ func pageElementContext(ref domain.AssistantReference) (domain.AssistantReferenc
 	}
 	canonical := domain.AssistantReference{Type: pageElementReference, ID: ref.ID, Name: name, Element: e}
 	raw, _ := json.Marshal(e)
-	text := "用户在对话侧栏的原生预览里选中的页面元素「" + name + "」，说明这一轮要改的位置。" +
-		"有 source/component 时先按它找代码；需要核对时用 workbench_browser 打开 url 并按 selector 查看。元素信息：" + string(raw)
+	text := "Page element the user selected in the conversation sidebar native preview \"" + name + "\", describing what to change this turn." +
+		"When source/component is present, find code from it first; when verification is needed, open url with workbench_browser and inspect via selector. Element info: " + string(raw)
 	return canonical, text, nil
 }

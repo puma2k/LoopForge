@@ -146,7 +146,7 @@ func TestBrowserStreamPushesFramesAndRunsCommands(t *testing.T) {
 	if err := watcher.WriteJSON(domain.BrowserRequest{Operation: "navigate", URL: page.URL + "/outsider"}); err != nil {
 		t.Fatal(err)
 	}
-	if msg, _ := next(watcher, func(m *browserStreamMessage) bool { return m.Type == "error" }); !strings.Contains(msg.Error, "无权") {
+	if msg, _ := next(watcher, func(m *browserStreamMessage) bool { return m.Type == "error" }); !strings.Contains(msg.Error, "does not have permission") {
 		t.Fatalf("outsider control: %+v", msg)
 	}
 }

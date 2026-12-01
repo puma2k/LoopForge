@@ -14,13 +14,13 @@ func (h *runnersHandlers) runnerTaskProjectCredentialEnv(ctx context.Context, ta
 	}
 	run, ok := h.repo.RunState(task.RunID)
 	if !ok || !slices.Equal(task.ProjectCredentialIDs, run.WorkflowSnapshot.ProjectCredentialIDs) {
-		return nil, fmt.Errorf("任务的项目凭据绑定已失效，请重试")
+		return nil, fmt.Errorf("The project credential binding for the task has expired, please try again")
 	}
 	if task.LeaseOwner != runner.ID || task.RunnerID != runner.ID || run.ExecutionContext.ExecutionRunnerID != runner.ID {
-		return nil, fmt.Errorf("任务执行机器与运行绑定不一致")
+		return nil, fmt.Errorf("The task execution machine is inconsistent with the running binding")
 	}
 	if !runner.SupportsProjectCredentials() {
-		return nil, fmt.Errorf("执行机器需升级至 %s 才能使用项目凭据", domain.RunnerVersionProjectCredentials)
+		return nil, fmt.Errorf("The execution machine needs to be upgraded to %s to use project credentials", domain.RunnerVersionProjectCredentials)
 	}
 	return h.engine.ResolveRunProjectCredentialEnv(ctx, run)
 }

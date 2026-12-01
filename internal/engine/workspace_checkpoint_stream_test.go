@@ -66,7 +66,7 @@ func TestConversationWorkspaceSurvivingDirectoryRequiresSavedChecksum(t *testing
 	if err := e.repo.DB.Model(&repo.WorkspaceCheckpoint{}).Where("run_id = ?", id).Update("sha256", "invalid").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := e.RestoreConversationWorkspaceIfNeeded(context.Background(), id); err == nil || !strings.Contains(err.Error(), "校验失败") {
+	if err := e.RestoreConversationWorkspaceIfNeeded(context.Background(), id); err == nil || !strings.Contains(err.Error(), "validation failed") {
 		t.Fatal("surviving directory bypassed corrupt snapshot", err)
 	}
 	content, _ := os.ReadFile(filepath.Join(root, "README.md"))

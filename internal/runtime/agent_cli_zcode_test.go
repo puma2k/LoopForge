@@ -439,7 +439,7 @@ func TestZCodeTranslatorFailureDetails(t *testing.T) {
 	if !strings.Contains(last, `"result":"overloaded"`) || !strings.Contains(last, `"is_error":true`) {
 		t.Fatalf("failure: %v", lines)
 	}
-	if lines := NewAgentCLITranslator(AgentCLIZCode)(`{"type":"turn.failed","payload":{"error":{}}}`); !strings.Contains(lines[len(lines)-1], "ZCode 本轮执行失败") {
+	if lines := NewAgentCLITranslator(AgentCLIZCode)(`{"type":"turn.failed","payload":{"error":{}}}`); !strings.Contains(lines[len(lines)-1], "ZCode failed for this turn") {
 		t.Fatalf("empty failure: %v", lines)
 	}
 	if lines := translate("not json"); lines != nil {

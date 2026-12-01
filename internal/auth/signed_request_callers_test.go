@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// assertSignedRIORequest 校验请求带有正确的 RIO 网关签名头和期望的 Accept 头。
+// assertSignedRIORequest checks the request has the expected RIO gateway signature headers and Accept header.
 func assertSignedRIORequest(t *testing.T, r *http.Request, paasID, token, wantAccept string) {
 	t.Helper()
 	if r.Method != http.MethodGet {
@@ -63,7 +63,7 @@ func TestFetchPhotoSendsSignedImageRequest(t *testing.T) {
 	}
 }
 
-// 构造请求失败（非法 AuthHost）时：ExchangeCode 降级为访客，FetchPhoto 返回包装后的错误且不缓存。
+// When building the request fails (invalid AuthHost): ExchangeCode degrades to Guest; FetchPhoto returns a wrapped error and does not cache.
 func TestSignedRequestBuildFailureAtCallers(t *testing.T) {
 	cfg := Config{PaaSID: "p", AppToken: "t", AuthHost: "http://bad host\x7f", AuthURI: "/auth", PhotoURI: "/photo"}
 	c := NewClient(cfg)

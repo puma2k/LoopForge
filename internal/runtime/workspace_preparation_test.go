@@ -129,7 +129,7 @@ func TestPreparationFailureIncludesBoundedOutputTailAndPreservesExitError(t *tes
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 7 {
 		t.Fatalf("lost original command failure: %v", err)
 	}
-	if !strings.Contains(err.Error(), "恢复工作区 建立索引：exit status 7") || !strings.Contains(err.Error(), detail) {
+	if !strings.Contains(err.Error(), "restore workspace 建立索引: exit status 7") || !strings.Contains(err.Error(), detail) {
 		t.Fatalf("missing actionable failure detail: %v", err)
 	}
 	if !strings.Contains(err.Error(), "In Filesystem.php line 303:") || strings.Contains(err.Error(), "--dependency-option") {
@@ -253,7 +253,7 @@ func TestPreparationMissingSameEnvironmentReceiptBlocksWithoutReplaying(t *testi
 	}
 	for i := 0; i < 2; i++ {
 		state, err := EnsureWorkspacePreparation(ctx, sb, wf, nil, nil)
-		if err == nil || !state.ReplayBlocked || !strings.Contains(err.Error(), "执行记录") {
+		if err == nil || !state.ReplayBlocked || !strings.Contains(err.Error(), "execution record") {
 			t.Fatal(state, err)
 		}
 	}

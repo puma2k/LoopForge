@@ -118,7 +118,7 @@ func TestOrderNodesByEdgesFollowsExecutionOrder(t *testing.T) {
 	workflow := domain.WorkflowDefinition{
 		ID: "wf-order", Nodes: []domain.WorkflowNode{
 			{ID: "grep", Name: "Zevc-Grep索引建立"},
-			{ID: "design", Name: "方案设计"},
+			{ID: "design", Name: "Solution design"},
 			{ID: "env", Name: "准备环境"},
 			{ID: "dev", Name: "开发实践"},
 		},
@@ -131,7 +131,7 @@ func TestOrderNodesByEdgesFollowsExecutionOrder(t *testing.T) {
 	issue := domain.Issue{ID: "iss-order", ProjectID: "p1", Kind: "requirement", WorkflowID: workflow.ID}
 	snap := BuildRequirementSnapshot(issue, domain.Project{}, nil, nil, map[string]domain.WorkflowDefinition{workflow.ID: workflow}, time.Now().UTC())
 	got := snap.Lanes[0].Stages
-	want := []string{"准备环境", "Zevc-Grep索引建立", "方案设计", "开发实践"}
+	want := []string{"准备环境", "Zevc-Grep索引建立", "Solution design", "开发实践"}
 	if len(got) != len(want) {
 		t.Fatalf("stages=%d", len(got))
 	}

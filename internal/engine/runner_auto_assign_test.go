@@ -365,7 +365,7 @@ func TestAutoAssignRequiresResponsibleUsersCredentials(t *testing.T) {
 	wf.ID, wf.ProjectID = "auto-with-agent", f.ec.ProjectID
 	wf.Nodes = []domain.WorkflowNode{{ID: "work", Name: "Agent work", Type: "agent", AgentID: "auto-agent"}}
 	f.putWorkflow(wf)
-	if _, err := f.e.StartWithRepositoriesContext(wf.ID, "", nil, f.ec); err == nil || !strings.Contains(err.Error(), "执行器凭据") {
+	if _, err := f.e.StartWithRepositoriesContext(wf.ID, "", nil, f.ec); err == nil || !strings.Contains(err.Error(), "executor credentials") {
 		t.Fatalf("another machine's CLI login qualified: %v", err)
 	}
 	if _, err := f.s.UpdateUserCredentials(1, repo.UserCredentialUpdate{CodexAPIKey: "auto-assign-fixture-key"}); err != nil {
@@ -408,14 +408,14 @@ func TestAutoAssignOfflineGraceAndRevocation(t *testing.T) {
 	}
 	f.e.promoteQueuedRuns()
 	f.state(recent.ID, "queued")
-	if got := f.state(older.ID, "failed"); got.AdmissionState != "unstarted" || !strings.Contains(got.Events[len(got.Events)-1].Message, "2 分钟") {
+	if got := f.state(older.ID, "failed"); got.AdmissionState != "unstarted" || !strings.Contains(got.Events[len(got.Events)-1].Message, "2 min") {
 		t.Fatalf("offline queue did not explain the timeout: %+v", got)
 	}
 	if err := f.s.SetRunnerSharedProjects(runner.ID, runner.OwnerUserID, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.e.promoteQueuedRuns()
-	if got := f.state(recent.ID, "failed"); !strings.Contains(got.Events[len(got.Events)-1].Message, "已无兼容") {
+	if got := f.state(recent.ID, "failed"); !strings.Contains(got.Events[len(got.Events)-1].Message, "no compatible") {
 		t.Fatalf("revoked queue did not fail immediately: %+v", got)
 	}
 	if f.s.ResolveRunnerDefaults(f.ec.ResponsibleUserID, f.ec.ProjectID).ProjectRunnerMode != domain.RunnerSelectionModeAuto {
@@ -471,7 +471,7 @@ func TestAutoAssignOfflineGraceStartsWhenBusyRunnerDisconnects(t *testing.T) {
 			f.sweepAt(disconnectedAt.Add(autoAssignOfflineGrace + time.Second))
 			failed := f.state(waiting.ID, "failed")
 			event := failed.Events[len(failed.Events)-1]
-			if event.Type != domain.RunEventFailed || !strings.Contains(event.Message, "离线超过 2 分钟") {
+			if event.Type != domain.RunEventFailed || !strings.Contains(event.Message, "offline for more than 2 minutes") {
 				t.Fatalf("unexpected failure event: %+v", event)
 			}
 		})

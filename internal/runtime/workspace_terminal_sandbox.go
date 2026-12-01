@@ -53,14 +53,14 @@ func sandboxTerminalCommand(ctx context.Context, sandbox Sandbox) (*exec.Cmd, st
 
 func sandboxTerminalCommandWithBinding(ctx context.Context, sandbox Sandbox, https map[string]domain.GitHTTPExecutionCredential, bind func(*CommandSpec) error) (*exec.Cmd, string, error) {
 	if sandbox == nil {
-		return nil, "", fmt.Errorf("工作区执行环境不可用")
+		return nil, "", fmt.Errorf("Workspace execution environment unavailable")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
 	}
 	workspace := sandbox.Workspace()
 	if info, err := os.Stat(workspace); err != nil || !info.IsDir() {
-		return nil, "", fmt.Errorf("工作区不可用")
+		return nil, "", fmt.Errorf("Workspace unavailable")
 	}
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
@@ -143,7 +143,7 @@ func sandboxTerminalCommandBound(ctx context.Context, sandbox Sandbox, command C
 		}
 		return s.terminalCommand(command), nil
 	default:
-		return nil, fmt.Errorf("工作区沙箱不支持交互终端；不能降级为宿主机终端")
+		return nil, fmt.Errorf("Workspace sandbox does not support interactive terminals; cannot fall back to a host terminal")
 	}
 }
 

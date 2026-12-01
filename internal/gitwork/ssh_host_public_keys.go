@@ -16,7 +16,7 @@ const (
 // comments so that only the key type and blob reach known_hosts.
 func NormalizeSSHHostPublicKeys(input string) (string, []string, error) {
 	if len(input) > MaxSSHHostPublicKeyBytes {
-		return "", nil, fmt.Errorf("SSH 主机公钥不能超过 16 KiB")
+		return "", nil, fmt.Errorf("SSH host public keys cannot exceed 16 KiB")
 	}
 	var publicKeys strings.Builder
 	var fingerprints []string
@@ -28,10 +28,10 @@ func NormalizeSSHHostPublicKeys(input string) (string, []string, error) {
 		}
 		key, _, options, _, err := ssh.ParseAuthorizedKey([]byte(line))
 		if err != nil || len(options) != 0 || strings.Fields(line)[0] != key.Type() {
-			return "", nil, fmt.Errorf("请输入 OpenSSH 格式的主机公钥，每行一把，例如以 ssh-ed25519 开头")
+			return "", nil, fmt.Errorf("Enter OpenSSH host public keys, one per line, for example starting with ssh-ed25519")
 		}
 		if _, certificate := key.(*ssh.Certificate); certificate {
-			return "", nil, fmt.Errorf("请输入服务器主机公钥")
+			return "", nil, fmt.Errorf("Enter the server host public key")
 		}
 		fingerprint := ssh.FingerprintSHA256(key)
 		if seen[fingerprint] {
@@ -41,11 +41,11 @@ func NormalizeSSHHostPublicKeys(input string) (string, []string, error) {
 		publicKeys.Write(ssh.MarshalAuthorizedKey(key))
 		fingerprints = append(fingerprints, fingerprint)
 		if len(fingerprints) > maxSSHHostPublicKeys {
-			return "", nil, fmt.Errorf("每个 SSH 主机最多可登记 %d 把公钥", maxSSHHostPublicKeys)
+			return "", nil, fmt.Errorf("At most %d public keys can be registered per SSH host", maxSSHHostPublicKeys)
 		}
 	}
 	if len(fingerprints) == 0 {
-		return "", nil, fmt.Errorf("请输入 SSH 主机公钥")
+		return "", nil, fmt.Errorf("Enter SSH host public keys")
 	}
 	return strings.TrimSpace(publicKeys.String()), fingerprints, nil
 }

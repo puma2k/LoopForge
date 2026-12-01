@@ -91,7 +91,7 @@ func TestRegisterRejectsConfiguredPlatformAdmin(t *testing.T) {
 		t.Fatalf("setup with a configured admin: %d %s", w.Code, w.Body.String())
 	}
 	w = call("POST", "/api/auth/register", `{"login":"alice","password":"a-long-enough-password"}`)
-	if w.Code != 403 || !strings.Contains(w.Body.String(), "账号命令") {
+	if w.Code != 403 || !strings.Contains(w.Body.String(), "account command") {
 		t.Fatalf("configured admin register: %d %s", w.Code, w.Body.String())
 	}
 	w = call("POST", "/api/auth/register", `{"login":"bob","password":"a-long-enough-password"}`)

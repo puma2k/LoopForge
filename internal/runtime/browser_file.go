@@ -61,11 +61,11 @@ var workspaceFileExec = func(ctx context.Context, container, file string) ([]byt
 
 func handleWorkspaceFile(ctx context.Context, runID, file string) (domain.BrowserState, error) {
 	if !strings.HasPrefix(file, "/") || strings.ContainsRune(file, 0) {
-		return domain.BrowserState{}, errors.New("无效的工作区文件路径")
+		return domain.BrowserState{}, errors.New("Invalid workspace file path")
 	}
 	endpoint, ok := devServerLookup(ctx, runID)
 	if !ok {
-		return domain.BrowserState{Available: false, Reason: "Agent 浏览器尚未启动：工作区文件预览需要它所在的执行环境"}, nil
+		return domain.BrowserState{Available: false, Reason: "Agent browser has not started: workspace file preview needs its execution environment"}, nil
 	}
 	var (
 		body []byte
@@ -75,12 +75,12 @@ func handleWorkspaceFile(ctx context.Context, runID, file string) (domain.Browse
 	if endpoint.Kind == "docker" {
 		body, code, err = workspaceFileExec(ctx, endpoint.Container, file)
 	} else if endpoint.Workspace == "" {
-		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "无法确定 Agent 浏览器的工作区目录"}, nil
+		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "Unable to determine the Agent browser workspace directory"}, nil
 	} else {
 		body, code = serveWorkspaceFile(endpoint.Workspace, file, DevServerBodyLimit)
 	}
 	if err != nil {
-		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "读取工作区文件失败：" + err.Error()}, nil
+		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: "Failed to read workspace file: " + err.Error()}, nil
 	}
 	text := func(status int, message string) (domain.BrowserState, error) {
 		return domain.BrowserState{Available: true, Kind: endpoint.Kind, HTTP: &domain.BrowserHTTPResponse{
@@ -90,16 +90,16 @@ func handleWorkspaceFile(ctx context.Context, runID, file string) (domain.Browse
 	switch code {
 	case workspaceFileOK:
 	case workspaceFileMissing:
-		return text(http.StatusNotFound, "文件不存在："+file)
+		return text(http.StatusNotFound, "File does not exist: "+file)
 	case workspaceFileOutside:
-		return text(http.StatusForbidden, "只能预览工作区内的文件")
+		return text(http.StatusForbidden, "Only files inside the workspace can be previewed")
 	case workspaceFileDirectory:
 		// The gateway adds the slash, so relative links resolve in the directory.
 		return domain.BrowserState{Available: true, Kind: endpoint.Kind, HTTP: &domain.BrowserHTTPResponse{Status: http.StatusMovedPermanently}}, nil
 	case workspaceFileNoIndexHTML:
-		return text(http.StatusNotFound, "目录下没有 index.html："+file)
+		return text(http.StatusNotFound, "No index.html under the directory: "+file)
 	case workspaceFileTooLarge:
-		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("文件超过 %d MB，预览暂不支持", DevServerBodyLimit>>20)}, nil
+		return domain.BrowserState{Available: true, Kind: endpoint.Kind, Reason: fmt.Sprintf("File exceeds %d MB; preview is not supported yet", DevServerBodyLimit>>20)}, nil
 	}
 	name := file
 	if strings.HasSuffix(name, "/") {

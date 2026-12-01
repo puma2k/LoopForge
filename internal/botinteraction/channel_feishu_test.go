@@ -136,7 +136,7 @@ func TestFeishuVerifyAndReplyClassification(t *testing.T) {
 	}
 	for code, want := range map[int]SendOutcome{99991400: NotDelivered, 99991663: NotDelivered, 230002: Rejected, 230011: Rejected} {
 		api.replyCode = code
-		if got := conn.Reply(context.Background(), msg); got.Outcome != want || !strings.Contains(got.SafeDetail, "错误码") {
+		if got := conn.Reply(context.Background(), msg); got.Outcome != want || !strings.Contains(got.SafeDetail, "error code") {
 			t.Errorf("code %d = %+v", code, got)
 		}
 	}

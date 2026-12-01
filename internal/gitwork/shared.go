@@ -26,25 +26,25 @@ import (
 func MergeWorkIntoSharedBranch(ctx context.Context, workspace, workBranch, targetBranch string) (string, []string, error) {
 	workBranch, targetBranch = strings.TrimSpace(workBranch), strings.TrimSpace(targetBranch)
 	if workBranch == "" || targetBranch == "" {
-		return "", nil, fmt.Errorf("直推共享分支需要工作分支和目标分支")
+		return "", nil, fmt.Errorf("Direct-push to a shared branch requires a work branch and a target branch")
 	}
 	if workBranch == targetBranch {
-		return "", nil, fmt.Errorf("工作分支 %s 就是共享分支本身，不能直推", workBranch)
+		return "", nil, fmt.Errorf("Work branch %s is the shared branch itself; cannot direct-push", workBranch)
 	}
 	if _, err := os.Stat(filepath.Join(workspace, ".git")); err != nil {
-		return "", nil, fmt.Errorf("%s 不是 git 检出", workspace)
+		return "", nil, fmt.Errorf("%s is not a git checkout", workspace)
 	}
 	if _, err := C(ctx, workspace, "rev-parse", "--verify", "refs/heads/"+workBranch); err != nil {
-		return "", nil, fmt.Errorf("本地没有工作分支 %s", workBranch)
+		return "", nil, fmt.Errorf("Local work branch %s does not exist", workBranch)
 	}
 	ref := "+refs/heads/" + targetBranch + ":refs/remotes/origin/" + targetBranch
 	if _, err := C(ctx, workspace, "fetch", "origin", ref); err != nil {
-		return "", nil, fmt.Errorf("拉取共享分支 %s 失败（目标分支需已存在且当前账号有权限）: %w", targetBranch, err)
+		return "", nil, fmt.Errorf("Failed to fetch shared branch %s (target branch must already exist and this account needs access): %w", targetBranch, err)
 	}
 	expected, ok := RevParse(ctx, workspace, "refs/remotes/origin/"+targetBranch)
 	expected = strings.TrimSpace(expected)
 	if !ok || expected == "" {
-		return "", nil, fmt.Errorf("共享分支 %s 在远端不存在，直推不会新建共享分支", targetBranch)
+		return "", nil, fmt.Errorf("Shared branch %s does not exist on the remote; direct push will not create a shared branch", targetBranch)
 	}
 	tmp, err := os.MkdirTemp("", "agentflow-shared-")
 	if err != nil {
@@ -52,7 +52,7 @@ func MergeWorkIntoSharedBranch(ctx context.Context, workspace, workBranch, targe
 	}
 	defer os.RemoveAll(tmp)
 	if out, err := C(ctx, workspace, "worktree", "add", "--detach", tmp, expected); err != nil {
-		return "", nil, fmt.Errorf("建立临时工作树失败: %w: %s", err, strings.TrimSpace(out))
+		return "", nil, fmt.Errorf("Failed to create temporary worktree: %w: %s", err, strings.TrimSpace(out))
 	}
 	defer func() {
 		_, _ = C(context.Background(), workspace, "worktree", "remove", "--force", tmp)
@@ -64,18 +64,18 @@ func MergeWorkIntoSharedBranch(ctx context.Context, workspace, workBranch, targe
 		if len(conflicts) > 0 {
 			return "", conflicts, nil
 		}
-		return "", nil, fmt.Errorf("合并 %s 到 %s 失败: %w: %s", workBranch, targetBranch, err, strings.TrimSpace(out))
+		return "", nil, fmt.Errorf("Failed to merge %s into %s: %w: %s", workBranch, targetBranch, err, strings.TrimSpace(out))
 	}
 	head, ok := RevParse(ctx, tmp, "HEAD")
 	head = strings.TrimSpace(head)
 	if !ok || head == "" {
-		return "", nil, fmt.Errorf("无法解析 %s 合并后的提交", targetBranch)
+		return "", nil, fmt.Errorf("Could not resolve the merge commit for %s", targetBranch)
 	}
 	if head == expected {
 		return "", nil, nil
 	}
 	if _, err := C(ctx, tmp, "merge-base", "--is-ancestor", expected, head); err != nil {
-		return "", nil, fmt.Errorf("合并结果不是 %s 的快进，拒绝覆盖", targetBranch)
+		return "", nil, fmt.Errorf("Merge result is not a fast-forward of %s; refusing to overwrite", targetBranch)
 	}
 	pushArgs := []string{
 		"push",
@@ -97,11 +97,11 @@ func MergeWorkIntoSharedBranch(ctx context.Context, workspace, workBranch, targe
 		}
 		lowered := strings.ToLower(pushErr.Error())
 		if IsNonFastForward(pushErr) || strings.Contains(lowered, "stale info") || strings.Contains(lowered, "remote rejected") {
-			return "", nil, fmt.Errorf("共享分支 %s 已被别人推送，拒绝覆盖（重新提交即可基于最新分支再合一次）: %w", targetBranch, pushErr)
+			return "", nil, fmt.Errorf("Shared branch %s was pushed by someone else; refusing to overwrite (resubmit to merge onto the latest branch): %w", targetBranch, pushErr)
 		}
 	}
 	if pushErr != nil {
-		return "", nil, fmt.Errorf("推送共享分支 %s 失败: %w", targetBranch, pushErr)
+		return "", nil, fmt.Errorf("Failed to push shared branch %s: %w", targetBranch, pushErr)
 	}
 	_, _ = C(ctx, workspace, "update-ref", "refs/remotes/origin/"+targetBranch, head)
 	return head, nil, nil

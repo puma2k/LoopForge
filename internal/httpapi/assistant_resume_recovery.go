@@ -15,11 +15,11 @@ func (h *assistantHandlers) freshPhasePrompt(req assistantRequest, sourceRoot st
 	prompt := h.turnPrompt(req, sourceRoot, false)
 	if switches > 0 {
 		// The fresh session has no record of the switch it continues from.
-		prompt += "\n本轮之前的阶段已执行过操作。先核对工作区实际文件与状态，避免重复执行。"
+		prompt += "\nEarlier phases this turn already ran operations. Check real workspace files and state first to avoid duplicates."
 		if req.workspaceMode {
-			prompt += "本轮已经进入工作区模式，你现在就在工作区里：直接用原生文件与命令工具继续，不要再调用 workbench_workspace_open 或 workbench_platform_mode，除非任务确实需要换运行环境或回到平台管理。"
+			prompt += "This turn is already in workspace mode and you are in the workspace now: continue with native file and command tools. Do not call workbench_workspace_open or workbench_platform_mode again unless the task truly needs another runtime environment or a return to platform management."
 		} else {
-			prompt += "本轮已经切回平台模式：直接用平台工具继续，不要为重做上一阶段的操作再切换模式。"
+			prompt += "This turn is already back in platform mode: continue with platform tools; do not switch modes again just to redo the previous phase."
 		}
 	}
 	return prompt
@@ -69,9 +69,9 @@ func assistantResumeRecoverable(ctx context.Context, err error) bool {
 	return failure.Code == "MISSING_RESULT" || failure.Code == "CLI_EXIT_NONZERO"
 }
 
-const assistantWorkspaceFallbackStatus = "工作区启动失败，已回到平台模式，继续本轮对话。"
+const assistantWorkspaceFallbackStatus = "Workspace failed to start; returned to platform mode and continuing this turn."
 
-const assistantWorkspaceFallbackPrompt = "工作区启动失败。本轮请用平台工具继续处理用户请求，如实说明仍需工作区的步骤。后续轮次有需要时可重新打开工作区。"
+const assistantWorkspaceFallbackPrompt = "Workspace failed to start. Continue this turn with platform tools and honestly state steps that still need a workspace. You can reopen a workspace in later turns if needed."
 
 // Recovery requires a workspace-specific failure and confirmation that the
 // CLI did not run. A lost runner response cannot provide that confirmation.

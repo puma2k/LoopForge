@@ -160,7 +160,7 @@ func TestAssistantPlatformReadsCurrentProjectIssues(t *testing.T) {
 	if !strings.Contains(listed, `"items"`) || !strings.Contains(listed, `"hasMore"`) {
 		t.Fatalf("issues_list should paginate: %s", listed)
 	}
-	if _, err := h.callAssistantPlatform(context.Background(), user, "platform", assistantMCPCall{Tool: "issues_get", Arguments: map[string]any{"path": map[string]any{"id": "iss-other"}}}); err == nil || !strings.Contains(err.Error(), "当前项目") {
+	if _, err := h.callAssistantPlatform(context.Background(), user, "platform", assistantMCPCall{Tool: "issues_get", Arguments: map[string]any{"path": map[string]any{"id": "iss-other"}}}); err == nil || !strings.Contains(err.Error(), "current project") {
 		t.Fatalf("foreign issues_get should be rejected: %v", err)
 	}
 	if _, err := h.callAssistantPlatform(context.Background(), user, "platform", assistantMCPCall{Tool: "issues_save"}); err == nil || !strings.Contains(err.Error(), "drafts") {
@@ -213,7 +213,7 @@ func TestAssistantScheduledWritesApplyIssuePatches(t *testing.T) {
 		t.Fatalf("partial issues_save should merge: %+v", got)
 	}
 	deferCtx := withAssistantExecMode(context.Background(), assistantExecMode{AutoWrite: true, DeferSOP: true})
-	if _, err := h.callAssistantPlatform(deferCtx, user, "platform", assistantMCPCall{Tool: "issues_dispatch", Arguments: map[string]any{"path": map[string]any{"id": "iss-triage"}}}); err == nil || !strings.Contains(err.Error(), "提示词执行结束后") {
+	if _, err := h.callAssistantPlatform(deferCtx, user, "platform", assistantMCPCall{Tool: "issues_dispatch", Arguments: map[string]any{"path": map[string]any{"id": "iss-triage"}}}); err == nil || !strings.Contains(err.Error(), "after the prompt finishes") {
 		t.Fatalf("combined job must defer dispatch: %v", err)
 	}
 }
@@ -239,10 +239,10 @@ func TestScheduledTaskKeepsPlaintextAndDoesNotParseJSON(t *testing.T) {
 	}
 	api := New(st, engine.New(st, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces"))), tracker.NewService(), "", "")
 	h := &assistantHandlers{deps: &deps{repo: st}, api: api, generate: func(ctx context.Context, prompt string, u domain.User) (string, error) {
-		if strings.Contains(prompt, "drafts=[]") || strings.Contains(prompt, "走 mcpCalls") || strings.Contains(prompt, "只用 message") {
+		if strings.Contains(prompt, "drafts=[]") || strings.Contains(prompt, "mcpCalls") || strings.Contains(prompt, "message only") {
 			t.Fatalf("native scheduled prompt should not mention JSON protocol: %s", prompt)
 		}
-		if !strings.Contains(prompt, "agentflow__") && !strings.Contains(prompt, "直接调用") {
+		if !strings.Contains(prompt, "agentflow__") && !strings.Contains(prompt, "call") {
 			t.Fatalf("native scheduled prompt should tell the model to call platform MCP: %s", prompt)
 		}
 		return `{"message":"should not parse","drafts":[{"tool":"issues_save","body":{"id":"iss-native","title":"hijacked"}}]}`, nil

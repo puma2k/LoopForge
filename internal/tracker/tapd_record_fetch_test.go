@@ -17,9 +17,9 @@ func TestPickTAPDRecord(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ kind, want string }{
-		{"story", "未找到 TAPD 需求 9999"},
-		{"bug", "未找到 TAPD 缺陷 9999"},
-		{"task", "未找到 TAPD 任务 9999"},
+		{"story", "TAPD story 9999 not found"},
+		{"bug", "TAPD bug 9999 not found"},
+		{"task", "TAPD task 9999 not found"},
 	} {
 		if _, err := pickTAPDRecord(raw, tc.kind, "9999"); err == nil || err.Error() != tc.want {
 			t.Fatalf("kind=%s err=%v, want %q", tc.kind, err, tc.want)

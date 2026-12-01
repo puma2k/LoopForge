@@ -13,7 +13,7 @@ func evolutionAutoEnabled() bool {
 
 func privateEvolutionAsset(asset evoAsset, projectID string) error {
 	if asset.Global || asset.ProjectID == "" || asset.ProjectID != projectID {
-		return evoConflict("当前仅支持当前项目的私有角色和规则；共享或平台资产仅供诊断，请先复制为项目私有资产")
+		return evoConflict("Currently only the private roles and rules of the current project are supported; shared or platform assets are for diagnosis only, please copy them as project private assets first")
 	}
 	return nil
 }

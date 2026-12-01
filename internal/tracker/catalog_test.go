@@ -119,7 +119,7 @@ func TestBindProjectOwnerTrackerMCPUsesOnlyTargetProjectCredential(t *testing.T)
 func TestBindProjectOwnerTrackerMCPRejectsConfiguredURLWithoutCredential(t *testing.T) {
 	cfg := domain.SyncConfig{TAPDMCPURL: "https://mcp.example.com/tapd/"}
 	got, err := bindProjectOwnerTrackerMCP("tapd", cfg, nil, "dns", domain.User{LoginName: "owner"})
-	if err == nil || !strings.Contains(err.Error(), "TAPD MCP 未配置认证") {
+	if err == nil || !strings.Contains(err.Error(), "TAPD MCP has no auth configured") {
 		t.Fatalf("err=%v", err)
 	}
 	if got.URL != cfg.TAPDMCPURL {
@@ -145,7 +145,7 @@ func TestBindProjectOwnerTrackerMCPRequiresProjectCredential(t *testing.T) {
 	_, err := bindProjectOwnerTrackerMCP("gongfeng", domain.SyncConfig{}, []domain.MCPServerDefinition{{
 		ID: "mcp-61-project-dns", MarketID: "61", ProjectID: "dns", Scope: "project", Transport: "http", URL: "https://mcp.example.com/gongfeng",
 	}}, "dns", domain.User{LoginName: "owner"})
-	if err == nil || !strings.Contains(err.Error(), "工蜂 MCP 未配置认证") || !strings.Contains(err.Error(), "Owner owner") {
+	if err == nil || !strings.Contains(err.Error(), "Gongfeng MCP has no auth configured") || !strings.Contains(err.Error(), "Owner owner") {
 		t.Fatalf("err=%v", err)
 	}
 }

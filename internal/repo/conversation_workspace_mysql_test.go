@@ -118,7 +118,7 @@ func TestMySQLConversationSandboxSelectionSerializesWithGeneration(t *testing.T)
 		saved, _ := stores[0].AssistantSession(original.UserID, id)
 		want := "second"
 		if selectionErr != nil {
-			if !strings.Contains(selectionErr.Error(), "生成期间") {
+			if !strings.Contains(selectionErr.Error(), "while generating") {
 				t.Fatal(selectionErr)
 			}
 			want = "first"

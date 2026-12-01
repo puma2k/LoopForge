@@ -70,7 +70,7 @@ func appendStreamText(acc *string, ev assistantStreamEvent) bool {
 	if ev.Text == "" {
 		return false
 	}
-	// 增量已经流过同样的文本时丢弃整段重复块。
+	// Drop a full duplicate block when the same text already streamed incrementally.
 	if ev.Full && *acc != "" && strings.Contains(*acc, strings.TrimSpace(ev.Text)) {
 		return false
 	}
@@ -241,7 +241,7 @@ func assistantLineEvents(line string) []assistantStreamEvent {
 					return []assistantStreamEvent{ev}
 				}
 			case "thinking":
-				// 每个思考块开一个新分段，避免多段思考拼进同一个框。
+				// Start a new segment for each thought block so multiple thoughts do not share one box.
 				return []assistantStreamEvent{{Kind: "thinkingStart"}}
 			}
 		}
@@ -255,13 +255,13 @@ func assistantLineEvents(line string) []assistantStreamEvent {
 				return []assistantStreamEvent{{Kind: "draftDelta", Detail: evt.Event.Delta.PartialJSON}}
 			}
 		case "text_delta":
-			// 最终回答按 token 增量流式输出（kind=answer）。
+			// Stream the final answer as token increments (kind=answer).
 			if evt.Event.Delta.Text != "" && !subAgent {
 				return []assistantStreamEvent{{Kind: "answer", Text: evt.Event.Delta.Text}}
 			}
 		}
 	case "user":
-		// 工具结果（tool_result）标记对应调用结束，前端据此移除"正在调用"行。
+		// tool_result marks the matching call as done so the UI can remove the "calling" row.
 		var out []assistantStreamEvent
 		for _, block := range evt.Message.Content {
 			if block.Type == "tool_result" && strings.TrimSpace(block.ToolUseID) != "" {
@@ -279,7 +279,7 @@ func assistantLineEvents(line string) []assistantStreamEvent {
 		}
 		return out
 	case "system":
-		return []assistantStreamEvent{{Kind: "status", Text: "已连接模型，开始思考…"}}
+		return []assistantStreamEvent{{Kind: "status", Text: "Connected to model, thinking…"}}
 	}
 	return nil
 }
@@ -302,7 +302,7 @@ func assistantToolStreamEvent(id, name string, input json.RawMessage) (assistant
 	if tool == "" || assistantProtocolTool(tool) {
 		return assistantStreamEvent{}, false
 	}
-	text := "正在调用 " + tool
+	text := "Calling " + tool
 	if detail != "" {
 		text += " · " + detail
 	}
@@ -438,9 +438,9 @@ func assistantToolDisplay(name string, input json.RawMessage) (string, string) {
 		return name, truncateRunes(str("description"), 160)
 	case "workbench_publish_artifact":
 		if title := str("title"); title != "" {
-			return "发布产物", title
+			return "publish artifact", title
 		}
-		return "发布产物", ""
+		return "publish artifact", ""
 	case "DeferExecuteTool", "MCP":
 		inner := assistantSessionToolName(str("toolName", "tool", "tool_name", "name", "mcp_tool"))
 		if inner == "" || inner == name {

@@ -433,13 +433,13 @@ func TestWorkspaceExternalWritesFollowApprovalMode(t *testing.T) {
 		t.Fatalf("a refused review must deny, not ask the speaker: %+v", result)
 	}
 	verdict = assistantApprovalReview{Outcome: "unavailable", Rationale: "自动审批已取消或超时，请手动确认后执行"}
-	if result := approve("assisted-unavailable", "git push origin fix"); result.Allow || result.Pending || strings.Contains(result.Reason, "手动确认") {
+	if result := approve("assisted-unavailable", "git push origin fix"); result.Allow || result.Pending || strings.Contains(result.Reason, "manual confirm") {
 		t.Fatalf("an unavailable review must deny without a manual step: %+v", result)
 	}
 	if result := approve("assisted-refused", "gh pr merge 3"); result.Allow || result.Pending || reviews != 3 {
 		t.Fatalf("a repeated poll must keep the verdict without another review: %+v reviews=%d", result, reviews)
 	}
-	if result := approve("assisted-refused", "gh pr merge 4"); result.Allow || !strings.Contains(result.Reason, "其他操作") {
+	if result := approve("assisted-refused", "gh pr merge 4"); result.Allow || !strings.Contains(result.Reason, "another operation") {
 		t.Fatalf("a reused invocation ID must not review different input: %+v", result)
 	}
 	if items := h.repo.PendingNativeApprovals(actor.ID, conv.ID); len(items) != 0 {
@@ -470,7 +470,7 @@ func TestWorkspaceExternalWritesFollowApprovalMode(t *testing.T) {
 	if err := h.repo.DecideNativeApproval(actor.ID, actor.ID, conv.ID, denied[len(denied)-1].ID, "deny"); err != nil {
 		t.Fatal(err)
 	}
-	if result := approve("confirm-denied", "curl -X POST https://api.github.com/repos/a/b/issues"); result.Allow || result.Pending || !strings.Contains(result.Reason, "拒绝") {
+	if result := approve("confirm-denied", "curl -X POST https://api.github.com/repos/a/b/issues"); result.Allow || result.Pending || !strings.Contains(result.Reason, "rejected") {
 		t.Fatalf("denied command: %+v", result)
 	}
 	if result := approve("local", "docker rm -f old-db && git commit -am fix && curl -s https://example.com"); !result.Allow || result.Pending {
@@ -504,18 +504,18 @@ func TestNativeExternalWriteClassifier(t *testing.T) {
 	for input, want := range map[string]string{
 		`{"command":"git push"}`: "git push",
 		`{"command":"cd web && git -c core.x=1 push --force origin fix"}`: "git push",
-		`{"command":["bash","-lc","gh pr create --title x"]}`:             "GitHub CLI 写操作",
-		`{"cmd":"gh api repos/a/b/pulls -f title=x"}`:                     "GitHub API 写请求",
-		`{"command":"gh api -X DELETE repos/a/b/git/refs/heads/x"}`:       "GitHub API 写请求",
-		`{"command":"glab mr create --fill"}`:                             "GitLab CLI 写操作",
-		`{"command":"glab api -X PUT projects/1/merge_requests/2/merge"}`: "GitLab API 写请求",
-		`{"command":"tea pulls create --title x"}`:                        "Gitea CLI 写操作",
-		`{"command":"tea comment 3 'lgtm'"}`:                              "Gitea CLI 写操作",
+		`{"command":["bash","-lc","gh pr create --title x"]}`:             "GitHub CLI write",
+		`{"cmd":"gh api repos/a/b/pulls -f title=x"}`:                     "GitHub API write request",
+		`{"command":"gh api -X DELETE repos/a/b/git/refs/heads/x"}`:       "GitHub API write request",
+		`{"command":"glab mr create --fill"}`:                             "GitLab CLI write",
+		`{"command":"glab api -X PUT projects/1/merge_requests/2/merge"}`: "GitLab API write request",
+		`{"command":"tea pulls create --title x"}`:                        "Gitea CLI write",
+		`{"command":"tea comment 3 'lgtm'"}`:                              "Gitea CLI write",
 		`{"command":"glab mr view 2 && tea pulls list"}`:                  "",
-		`{"command":"curl -sS --data '{}' https://api.example.com"}`:      "HTTP 写请求",
-		`{"command":"npm publish --access public"}`:                       "发布软件包",
-		`{"command":"docker push ghcr.io/a/b:1"}`:                         "推送镜像",
-		`{"command":"kubectl apply -f deploy.yaml"}`:                      "集群或基础设施变更",
+		`{"command":"curl -sS --data '{}' https://api.example.com"}`:      "HTTP write request",
+		`{"command":"npm publish --access public"}`:                       "publish package",
+		`{"command":"docker push ghcr.io/a/b:1"}`:                         "push image",
+		`{"command":"kubectl apply -f deploy.yaml"}`:                      "cluster or infrastructure change",
 		`{"command":"git status && git log --oneline"}`:                   "",
 		`{"command":"gh pr view 3 && gh api repos/a/b/pulls"}`:            "",
 		`{"command":"curl -s https://example.com"}`:                       "",

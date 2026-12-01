@@ -53,7 +53,7 @@ func TestHandleRunnerWorkspaceBrowserReportsEnsureFailure(t *testing.T) {
 	if got.Status != http.StatusOK || got.Error != "" || json.Unmarshal(got.Payload, &state) != nil {
 		t.Fatalf("ensure failure=%+v", got)
 	}
-	if state.Available || state.Reason != "平台已关闭 Agent 浏览器" {
+	if state.Available || state.Reason != "Platform has disabled the Agent browser" {
 		t.Fatalf("ensure failure state=%+v", state)
 	}
 }

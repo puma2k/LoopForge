@@ -27,10 +27,10 @@ const (
 func (e *Engine) PushConversationWorkspace(ctx context.Context, runID string, requesterID int64, gitUserName, gitUserEmail, message, sharedTarget string) ([]domain.RunnerWorkBranchHead, error) {
 	run, ok := e.repo.RunState(runID)
 	if !ok {
-		return nil, fmt.Errorf("运行不存在")
+		return nil, fmt.Errorf("run not found")
 	}
 	if WorkspaceRunID(run) != run.ID {
-		return nil, fmt.Errorf("子 LOOP 共享父任务工作区，请从父任务提交")
+		return nil, fmt.Errorf("Child LOOP shares the parent task workspace; submit from the parent task")
 	}
 	var repositories []domain.RepositoryContext
 	for _, rc := range run.RepositoryContexts() {
@@ -40,7 +40,7 @@ func (e *Engine) PushConversationWorkspace(ctx context.Context, runID string, re
 		repositories = append(repositories, rc)
 	}
 	if len(repositories) == 0 {
-		return nil, fmt.Errorf("当前任务没有绑定可推送的代码仓库")
+		return nil, fmt.Errorf("Current task has no bound pushable code repository")
 	}
 	sshKeys := e.repo.GitSSHKeysForRemotes(requesterID, sshRepositoryURLs(repositories))
 	for _, rc := range repositories {
@@ -99,10 +99,10 @@ func (e *Engine) PushConversationWorkspace(ctx context.Context, runID string, re
 		if sharedTarget != "" {
 			merged, conflicts, mergeErr := gitwork.MergeWorkIntoSharedBranch(ctx, dir, rc.WorkBranch, sharedTarget)
 			if mergeErr != nil {
-				return heads, explainGitAuthFailure(fmt.Errorf("%s: 直推 %s: %w", rc.Name, sharedTarget, mergeErr), true)
+				return heads, explainGitAuthFailure(fmt.Errorf("%s: direct-push %s: %w", rc.Name, sharedTarget, mergeErr), true)
 			}
 			if len(conflicts) > 0 {
-				return heads, fmt.Errorf("%s: 合并 %s 进 %s 有冲突，没有推送：%s", rc.Name, rc.WorkBranch, sharedTarget, strings.Join(conflicts, ", "))
+				return heads, fmt.Errorf("%s: merging %s into %s has conflicts; nothing was pushed: %s", rc.Name, rc.WorkBranch, sharedTarget, strings.Join(conflicts, ", "))
 			}
 			entry.SharedBranch, entry.SharedHead = sharedTarget, merged
 		}
@@ -114,17 +114,17 @@ func (e *Engine) PushConversationWorkspace(ctx context.Context, runID string, re
 
 func (e *Engine) pushConversationOnRunner(ctx context.Context, runnerID string, run domain.Run, repositories []domain.RepositoryContext, requesterID int64, gitUserName, gitUserEmail, message, sharedTarget string) ([]domain.RunnerWorkBranchHead, error) {
 	if run.ExecutionContext.RunnerWorkspaceLayout != domain.RunnerWorkspaceLayoutShared {
-		return nil, fmt.Errorf("该任务的执行机器工作区不是共享布局，暂不支持直接提交 MR")
+		return nil, fmt.Errorf("This task's executor workspace is not a shared layout; direct MR submission is not supported yet")
 	}
 	runner, ok := e.repo.Runner(runnerID)
 	if !ok {
-		return nil, fmt.Errorf("执行机器 %s 不存在", runnerID)
+		return nil, fmt.Errorf("Executor machine %s does not exist", runnerID)
 	}
 	if err := e.requireRunnerRepositoryCapabilities(runnerID, repositories); err != nil {
 		return nil, err
 	}
 	if sharedTarget != "" && !runner.SupportsSharedPush() {
-		return nil, fmt.Errorf("执行机器 %s 的 runner 版本是 %s，还不支持直推共享分支（需要 %s 及以上）；请先升级 runner，或改用 MR 提交", runnerID, strings.TrimSpace(runner.RunnerVersion), domain.RunnerVersionSharedPush)
+		return nil, fmt.Errorf("Executor machine %s runner version is %s and does not support direct-push shared branches (requires %s or newer); upgrade the runner first, or submit via MR", runnerID, strings.TrimSpace(runner.RunnerVersion), domain.RunnerVersionSharedPush)
 	}
 	invocation := &domain.RunnerInvocation{RunID: run.ID, NodeID: conversationPushNode}
 	bindRunnerRepositories(invocation, run, gitUserName, gitUserEmail)
@@ -172,7 +172,7 @@ func (e *Engine) pushConversationOnRunner(ctx context.Context, runnerID string, 
 	if final.Status != domain.RunnerTaskSuccess {
 		msg := strings.TrimSpace(final.Error)
 		if msg == "" {
-			msg = "执行机器推送工作分支失败（" + final.Status + "）"
+			msg = "Executor machine failed to push the work branch (" + final.Status + "）"
 		}
 		return nil, explainGitAuthFailure(fmt.Errorf("git push: %s", msg), true)
 	}

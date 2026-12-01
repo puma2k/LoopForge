@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// Chinese numerals/页 are justified leftovers: users still request pages that way.
 var assistantRequestedPages = regexp.MustCompile(`([0-9]{1,2}|[一二两三四五六七八九十]{1,3})\s*页`)
 var assistantSlidesFence = regexp.MustCompile("(?s)```(?:slides|ppt)\\b[^\\n]*\\n(.*?)```")
 var assistantSlideBreak = regexp.MustCompile(`(?m)^\s*---\s*$`)

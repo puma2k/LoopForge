@@ -37,7 +37,7 @@ func TestSkillZipEntriesRejectsInvalidPaths(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			raw := zipBytes(t, map[string]string{"pkg/SKILL.md": "x", name: "evil"}, nil)
 			names, files, err := skillZipEntries(openTestZip(t, raw), "bad.zip")
-			if err == nil || !strings.Contains(err.Error(), "zip 内含无效路径") || !strings.Contains(err.Error(), name) {
+			if err == nil || !strings.Contains(err.Error(), "zip contains invalid path") || !strings.Contains(err.Error(), name) {
 				t.Fatalf("err = %v", err)
 			}
 			if names != nil || files != nil {

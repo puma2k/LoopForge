@@ -287,7 +287,7 @@ func TestAntigravityGenerationUsesLiveRunnerCatalog(t *testing.T) {
 	}
 	c, w = workbenchContext(owner, http.MethodPost, "/api/assistant/generations", bytes.NewBuffer(body))
 	h.startGeneration(c)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "可选：默认、low、medium") {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "options: default, low, medium") {
 		t.Fatalf("unadvertised effort returned %d: %s", w.Code, w.Body)
 	}
 	resolved, err := h.resolveAssistantTurnModel(t.Context(), owner, request.Model, "medium", runner)
@@ -320,7 +320,7 @@ func TestAntigravityGenerationUsesLiveRunnerCatalog(t *testing.T) {
 	}
 	c, w = workbenchContext(owner, http.MethodPost, "/api/assistant/generations", bytes.NewBuffer(body))
 	h.startGeneration(c)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "请重新选择模型") {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "pick a model again") {
 		t.Fatalf("retired legacy variant returned %d: %s", w.Code, w.Body)
 	}
 	if _, created := h.repo.AssistantGeneration(owner.ID, legacy.ID); created {

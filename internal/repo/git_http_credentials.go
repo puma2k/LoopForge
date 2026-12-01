@@ -17,10 +17,10 @@ import (
 )
 
 var (
-	ErrGitHTTPCredentialExists  = errors.New("该主机已有访问令牌，请编辑现有凭据")
-	ErrGitHTTPTokenRequired     = errors.New("添加凭据时请填写访问令牌")
-	ErrGitHTTPCredentialManaged = errors.New("内部托管凭据由平台维护，不能在这里修改或删除")
-	ErrGitHTTPHostUnauthorized  = errors.New("请联系平台管理员先授权该 HTTP Git 主机")
+	ErrGitHTTPCredentialExists  = errors.New("This host already has an access token; edit the existing credential")
+	ErrGitHTTPTokenRequired     = errors.New("Provide an access token when adding a credential")
+	ErrGitHTTPCredentialManaged = errors.New("Managed credentials are maintained by the platform and cannot be edited or deleted here")
+	ErrGitHTTPHostUnauthorized  = errors.New("Ask a platform admin to authorize this HTTP Git host first")
 )
 
 func gitHTTPCredentialID(host string) string {
@@ -66,7 +66,7 @@ func managedGitHTTPCredential(user domain.User) (domain.GitHTTPCredentialSecret,
 	}
 	secret := domain.GitHTTPCredentialSecret{
 		GitHTTPCredential: domain.GitHTTPCredential{
-			ID: domain.ManagedGitHTTPCredentialID, Name: "内部托管凭据", Platform: domain.GitPlatformGitLab,
+			ID: domain.ManagedGitHTTPCredentialID, Name: "Managed credentials", Platform: domain.GitPlatformGitLab,
 			Host: host, Username: username, Managed: true,
 		},
 		Token: token,

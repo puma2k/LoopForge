@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 平台管理 → 外部访问地址. The platform puts this address into the links it
+// Platform Management → External access address. The platform puts this address into the links it
 // sends elsewhere: the account binding link and the write confirmation link of
 // chat Bots, and the run detail link of notifications. Keeping it here lets an
 // administrator correct it without a redeploy, which the environment variable
@@ -89,7 +89,7 @@ func (h *platformSettingsHandlers) publicURL(c *gin.Context) {
 		return
 	}
 	if !h.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以查看平台外部访问地址"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can view the external access address of the platform"})
 		return
 	}
 	c.Header("Cache-Control", "no-store")

@@ -79,7 +79,7 @@ func classifyProviderSend(err error) botinteraction.SendResult {
 func (s *Service) secret(bot domain.NotificationBot) (string, error) {
 	secret, err := s.Store.BotCredential(bot.ID)
 	if err != nil || secret == "" {
-		return "", errors.New("机器人凭据不可用，请重新填写 Secret")
+		return "", errors.New("bot credentials unavailable; re-enter the Secret")
 	}
 	return secret, nil
 }
@@ -116,7 +116,7 @@ func (s *Service) Sessions(ctx context.Context, bot domain.NotificationBot) ([]d
 	return chats, err
 }
 
-var errNotificationExpired = errors.New("节点已无需人工处理")
+var errNotificationExpired = errors.New("the node no longer needs human handling")
 
 func (s *Service) Send(ctx context.Context, bot domain.NotificationBot, targetID, content string) error {
 	return s.send(ctx, bot, targetID, content, nil)
@@ -125,7 +125,7 @@ func (s *Service) send(ctx context.Context, bot domain.NotificationBot, targetID
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	if !bot.Enabled {
-		return errors.New("机器人已停用")
+		return errors.New("bot is disabled")
 	}
 	chats, err := s.Sessions(ctx, bot)
 	if err != nil {
@@ -138,7 +138,7 @@ func (s *Service) send(ctx context.Context, bot domain.NotificationBot, targetID
 		}
 	}
 	if !found {
-		return &ProviderError{Code: 404, Message: "接收会话当前不可用，请与机器人互动后刷新列表"}
+		return &ProviderError{Code: 404, Message: "recipient session is currently unavailable; interact with the bot then refresh the list"}
 	}
 	secret, err := s.secret(bot)
 	if err != nil {
@@ -169,7 +169,7 @@ func (s *Service) send(ctx context.Context, bot domain.NotificationBot, targetID
 // waiting and failed nodes as action cards, the rest as text.
 func (s *Service) sendWeComOrigin(ctx context.Context, bot domain.NotificationBot, item domain.NotificationDelivery, content string, beforeSend func() error) error {
 	if !bot.Enabled || !bot.InteractionEnabled || s.Interactions == nil {
-		return &ProviderError{Code: 404, Message: "企业微信 Bot 未开启对话，无法发回发起的会话"}
+		return &ProviderError{Code: 404, Message: "WeCom bot chat is not enabled; cannot send back to the originating session"}
 	}
 	if err := s.Interactions.CheckWeComOriginTarget(bot, item); err != nil {
 		return err
@@ -255,40 +255,40 @@ func (s *Service) ProcessOne(ctx context.Context) (bool, error) {
 		return true, s.Store.FinishNotification(*item, status, detail, now)
 	}
 	if now.Sub(item.CreatedAt) > 24*time.Hour {
-		return finish("expired", "通知已超过有效期")
+		return finish("expired", "notification has expired")
 	}
 	bot, err := s.Store.NotificationBot(item.BotID)
 	if err != nil {
-		return finish("cancelled", "机器人已删除")
+		return finish("cancelled", "bot was deleted")
 	}
 	if !bot.Enabled {
-		return finish("cancelled", "机器人已停用")
+		return finish("cancelled", "bot is disabled")
 	}
 	if bot.ProjectID != item.ProjectID {
-		return finish("cancelled", "通知项目不匹配")
+		return finish("cancelled", "notification project mismatch")
 	}
 	if item.SourceType == "schedule_job" {
 		job, ok := s.Store.ScheduleJob(item.SourceID)
 		if !ok || job.ProjectID != item.ProjectID {
-			return finish("cancelled", "定时任务已删除或项目已变更")
+			return finish("cancelled", "scheduled task was deleted or project changed")
 		}
 	}
 	if item.SourceType == "assistant_task" && !s.Store.AssistantTaskExists(item.ProjectID, item.SourceID) {
-		return finish("cancelled", "AI 助手任务已删除或项目已变更")
+		return finish("cancelled", "AI assistant task was deleted or project changed")
 	}
 	if item.RunID != "" {
 		run, ok := s.Store.RunState(item.RunID)
 		if !ok {
-			return finish("expired", "运行已删除")
+			return finish("expired", "run was deleted")
 		}
 		if item.EventType == "waiting" && item.WaitingPolicy != "event" && waitingNodeStale(run, *item) {
-			return finish("expired", "节点已无需人工处理")
+			return finish("expired", "the node no longer needs human handling")
 		}
 	}
 	if item.EventType == "waiting" && item.WaitingPolicy == "event" {
 		run, _ := s.Store.RunState(item.RunID)
 		if waitingNodeStale(run, *item) {
-			item.Content += "\n\n此消息记录进入等待的状态；当前该次等待已结束，无需按旧提醒操作。"
+			item.Content += "\n\nThis message records entering a waiting state; that wait has already ended, so do not act on the old reminder."
 		}
 	}
 	if item.ReportState == "pending" {
@@ -301,7 +301,7 @@ func (s *Service) ProcessOne(ctx context.Context) (bool, error) {
 		}
 	}
 	content := item.Content
-	link := "请在平台运行记录中查看"
+	link := "View it in the platform run history"
 	if address := s.PublicAddress(); domain.UsablePublicURL(address) {
 		if item.SourceType == "schedule_job" {
 			link = address + "/#/issues"
@@ -349,7 +349,7 @@ func (s *Service) ProcessOne(ctx context.Context) (bool, error) {
 		return finish("sent", "")
 	}
 	status := "pending"
-	detail := "发送失败，等待重试"
+	detail := "send failed; waiting to retry"
 	var pe *ProviderError
 	if errors.As(err, &pe) {
 		detail = pe.Error()
@@ -362,7 +362,7 @@ func (s *Service) ProcessOne(ctx context.Context) (bool, error) {
 	}
 	if item.Attempts >= 5 && status == "pending" {
 		status = "failed"
-		detail = "多次发送失败，请检查通知通道后重试"
+		detail = "multiple sends failed; check the notification channel and retry"
 	}
 	delay := time.Duration(1<<min(item.Attempts, 6)) * 10 * time.Second
 	jitter := make([]byte, 1)

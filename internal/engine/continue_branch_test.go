@@ -90,7 +90,7 @@ func TestContinueExistingBranchMRUsesSameSourceAndConfiguredTarget(t *testing.T)
 	t.Parallel()
 	run := domain.Run{Repositories: []domain.RepositoryContext{{RepositoryID: "repo", Name: "Service", BaseBranch: "release/main", WorkBranch: "feature/continue", RequireExistingWorkBranch: true}}}
 	hint := existingMRBlurb(nil, run)
-	for _, want := range []string{"不新建", "已有 MR", "feature/continue", "release/main"} {
+	for _, want := range []string{"without creating or renaming", "existing MR", "feature/continue", "release/main"} {
 		if !strings.Contains(hint, want) {
 			t.Fatalf("continuation MR guidance missing %q: %s", want, hint)
 		}

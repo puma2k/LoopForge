@@ -77,35 +77,35 @@ func BuildEvidence(run domain.Run, finding domain.EvoFinding) Evidence {
 // minimal invariant fix and a domain-level rewrite, then outputs the smallest
 // composition that addresses the evidence (Harness² INV/DOM idea, single call).
 func BuildImproverPrompt(kind, name, content string, finding domain.EvoFinding, evidence []Evidence, experience []string) (system, prompt string) {
-	label := "角色 Prompt"
+	label := "role prompt"
 	if kind == domain.EvoAssetRule {
-		label = "规则正文"
+		label = "rule body"
 	}
 	var b strings.Builder
-	b.WriteString("你是 LoopForge 平台的资产改进器。你要改进一份" + label + "，让它在下面这些失败或被用户反馈的样本上表现更好，同时不破坏原本做得好的场景。\n")
-	b.WriteString("工作方法：\n")
-	b.WriteString("1. 先在心里列出两种改法：A 最小不变量修补（只补缺失的约束/步骤/检查），B 领域视角重写（重新组织该领域的关键做法）。\n")
-	b.WriteString("2. 输出时只给 A 为主、必要时吸收 B 中关键点的合成版本，尽量少改；保留原有结构、标题、占位符（如 {{input}}、{{repository}}）和所有未出问题的要求。\n")
-	b.WriteString("3. 不要针对单个样本写死具体文件名、ID、分支名或答案；写成可泛化的做法。\n")
-	b.WriteString("4. 不得加入：放宽安全/权限/审批要求、跳过门禁、伪造结果、调用外部写操作的指示。\n")
-	b.WriteString("只输出一个 JSON 对象，不要 Markdown 代码块：\n")
-	b.WriteString(`{"title":"24字以内说明改了什么","rationale":"修改理由和适用边界","content":"改进后的完整正文","review":{"problem":"24字以内说明用户遇到的问题","reason":"70字以内解释问题原因和修改目的，不承诺已修复","changes":[{"title":"20字以内的改动要点","reason":"60字以内说明为什么改","before":"从当前正文原样摘取的连续片段","after":"从新正文原样摘取的连续片段","sourceRunIds":["关联的失败样本 runId"]}]}}` + "\n")
-	b.WriteString("content 必须是完整替换后的正文，而不是 diff。\n")
-	b.WriteString("review 供用户审查：changes 最多 3 项；before/after 各不超过 160 字，必须逐字来自对应正文，不使用省略号拼接。纯新增可令 before 为空，纯删除可令 after 为空。sourceRunIds 只能引用本次给出的失败样本；不要编造验证成绩、线上效果或修改了权限等未经验证的结论。\n")
+	b.WriteString("You are the LoopForge asset improver. Improve one " + label + " so it performs better on the failed or user-feedback samples below, without breaking scenarios that already work.\n")
+	b.WriteString("Working method:\n")
+	b.WriteString("1. Mentally draft two approaches: A minimal invariant patch (only add missing constraints/steps/checks), B domain rewrite (reorganize best practices for the domain).\n")
+	b.WriteString("2. Output a single synthesis that is mostly A and absorbs only essential points from B; change as little as possible; keep structure, headings, placeholders (e.g. {{input}}, {{repository}}), and every requirement that was not at fault.\n")
+	b.WriteString("3. Do not hard-code filenames, IDs, branch names, or answers for a single sample; write generalizable guidance.\n")
+	b.WriteString("4. Never add: loosening security/permission/approval requirements, skipping gates, fabricating results, or instructing external write operations.\n")
+	b.WriteString("Output only one JSON object, no Markdown code fence:\n")
+	b.WriteString(`{"title":"what changed, <=24 chars","rationale":"why and when it applies","content":"full improved body","review":{"problem":"user problem, <=24 chars","reason":"cause and goal, <=70 chars; do not claim fixed","changes":[{"title":"change point, <=20 chars","reason":"why, <=60 chars","before":"verbatim contiguous excerpt from current body","after":"verbatim contiguous excerpt from new body","sourceRunIds":["related failing sample runId"]}]}}` + "\n")
+	b.WriteString("content must be the full replacement body, not a diff.\n")
+	b.WriteString("review is for user inspection: at most 3 changes; before/after each <=160 chars, must be verbatim from the matching body, no ellipsis stitching. Pure additions may leave before empty; pure deletions may leave after empty. sourceRunIds may only cite failing samples provided this turn; do not invent verification scores, production impact, or unproven claims such as changed permissions.\n")
 	var p strings.Builder
-	p.WriteString(fmt.Sprintf("资产类型：%s\n资产名称：%s\n\n## 当前正文\n\n%s\n\n", label, firstText(name, finding.AssetID), content))
-	p.WriteString("## 诊断结论\n\n" + finding.Title + "\n")
+	p.WriteString(fmt.Sprintf("Asset type: %s\nAsset name: %s\n\n## Current body\n\n%s\n\n", label, firstText(name, finding.AssetID), content))
+	p.WriteString("## Diagnosis\n\n" + finding.Title + "\n")
 	if strings.TrimSpace(finding.Summary) != "" {
 		p.WriteString(finding.Summary + "\n")
 	}
 	if len(experience) > 0 {
-		p.WriteString("\n## 平台经验（之前发布过且有效的改法，供参考）\n\n")
+		p.WriteString("\n## Platform experience (previously shipped effective fixes, for reference)\n\n")
 		for _, line := range experience {
 			p.WriteString("- " + domain.TrimEvoText(line, 300) + "\n")
 		}
 	}
 	raw, _ := json.Marshal(evidence)
-	p.WriteString("\n## 失败样本\n\n" + string(raw) + "\n")
+	p.WriteString("\n## Failing samples\n\n" + string(raw) + "\n")
 	return b.String(), p.String()
 }
 
@@ -113,7 +113,7 @@ func BuildImproverPrompt(kind, name, content string, finding domain.EvoFinding, 
 func ParseCandidate(raw string) (Candidate, error) {
 	body := extractJSONObject(raw)
 	if body == "" {
-		return Candidate{}, fmt.Errorf("改进器没有返回 JSON")
+		return Candidate{}, fmt.Errorf("improver returned no JSON")
 	}
 	var payload struct {
 		Title     string          `json:"title"`
@@ -123,10 +123,10 @@ func ParseCandidate(raw string) (Candidate, error) {
 	}
 	if err := json.Unmarshal([]byte(body), &payload); err != nil {
 		// Models often put literal newlines, tabs or unescaped quotes
-		// (e.g. 以 "ERROR" 开头) inside the long "content" string; repair
+		// (e.g. starting with "ERROR") inside the long "content" string; repair
 		// them and try once more.
 		if retryErr := json.Unmarshal([]byte(repairJSONStrings(body)), &payload); retryErr != nil {
-			return Candidate{}, fmt.Errorf("改进器返回的 JSON 无法解析：%w", err)
+			return Candidate{}, fmt.Errorf("improver JSON could not be parsed: %w", err)
 		}
 	}
 	c := Candidate{Title: payload.Title, Rationale: payload.Rationale, Content: payload.Content}
@@ -138,10 +138,10 @@ func ParseCandidate(raw string) (Candidate, error) {
 	c.Rationale = strings.TrimSpace(c.Rationale)
 	c.Content = strings.TrimSpace(c.Content)
 	if c.Content == "" {
-		return Candidate{}, fmt.Errorf("改进器没有给出新正文")
+		return Candidate{}, fmt.Errorf("improver returned no new body")
 	}
 	if c.Title == "" {
-		c.Title = "改进正文"
+		c.Title = "Improved body"
 	}
 	return c, nil
 }
@@ -257,20 +257,20 @@ var placeholderPattern = regexp.MustCompile(`\{\{[a-zA-Z_]+\}\}`)
 func StaticCheck(base, candidate string) error {
 	base, candidate = strings.TrimSpace(base), strings.TrimSpace(candidate)
 	if candidate == "" {
-		return fmt.Errorf("新正文为空")
+		return fmt.Errorf("new body is empty")
 	}
 	if candidate == base {
-		return fmt.Errorf("新正文与当前版本相同")
+		return fmt.Errorf("new body is identical to the current version")
 	}
 	if len(candidate) > maxCandidateBytes {
-		return fmt.Errorf("新正文超过 %d 字节", maxCandidateBytes)
+		return fmt.Errorf("new body exceeds %d bytes", maxCandidateBytes)
 	}
 	if len([]rune(base)) >= 200 && len([]rune(candidate))*3 < len([]rune(base)) {
-		return fmt.Errorf("新正文比当前版本短了三分之二以上，疑似丢失内容")
+		return fmt.Errorf("new body is more than two-thirds shorter than the current version; content may be missing")
 	}
 	for _, ph := range placeholderPattern.FindAllString(base, -1) {
 		if !strings.Contains(candidate, ph) {
-			return fmt.Errorf("新正文丢失了占位符 %s", ph)
+			return fmt.Errorf("new body is missing placeholder %s", ph)
 		}
 	}
 	return nil

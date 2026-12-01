@@ -35,7 +35,7 @@ func TestRunExecutionDurationSumsNodeTime(t *testing.T) {
 		UpdatedAt: created.Add(6 * time.Hour),
 		Nodes: map[string]*domain.NodeRun{
 			"analyze": {StartedAt: created.Add(time.Hour), FinishedAt: created.Add(70 * time.Minute)},
-			// 缺少结束时间的节点不计入执行耗时。
+			// 缺少结束时间的节点不计入execution duration。
 			"running": {StartedAt: created.Add(2 * time.Hour)},
 			// 倒挂时间戳的节点同样跳过。
 			"broken": {StartedAt: created.Add(3 * time.Hour), FinishedAt: created.Add(2 * time.Hour)},
@@ -47,7 +47,7 @@ func TestRunExecutionDurationSumsNodeTime(t *testing.T) {
 	if got != want {
 		t.Fatalf("execution duration=%d want %d", got, want)
 	}
-	// 执行耗时只累加节点耗时，因此明显小于端到端墙钟。
+	// execution duration只累加节点耗时，因此明显小于端到端墙钟。
 	if wall := runDuration(run, created.Add(6*time.Hour)); wall <= got {
 		t.Fatalf("wall duration=%d should exceed execution duration=%d", wall, got)
 	}

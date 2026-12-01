@@ -137,7 +137,7 @@ func TestProjectConversationIsolatesReferencesAndOffersProjectRoles(t *testing.T
 		return req, h.prepareWorkbenchContext(c, &req, u)
 	}
 	req, err := prepare("workbench")
-	if err != nil || len(req.roles) != 1 || req.roles[0].Role.ID != "dev" || !strings.Contains(req.contextText, "subagent_type=role-<角色ID>") {
+	if err != nil || len(req.roles) != 1 || req.roles[0].Role.ID != "dev" || !strings.Contains(req.contextText, "subagent_type=role-<roleID>") {
 		t.Fatalf("project roles not offered unmentioned: %+v %v", req.roles, err)
 	}
 	for _, ref := range []domain.AssistantReference{{Type: "agent", ID: "ops"}, {Type: "issue", ID: "other-issue"}} {
@@ -474,16 +474,16 @@ func TestStreamFilterKeepsCompletedAgentCall(t *testing.T) {
 // the code is and that the task outranks the role's LOOP-node conventions.
 func TestRoleAgentFileExplainsChatWork(t *testing.T) {
 	file := roleAgentFile(roleSubagent{Role: domain.AgentDefinition{ID: "fe", Name: "前端", Prompt: "产出 brief.md 到 {{output}}"}})
-	for _, want := range []string{"以 Main Bot 交给你的任务为准", "当前是平台模式", "先打开工作区并交接模式", "产出 brief.md 到 （运行时提供）"} {
+	for _, want := range []string{"follow the task Main Bot gave you", "This is platform mode", "opens the workspace, hands off mode", "产出 brief.md 到 (provided at runtime)"} {
 		if !strings.Contains(file, want) {
 			t.Fatalf("role file lacks %q:\n%s", want, file)
 		}
 	}
-	if strings.Index(file, "在对话里工作") > strings.Index(file, "产出 brief.md") {
+	if strings.Index(file, "Working in a conversation") > strings.Index(file, "产出 brief.md") {
 		t.Fatal("chat notes must come before the role prompt")
 	}
 	workspace := conversationRoleAgentFile(roleSubagent{Role: domain.AgentDefinition{ID: "fe", Name: "前端", Prompt: "检查文件"}}, true)
-	if !strings.Contains(workspace, "同一工作区，沙箱内的文件和命令直接执行") || strings.Contains(workspace, "当前是平台模式") || !strings.Contains(workspace, "  - mcp__agentflow_session__workbench_platform_mode\n") {
+	if !strings.Contains(workspace, "share the workspace with Main Bot") || strings.Contains(workspace, "This is platform mode") || !strings.Contains(workspace, "  - mcp__agentflow_session__workbench_platform_mode\n") {
 		t.Fatalf("workspace subagent lacks current native tool rules:\n%s", workspace)
 	}
 }
@@ -528,7 +528,7 @@ func TestRoleSubagentCannotSubmitTheReply(t *testing.T) {
 	if !strings.Contains(front, "disallowedTools:\n  - mcp__agentflow_session__submit_assistant_reply\n") {
 		t.Fatalf("frontmatter lacks the block:\n%s", front)
 	}
-	if !strings.Contains(file, "不要自己提交回复或草稿") {
+	if !strings.Contains(file, "do not submit a reply or draft yourself") {
 		t.Fatalf("notes lack the hand-back rule:\n%s", file)
 	}
 }
@@ -553,13 +553,13 @@ func TestWorkspaceStaysWhileADispatchRuns(t *testing.T) {
 	}
 	// The subagent's own calls carry a parent and never count as dispatches.
 	s.trackDispatch(assistantStreamEvent{Kind: "toolDone", ID: "inner", Parent: "call-1"})
-	if err := open(); err == nil || !strings.Contains(err.Error(), "子 Agent 运行期间") {
+	if err := open(); err == nil || !strings.Contains(err.Error(), "Sub-agents cannot open or switch workspaces while running") {
 		t.Fatalf("open during a dispatch must be refused: %v", err)
 	}
 	for _, ev := range assistantStreamEvents(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"call-1","content":"done\nAgent ID: agent-1"}]}}`) {
 		s.trackDispatch(ev)
 	}
-	if err := open(); err != nil && strings.Contains(err.Error(), "子 Agent 运行期间") {
+	if err := open(); err != nil && strings.Contains(err.Error(), "Sub-agents cannot open or switch workspaces while running") {
 		t.Fatalf("open after the dispatch must go through: %v", err)
 	}
 	if file := roleAgentFile(roleSubagent{Role: domain.AgentDefinition{ID: "x", Name: "X", Prompt: "p"}}); !strings.Contains(file, "  - mcp__agentflow_session__workbench_workspace_open\n") {
@@ -617,7 +617,7 @@ func TestRoleDeliverablesAreCollectedWhenTheDispatchEnds(t *testing.T) {
 			steps = append(steps, ev.Text)
 		}
 	}
-	if strings.Join(steps, "|") != "已收集交付物 · archive.md|缺少必需交付物 · review.md" {
+	if strings.Join(steps, "|") != "Collected deliverables · archive.md|Missing required deliverable · review.md" {
 		t.Fatalf("steps=%v", steps)
 	}
 	if events[len(events)-1].Kind != "toolDone" || !events[len(events)-1].Failed {

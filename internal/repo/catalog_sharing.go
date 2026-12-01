@@ -87,11 +87,11 @@ func (r *CatalogRepo) ValidateWorkflowAgentScopes(workflow domain.WorkflowDefini
 		}
 		agent, ok := r.Agent(agentID)
 		if !ok {
-			return fmt.Errorf("角色 %q 不存在", agentID)
+			return fmt.Errorf("Role %q does not exist", agentID)
 		}
 		owner := strings.TrimSpace(agent.ProjectID)
 		if owner == "" || (owner != projectID && !agent.Shared) {
-			return fmt.Errorf("角色 %q 不属于当前项目且尚未共享", agent.Name)
+			return fmt.Errorf("Role %q is not in the current project and is not shared yet", agent.Name)
 		}
 	}
 	return nil
@@ -111,10 +111,10 @@ func (r *CatalogRepo) ValidateWorkflowSharing(v domain.WorkflowDefinition) error
 		return fmt.Errorf("sandbox profile not found")
 	}
 	if v.ProjectID != "" && profile.ProjectID != "" && profile.ProjectID != v.ProjectID && !profile.Shared {
-		return fmt.Errorf("沙箱不属于当前项目且尚未共享")
+		return fmt.Errorf("Sandbox is not in the current project and is not shared yet")
 	}
 	if v.Shared && !profile.Shared {
-		return fmt.Errorf("共享 LOOP 只能使用已共享的沙箱")
+		return fmt.Errorf("Shared LOOPs can only use shared sandboxes")
 	}
 	return nil
 }

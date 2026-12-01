@@ -194,14 +194,14 @@ func TestEnsureRunnerBrowserDisabled(t *testing.T) {
 	t.Setenv("AGENTFLOW_BROWSER", "off")
 	d := &Daemon{cfg: Config{DefaultWorkspaceRoot: t.TempDir()}}
 	reason := d.ensureRunnerBrowser(context.Background(), domain.RunnerWorkspaceRequest{RunID: "run"})
-	if reason != "平台已关闭 Agent 浏览器" {
+	if reason != "Platform has disabled the Agent browser" {
 		t.Fatalf("reason=%q", reason)
 	}
 	t.Setenv("AGENTFLOW_BROWSER", "on")
-	if reason := d.ensureRunnerBrowser(context.Background(), domain.RunnerWorkspaceRequest{RunID: "../bad"}); !strings.Contains(reason, "无法定位") {
+	if reason := d.ensureRunnerBrowser(context.Background(), domain.RunnerWorkspaceRequest{RunID: "../bad"}); !strings.Contains(reason, "Could not locate") {
 		t.Fatalf("invalid reason=%q", reason)
 	}
-	if reason := d.ensureRunnerBrowser(context.Background(), domain.RunnerWorkspaceRequest{RunID: "missing"}); !strings.Contains(reason, "不在这台执行机") {
+	if reason := d.ensureRunnerBrowser(context.Background(), domain.RunnerWorkspaceRequest{RunID: "missing"}); !strings.Contains(reason, "not on this runner") {
 		t.Fatalf("missing reason=%q", reason)
 	}
 }

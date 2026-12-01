@@ -286,10 +286,10 @@ func (r *DeliveryRepo) ReopenDeliveredIssue(issueID string) (domain.Issue, error
 		return domain.Issue{}, fmt.Errorf("issue not found")
 	}
 	if !strings.EqualFold(issue.Status, "closed") && !issue.DeliveryLocked() {
-		return domain.Issue{}, fmt.Errorf("工作项尚未完成交付，无需重新打开")
+		return domain.Issue{}, fmt.Errorf("Work item has not finished delivery; no need to reopen")
 	}
 	if issue.TrackerClosed() {
-		return domain.Issue{}, fmt.Errorf("外部工作项仍处于关闭状态，请先在外部系统重新打开")
+		return domain.Issue{}, fmt.Errorf("The external work item is still closed; reopen it in the external system first")
 	}
 	if issue.DeliveryLocked() {
 		issue.DeliveryState = "reopened"
@@ -800,7 +800,7 @@ type deliveryAcc struct {
 	displayRank int
 	mrs         []mrRef
 
-	// 该需求全部关联执行（含失败与返工）的累计节点求和耗时与执行次数。
+	// Summed node duration and run count across all runs linked to this requirement (including failures and rework).
 	execDuration int64
 	runCount     int
 	failedRuns   int
@@ -923,7 +923,7 @@ func nodeMetricStage(nodeID string, definition domain.WorkflowNode, lane string,
 func inferLegacyMetricStage(nodeID, name, lane string) string {
 	text := strings.ToLower(strings.TrimSpace(nodeID + " " + name))
 	switch {
-	case strings.Contains(text, "澄清") || strings.Contains(text, "需求确认") || strings.Contains(text, "clarif") || strings.Contains(text, "requirement-shaping"):
+	case strings.Contains(text, "澄清") || strings.Contains(text, "requirement confirmation") || strings.Contains(text, "clarif") || strings.Contains(text, "requirement-shaping"):
 		return "clarification"
 	case strings.Contains(text, "测试") || strings.Contains(text, "验证") || strings.Contains(text, "验收") || strings.Contains(text, "test") || strings.Contains(text, "verify") || strings.Contains(text, " qa"):
 		return "testing"
@@ -936,7 +936,7 @@ func inferLegacyMetricStage(nodeID, name, lane string) string {
 	}
 }
 
-// mrRef 记录一个 issue 关联到的某个 MR。同一需求跑多次、提多个 MR 时会有多条。
+// mrRef records one MR linked to an issue. Multiple rows appear when a requirement runs repeatedly or opens multiple MRs.
 type mrRef struct {
 	project    string
 	iid        int
@@ -945,7 +945,7 @@ type mrRef struct {
 	sourceRank int
 }
 
-// addMR 按 project+iid 去重登记一个 MR。
+// addMR registers an MR deduped by project+iid.
 func (a *deliveryAcc) addMR(project string, iid int, url string, at time.Time, sourceRank int) {
 	for i := range a.mrs {
 		if a.mrs[i].project == project && a.mrs[i].iid == iid {
@@ -1039,8 +1039,8 @@ func countDeliveryGroups(filter domain.AnalyticsFilter, runs []domain.Run, issue
 	return len(groups)
 }
 
-// buildDeliveries 按需求聚合全部关联执行。issues 允许传入已加载的需求快照，
-// 传 nil 时内部自行加载，避免同一次分析重复查询。
+// buildDeliveries aggregates all linked runs by requirement. issues may be a preloaded requirement snapshot;
+// pass nil to load internally and avoid duplicate queries in one analysis.
 func (r *DeliveryRepo) buildDeliveries(filter domain.AnalyticsFilter, now time.Time, runs []domain.Run, workflowDefs map[string]domain.WorkflowDefinition, issues map[string]domain.Issue) []domain.AnalyticsDelivery {
 	byIssue := map[string]*deliveryAcc{}
 	if issues == nil {
@@ -1081,7 +1081,7 @@ func (r *DeliveryRepo) buildDeliveries(filter domain.AnalyticsFilter, now time.T
 			}
 			byIssue[groupKey] = acc
 		}
-		// 需求维度的 Token/成本累计其全部关联执行，包含失败与返工。
+		// Requirement-dimension tokens/cost accumulate across all linked runs, including failures and rework.
 		acc.item.Tokens += run.Usage.TotalTokens
 		acc.item.CostUSD += run.Usage.CostUSD
 		acc.costKnown = acc.costKnown && usageCostKnown(run.Usage)
@@ -1165,7 +1165,7 @@ func (r *DeliveryRepo) buildDeliveries(filter domain.AnalyticsFilter, now time.T
 		acc.item.WorkflowID = run.WorkflowID
 		acc.item.WorkflowName = run.WorkflowSnapshot.Name
 		if run.IsWorkspace() {
-			acc.item.WorkflowName = "对话改代码"
+			acc.item.WorkflowName = "Chat code change"
 		}
 		if acc.item.WorkflowName == "" {
 			acc.item.WorkflowName = workflowDefs[run.WorkflowID].Name
@@ -1181,7 +1181,7 @@ func (r *DeliveryRepo) buildDeliveries(filter domain.AnalyticsFilter, now time.T
 		acc.item.RunCount = acc.runCount
 		acc.item.FailedRuns = acc.failedRuns
 		acc.item.Reworks = acc.reworks
-		// 执行耗时为该需求全部执行按 LOOP 节点求和的累计值；周期耗时为首次执行开始到最后一次执行结束。
+		// Execution duration sums LOOP node time across all runs for the requirement; cycle duration is first-run start to last-run end.
 		acc.item.ExecutionDurationMs = acc.execDuration
 		if !acc.clarificationStart.IsZero() && !acc.developmentStart.IsZero() && !acc.developmentStart.Before(acc.clarificationStart) {
 			acc.clarificationDuration = acc.developmentStart.Sub(acc.clarificationStart).Milliseconds()
@@ -1280,7 +1280,7 @@ func (r *DeliveryRepo) applyMRDeliveryStates(items []domain.AnalyticsDelivery, m
 	if len(items) == 0 {
 		return
 	}
-	// 收集该批次所有 issue 关联到的全部 MR（不只是展示用的那个），逐一 ensure 并批量查状态。
+	// Collect every MR linked to issues in this batch (not only the display MR), ensure each, then batch-fetch status.
 	keySet := make(map[domain.MRDeliveryKey]struct{})
 	ensured := map[string]struct{}{}
 	ensure := func(project string, iid int, url, issueID string) {
@@ -1298,7 +1298,7 @@ func (r *DeliveryRepo) applyMRDeliveryStates(items []domain.AnalyticsDelivery, m
 		for _, ref := range mrsByIssue[items[i].IssueID] {
 			ensure(ref.project, ref.iid, ref.url, items[i].IssueID)
 		}
-		// 兜底：展示用的 MR 一般已在 mrs 中，这里再确保一次。
+		// Fallback: the display MR is usually already in mrs; ensure it once more here.
 		ensure(items[i].MRProject, items[i].MRIID, items[i].MRURL, items[i].IssueID)
 	}
 	if len(keySet) == 0 {
@@ -1327,9 +1327,9 @@ func (r *DeliveryRepo) applyMRDeliveryStates(items []domain.AnalyticsDelivery, m
 		return domain.ClassifyMRDeliveryState(st.State, st.TargetBranch, def, integ)
 	}
 	for i := range items {
-		// 同一需求可能跑多次、提多个 MR。只有合入仓库默认分支才算「已合入/已交付」。
-		// 合入集成分支记为 integrated（已合入基线）。多个候选按
-		// merged > integrated > opened/closed 取最新的一个。
+		// One requirement may run many times and open many MRs. Only merge into the repo default branch counts as merged/delivered.
+		// Merge into the integration branch is recorded as integrated (baseline). Among candidates prefer
+		// merged > integrated > opened/closed and take the newest.
 		preferProject, preferIID := "", 0
 		if issue, ok := issues[items[i].IssueID]; ok {
 			if p, iid, _, ok := domain.ParseDeliveryMRURL(issue.DeliveryMRURL); ok {

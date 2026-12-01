@@ -64,7 +64,7 @@ func evoReplaySide(nr *domain.NodeRun) *evoReplayNodeSide {
 func (h *evolutionHandlers) replayCompare(c *gin.Context) {
 	p, ok := h.repo.EvoProposal(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "提案不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Proposal does not exist"})
 		return
 	}
 	if !h.requireProjectReader(c, p.ProjectID) {
@@ -79,16 +79,16 @@ func (h *evolutionHandlers) replayCompare(c *gin.Context) {
 		}
 	}
 	if !found {
-		c.JSON(http.StatusNotFound, gin.H{"error": "回放不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Replay does not exist"})
 		return
 	}
 	source, ok := h.repo.RunState(replay.SourceRunID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "原运行已被删除"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "The original run has been deleted"})
 		return
 	}
 	if h.runProject(source) != p.ProjectID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "原运行不属于提案项目"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "The original run is not part of the proposed project"})
 		return
 	}
 	out := evoReplayCompare{ReplayID: replay.ID, SourceRunID: replay.SourceRunID, RunID: replay.RunID,
@@ -99,7 +99,7 @@ func (h *evolutionHandlers) replayCompare(c *gin.Context) {
 	if replay.RunID != "" {
 		if run, hasRun = h.repo.RunState(replay.RunID); hasRun {
 			if h.runProject(run) != p.ProjectID {
-				c.JSON(http.StatusForbidden, gin.H{"error": "回放运行不属于提案项目"})
+				c.JSON(http.StatusForbidden, gin.H{"error": "Replay runs are not part of the proposal project"})
 				return
 			}
 			shapedRun = run

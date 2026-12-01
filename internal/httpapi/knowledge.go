@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// knowledgeHandlers exposes the 知识库 module over HTTP: upstream connection
+// knowledgeHandlers exposes the knowledge base module over HTTP: upstream connection
 // settings, trial search, node usage, the agent-facing read-only proxy
 // (knowledge_proxy.go), and the review queue. Business rules live in
 // knowledge.Service; handlers only do auth, decoding and rendering.
@@ -48,14 +48,14 @@ type knowledgeSettingsView struct {
 	UsageRule string `json:"usageRule"`
 }
 
-// 路由: g.GET("/api/knowledge/settings", h.settings)
+// Route: g.GET("/api/knowledge/settings", h.settings)
 //
 //	g.PUT("/api/knowledge/settings", h.settings)
 func (h *knowledgeHandlers) settings(c *gin.Context) {
 	current := h.svc.Settings()
 	if c.Request.Method == http.MethodPut {
 		if !h.canManage(c.Request) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以修改知识库接入配置"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can modify knowledge base access configurations"})
 			return
 		}
 		var input knowledge.SettingsInput
@@ -76,10 +76,10 @@ func (h *knowledgeHandlers) settings(c *gin.Context) {
 	})
 }
 
-// 路由: g.POST("/api/knowledge/check", h.check)
+// Routing: g.POST("/api/knowledge/check", h.check)
 func (h *knowledgeHandlers) check(c *gin.Context) {
 	if !h.canManage(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以检查知识库连接"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can check knowledge base connections"})
 		return
 	}
 	var input struct {
@@ -92,13 +92,13 @@ func (h *knowledgeHandlers) check(c *gin.Context) {
 	c.JSON(http.StatusOK, h.svc.Check(c.Request.Context(), input.URL, input.Token))
 }
 
-// 路由: g.GET("/api/knowledge/sources", h.sources)
+// Route: g.GET("/api/knowledge/sources", h.sources)
 func (h *knowledgeHandlers) sources(c *gin.Context) {
 	list, err := h.svc.Sources(c.Request.Context(), c.Query("projectId"))
 	render(c, list, err)
 }
 
-// 路由: g.POST("/api/knowledge/search", h.search)
+// Route: g.POST("/api/knowledge/search", h.search)
 func (h *knowledgeHandlers) search(c *gin.Context) {
 	var input struct {
 		Query     string   `json:"query"`
@@ -112,7 +112,7 @@ func (h *knowledgeHandlers) search(c *gin.Context) {
 	render(c, out, err)
 }
 
-// 路由: g.GET("/api/knowledge/document", h.document)
+// Route: g.GET("/api/knowledge/document", h.document)
 func (h *knowledgeHandlers) document(c *gin.Context) {
 	start, _ := strconv.Atoi(c.Query("start"))
 	end, _ := strconv.Atoi(c.Query("end"))
@@ -120,7 +120,7 @@ func (h *knowledgeHandlers) document(c *gin.Context) {
 	render(c, doc, err)
 }
 
-// 路由: g.GET("/api/knowledge/usage", h.usage)
+// Route: g.GET("/api/knowledge/usage", h.usage)
 func (h *knowledgeHandlers) usage(c *gin.Context) {
 	projectID := c.Query("projectId")
 	agents, total := h.svc.Usage(projectID)
@@ -133,12 +133,12 @@ func (h *knowledgeHandlers) usage(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"agents": agents, "totalAgents": total, "activity": activity})
 }
 
-// 路由: g.GET("/api/knowledge/candidates", h.candidates)
+// Route: g.GET("/api/knowledge/candidates", h.candidates)
 func (h *knowledgeHandlers) candidates(c *gin.Context) {
 	c.JSON(http.StatusOK, h.svc.Candidates(c.Query("projectId")))
 }
 
-// 路由: g.GET("/api/knowledge/submissions", h.submissions)
+// Route: g.GET("/api/knowledge/submissions", h.submissions)
 //
 //	g.POST("/api/knowledge/submissions", h.submissions)
 func (h *knowledgeHandlers) submissions(c *gin.Context) {
@@ -154,7 +154,7 @@ func (h *knowledgeHandlers) submissions(c *gin.Context) {
 	render(c, item, err)
 }
 
-// 路由: g.GET("/api/knowledge/submissions/:id", h.submission)
+// Route: g.GET("/api/knowledge/submissions/:id", h.submission)
 //
 //	g.PUT("/api/knowledge/submissions/:id", h.submission)
 //	g.DELETE("/api/knowledge/submissions/:id", h.submission)
@@ -182,13 +182,13 @@ func (h *knowledgeHandlers) submission(c *gin.Context) {
 	}
 }
 
-// 路由: g.POST("/api/knowledge/submissions/:id/publish", h.publish)
+// Route: g.POST("/api/knowledge/submissions/:id/publish", h.publish)
 func (h *knowledgeHandlers) publish(c *gin.Context) {
 	item, err := h.svc.Publish(c.Request.Context(), c.Param("id"), h.actor(c.Request))
 	render(c, item, err)
 }
 
-// 路由: g.POST("/api/knowledge/submissions/:id/reject", h.reject)
+// Route: g.POST("/api/knowledge/submissions/:id/reject", h.reject)
 func (h *knowledgeHandlers) reject(c *gin.Context) {
 	if _, err := h.svc.Submission(c.Param("id")); err != nil {
 		respond(c, err)

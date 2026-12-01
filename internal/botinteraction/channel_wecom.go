@@ -37,7 +37,7 @@ func (w *wecomChannel) Verify(ctx context.Context, bot domain.NotificationBot, c
 
 func (w *wecomChannel) Push(ctx context.Context, bot domain.NotificationBot, cred Credential, msg OutboundMessage) SendResult {
 	if w.push == nil {
-		return SendResult{Outcome: NotDelivered, Code: ErrChannelNotReady.Error(), SafeDetail: "企业微信主动发送未配置"}
+		return SendResult{Outcome: NotDelivered, Code: ErrChannelNotReady.Error(), SafeDetail: "WeCom proactive send is not configured"}
 	}
 	return w.push(ctx, bot.BotID, cred.Secret, msg.ChatID, msg.Text)
 }
@@ -256,6 +256,6 @@ func (s *Service) wecomFrame(ctx context.Context, bot domain.NotificationBot, f 
 	if ev.Action == "" {
 		item := domain.BotInteraction{ID: ack.InteractionID, RequestID: ev.Route.RequestID}
 		state := ws.streamState(item.ID)
-		go func() { _ = ws.streamWithState(ctx, item, "已收到，正在处理…", false, state) }()
+		go func() { _ = ws.streamWithState(ctx, item, "Received; processing…", false, state) }()
 	}
 }

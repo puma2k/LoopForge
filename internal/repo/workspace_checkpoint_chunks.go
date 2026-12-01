@@ -112,16 +112,16 @@ func (r *RunsRepo) OpenWorkspaceCheckpointArchive(runID string) (io.ReadCloser, 
 	}
 	if item.ArchiveID == "" {
 		if len(item.Archive) == 0 {
-			return nil, fmt.Errorf("该任务尚无可恢复的工作区快照；未保存的历史文件无法恢复")
+			return nil, fmt.Errorf("This task has no recoverable workspace snapshot; unsaved historical files cannot be restored")
 		}
 		sum := sha256.Sum256(item.Archive)
 		if hex.EncodeToString(sum[:]) != item.SHA256 {
-			return nil, fmt.Errorf("工作区快照校验失败")
+			return nil, fmt.Errorf("Workspace snapshot verification failed")
 		}
 		return io.NopCloser(bytes.NewReader(item.Archive)), nil
 	}
 	if item.ArchiveBytes <= 0 || item.ArchiveBytes > workspaceCheckpointArchiveBytes || item.ArchiveChunks != int((item.ArchiveBytes+workspaceCheckpointChunkBytes-1)/workspaceCheckpointChunkBytes) || len(item.SHA256) != 64 {
-		return nil, fmt.Errorf("工作区快照校验失败：invalid manifest")
+		return nil, fmt.Errorf("Workspace snapshot verification failed: invalid manifest")
 	}
 	reader := &workspaceCheckpointReader{repo: r, manifest: item, hash: sha256.New()}
 	return io.NopCloser(reader), nil
@@ -164,7 +164,7 @@ func (r *workspaceCheckpointReader) Read(data []byte) (int, error) {
 	r.buffer = r.buffer[n:]
 	r.read += int64(n)
 	if r.read == r.manifest.ArchiveBytes && hex.EncodeToString(r.hash.Sum(nil)) != r.manifest.SHA256 {
-		r.err = fmt.Errorf("工作区快照校验失败")
+		r.err = fmt.Errorf("Workspace snapshot verification failed")
 		return n, r.err
 	}
 	return n, nil

@@ -52,7 +52,7 @@ func (e *Engine) verifyRunMRs(run domain.Run, gitToken string, pending func(doma
 		base := repositoryBaseBranch(rc)
 		pushed, err := pending(rc)
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s：无法读取远端工作分支 %s：%v", label, work, err))
+			problems = append(problems, fmt.Sprintf("%s: unable to read remote work branch %s: %v", label, work, err))
 			continue
 		}
 		if pushed.Ahead == 0 {
@@ -60,13 +60,13 @@ func (e *Engine) verifyRunMRs(run domain.Run, gitToken string, pending func(doma
 		}
 		project := strings.TrimSpace(rc.GongfengProjectID)
 		if e.FindBranchMRsInto == nil || project == "" {
-			problems = append(problems, fmt.Sprintf("%s：托管平台不支持自动核验 MR，请人工确认已创建 %s → %s 的 MR", label, work, base))
+			problems = append(problems, fmt.Sprintf("%s: host platform cannot auto-verify MRs; manually confirm an MR was created for %s → %s", label, work, base))
 			unverifiable = true
 			continue
 		}
 		mrs, err := e.FindBranchMRsInto(domain.BranchMRQuery{ProjectID: run.ExecutionContext.ProjectID, RemoteProject: project, SourceBranch: work, TargetBranch: base, GitToken: gitToken, ResponsibleUserID: run.ExecutionContext.ResponsibleUserID})
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s：查询 %s → %s 的 MR 失败：%v", label, work, base, err))
+			problems = append(problems, fmt.Sprintf("%s: failed to query MR for %s → %s: %v", label, work, base, err))
 			unverifiable = true
 			continue
 		}
@@ -95,7 +95,7 @@ func mrCoverageProblem(mrs []domain.DeliveryMR, tip string) string {
 			if head == "" || head == tip {
 				return ""
 			}
-			stale = append(stale, fmt.Sprintf("%s 的源提交是 %s", mr.URL, head))
+			stale = append(stale, fmt.Sprintf("%s source commit is %s", mr.URL, head))
 		case "merged":
 			if head == tip {
 				return ""
@@ -107,13 +107,13 @@ func mrCoverageProblem(mrs []domain.DeliveryMR, tip string) string {
 	}
 	switch {
 	case len(stale) > 0:
-		return fmt.Sprintf("的 MR 还没有包含远端工作分支的 %s：%s", tip, strings.Join(stale, "，"))
+		return fmt.Sprintf(" MR does not yet include %s from the remote work branch: %s", tip, strings.Join(stale, "，"))
 	case len(merged) > 0:
-		return fmt.Sprintf("只有已合并的 MR %s，不包含本轮推送的 %s，需要创建新的 MR", strings.Join(merged, "，"), tip)
+		return fmt.Sprintf("Only merged MR %s exists and it does not include this round's pushed %s; create a new MR", strings.Join(merged, "，"), tip)
 	case closed > 0:
-		return "的 MR 已关闭，需要重新打开或创建新的 MR"
+		return " MR is closed; reopen it or create a new MR"
 	default:
-		return "在托管平台上没有 MR/PR，需要创建"
+		return "No MR/PR on the host platform; one needs to be created"
 	}
 }
 

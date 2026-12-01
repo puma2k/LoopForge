@@ -198,7 +198,7 @@ func (r *ProjectsRepo) writeProject(v domain.Project) error {
 				ownerID = *current.OwnerUserID
 			}
 			if v.Members != nil && v.MembersVersion != projectMembersVersion(ownerID, members) {
-				return apperr.New(apperr.Conflict, "项目成员已变化，请刷新项目后重试")
+				return apperr.New(apperr.Conflict, "Project members changed; refresh the project and retry")
 			}
 			if v.OwnerID == 0 {
 				v.OwnerID = ownerID

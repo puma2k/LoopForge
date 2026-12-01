@@ -8,7 +8,7 @@ import (
 
 // WorkspaceRestoreInterrupted is reported for a restore whose lease expired
 // before it recorded an outcome, e.g. because its process exited.
-const WorkspaceRestoreInterrupted = "工作区恢复已中断，请重新发起重跑"
+const WorkspaceRestoreInterrupted = "Workspace restore was interrupted; start the rerun again"
 
 // BeginWorkspaceRestore publishes the background operation and acquires its
 // cross-instance lease in the same run-row transaction as other workspace uses.
@@ -28,7 +28,7 @@ func (r *RunsRepo) FinishWorkspaceRestore(runID, token string, now time.Time, re
 			return err
 		}
 		if restoreError == "" && run.WorkspaceCleaned != nil {
-			restoreError = "工作区恢复尚未完成，请重试"
+			restoreError = "Workspace restore has not finished; retry"
 		}
 		status := "ready"
 		if restoreError != "" {

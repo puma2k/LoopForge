@@ -23,7 +23,7 @@ JOIN JSON_TABLE(t.payload, '$.Agents[*]' COLUMNS (
     agent_prompt LONGTEXT CHARACTER SET utf8mb4 PATH '$.prompt'
 )) AS a ON BINARY a.agent_id = BINARY CONCAT(t.id, '-mr')
 SET t.payload = JSON_SET(t.payload, CONCAT('$.Agents[', a.agent_order - 1, '].prompt'),
-    REPLACE(a.agent_prompt, '和 SOP 阶段文档', '和 LOOP 阶段文档'))
+    REPLACE(a.agent_prompt, '和 SOP 阶段文档', 'and LOOP stage docs'))
 WHERE t.id IN ('generic-backend-delivery', 'generic-frontend-delivery', 'issue-fix-production')
   AND SHA2(a.agent_prompt, 256) IN (
       'dc4bb66f5a301f0affc8ddb29683012947cffbc798e66ef1b47ce42dc104754b',
@@ -35,7 +35,7 @@ WHERE t.id IN ('generic-backend-delivery', 'generic-frontend-delivery', 'issue-f
   );
 
 UPDATE projects
-SET payload = JSON_SET(payload, '$.description', '从创建需求、选择 LOOP 到查看运行与审批，体验完整交付流程。')
+SET payload = JSON_SET(payload, '$.description', 'Create a requirement, pick a LOOP, then watch the run and approval—try the full delivery flow.')
 WHERE id = 'welcome'
 AND BINARY JSON_UNQUOTE(JSON_EXTRACT(payload, '$.description')) = '从创建需求、选择 SOP 到查看运行与审批，体验完整交付流程。';
 

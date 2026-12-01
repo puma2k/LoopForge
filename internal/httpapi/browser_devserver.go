@@ -133,7 +133,7 @@ func devServerStrayTarget(r *http.Request) (string, bool) {
 func (h *browserHandlers) proxyDevServer(c *gin.Context, runID string, port int, path string) {
 	r := c.Request
 	if websocket.IsWebSocketUpgrade(r) {
-		devServerFail(c, http.StatusNotImplemented, "开发服务器的实时连接（如热更新）暂不支持，修改代码后请刷新页面", false)
+		devServerFail(c, http.StatusNotImplemented, "Real-time connections to the development server (such as hot updates) are not currently supported. Please refresh the page after modifying the code.", false)
 		return
 	}
 	run, ok := h.devServerRun(c, runID)
@@ -142,7 +142,7 @@ func (h *browserHandlers) proxyDevServer(c *gin.Context, runID string, port int,
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, r.Body, devServerRequestLimit))
 	if err != nil {
-		devServerFail(c, http.StatusRequestEntityTooLarge, "请求体过大", false)
+		devServerFail(c, http.StatusRequestEntityTooLarge, "The request body is too large", false)
 		return
 	}
 	prefix := devServerPrefix(runID, port)
@@ -153,7 +153,7 @@ func (h *browserHandlers) proxyDevServer(c *gin.Context, runID string, port int,
 	req := domain.BrowserRequest{Operation: "http", HTTP: &domain.BrowserHTTPRequest{
 		Port: port, Method: r.Method, Path: target, Header: devServerRequestHeader(r, prefix, port), Body: body,
 	}}
-	res, ok := h.devServerFetch(c, run, req, "开发服务器暂不可用")
+	res, ok := h.devServerFetch(c, run, req, "The development server is temporarily unavailable")
 	if !ok {
 		return
 	}
@@ -166,16 +166,16 @@ func (h *browserHandlers) devServerRun(c *gin.Context, runID string) (domain.Run
 	r := c.Request
 	run, ok := h.repo.RunState(runID)
 	if !ok {
-		devServerFail(c, http.StatusNotFound, "运行不存在", false)
+		devServerFail(c, http.StatusNotFound, "run not found", false)
 		return domain.Run{}, false
 	}
 	user, ok := h.requestUser(r, false)
 	if !ok {
-		devServerFail(c, http.StatusUnauthorized, "请先登录平台", false)
+		devServerFail(c, http.StatusUnauthorized, "Please log in to the platform first", false)
 		return domain.Run{}, false
 	}
 	if !h.canControl(r, run, user.ID) {
-		devServerFail(c, http.StatusForbidden, "无权访问该任务的开发服务器", false)
+		devServerFail(c, http.StatusForbidden, "Do not have access to the development server for this task", false)
 		return domain.Run{}, false
 	}
 	h.touchWorkspace(run.ID)
@@ -193,8 +193,8 @@ func (h *browserHandlers) devServerFetch(c *gin.Context, run domain.Run, req dom
 		state, opErr = h.devServerCall(r.Context(), run, req)
 	}
 	if opErr != "" {
-		if strings.Contains(opErr, "不支持的浏览器操作") {
-			opErr = "执行机版本过旧，暂不支持原生预览，请升级执行机"
+		if strings.Contains(opErr, "Unsupported browser operation") {
+			opErr = "The executor version is too old and does not support native preview. Please upgrade the executor."
 		}
 		devServerFail(c, http.StatusBadGateway, opErr, false)
 		return nil, false
@@ -423,9 +423,9 @@ func devServerFail(c *gin.Context, status int, message string, retry bool) {
 	hint := ""
 	if retry {
 		refresh = `<meta http-equiv="refresh" content="3">`
-		hint = `<p class="hint">页面每 3 秒自动重试；让 Agent 启动开发服务器后这里会自动打开。</p>`
+		hint = `<p class="hint">The page automatically retries every 3 seconds; it will open automatically after letting Agent start the development server. </p>`
 	}
-	page := fmt.Sprintf(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">%s<title>开发服务器预览</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#3b3f45;background:#f7f8fa}@media(prefers-color-scheme:dark){body{color:#d7dae0;background:#1d1f23}}main{max-width:420px;padding:24px;text-align:center}.hint{opacity:.65;font-size:13px}</style></head><body><main><p>%s</p>%s</main></body></html>`,
+	page := fmt.Sprintf(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">%s<title>Development Server Preview</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#3b3f45;background:#f7f8fa}@media(prefers-color-scheme:dark){body{color:#d7dae0;background:#1d1f23}}main{max-width :420px;padding:24px;text-align:center}.hint{opacity:.65;font-size:13px}</style></head><body><main><p>%s</p>%s</main></body></html>`,
 		refresh, html.EscapeString(message), hint)
 	c.Header("Cache-Control", "no-store")
 	c.Data(status, "text/html; charset=utf-8", []byte(page))
@@ -461,14 +461,14 @@ func parseDevFilePath(p string) (runID, file string, ok bool) {
 func (h *browserHandlers) serveDevFile(c *gin.Context, runID, file string) {
 	r := c.Request
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		devServerFail(c, http.StatusMethodNotAllowed, "工作区文件只支持读取", false)
+		devServerFail(c, http.StatusMethodNotAllowed, "Workspace files only support reading", false)
 		return
 	}
 	run, ok := h.devServerRun(c, runID)
 	if !ok {
 		return
 	}
-	res, ok := h.devServerFetch(c, run, domain.BrowserRequest{Operation: "file", File: file}, "工作区文件暂不可用")
+	res, ok := h.devServerFetch(c, run, domain.BrowserRequest{Operation: "file", File: file}, "Workspace files are temporarily unavailable")
 	if !ok {
 		return
 	}

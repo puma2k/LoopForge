@@ -23,18 +23,18 @@ func (r *CatalogRepo) ConversationSandbox(projectID, id string) (domain.SandboxP
 func validateConversationSandbox(projectID string, profile domain.SandboxProfile) error {
 	if profile.ID == "" || !(profile.Shared || projectID != "" && profile.ProjectID == projectID) {
 		if projectID == "" {
-			return fmt.Errorf("请选择共享的沙箱配置")
+			return fmt.Errorf("Choose a shared sandbox config")
 		}
-		return fmt.Errorf("请选择本项目或共享的沙箱配置")
+		return fmt.Errorf("Choose a sandbox config from this project or a shared one")
 	}
 	switch profile.Driver {
 	case domain.SandboxDriverDocker:
 		if profile.Dockerfile == nil || strings.TrimSpace(profile.Dockerfile.Content) == "" {
-			return fmt.Errorf("Docker 沙箱 %s 没有 Dockerfile，请联系项目 Owner 更新沙箱配置", profile.ID)
+			return fmt.Errorf("Docker sandbox %s has no Dockerfile; ask the project Owner to update the sandbox config", profile.ID)
 		}
 	case domain.SandboxDriverNative, domain.SandboxDriverSeatbelt, domain.SandboxDriverBwrap:
 	default:
-		return fmt.Errorf("对话工作区只支持 Docker 或 native 沙箱")
+		return fmt.Errorf("Conversation workspaces only support Docker or native sandboxes")
 	}
 	return nil
 }

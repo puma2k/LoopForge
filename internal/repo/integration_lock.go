@@ -40,7 +40,7 @@ func (r *DeliveryRepo) LockIntegration(ctx context.Context, repositoryID string,
 	}
 	if !got.Valid || got.Int64 != 1 {
 		_ = conn.Close()
-		return nil, fmt.Errorf("等待仓库 %s 的合入锁超时（%s）", repositoryID, wait)
+		return nil, fmt.Errorf("Timed out waiting for the integrate lock on repository %s (%s)", repositoryID, wait)
 	}
 	return func() {
 		_, _ = conn.ExecContext(context.Background(), "SELECT RELEASE_LOCK(?)", name)

@@ -308,7 +308,7 @@ func TestEvolutionProposalFailsStaticCheckAndReopensFinding(t *testing.T) {
 
 	created := requestJSONAuthed[domain.EvoProposal](t, env.router, env.user, http.MethodPost, "/api/evolution/proposals", map[string]any{"projectId": "evo-p", "assetKind": "agent", "assetId": env.agent.ID}, http.StatusAccepted)
 	p := env.waitProposal(t, created.ID, domain.EvoProposalFailed)
-	if !strings.Contains(p.Error, "静态检查") {
+	if !strings.Contains(p.Error, "Static check") {
 		t.Fatalf("expected static check failure, got %q", p.Error)
 	}
 	if f, ok := env.store.EvoFinding(p.FindingID); !ok || f.Status != domain.EvoFindingOpen || f.ProposalID != "" {
@@ -562,10 +562,10 @@ func TestEvolutionFeedbackReplayDeliberateRejectIsNotRegression(t *testing.T) {
 			GateResult: &domain.GateResult{Decision: "fail", Reason: "缺少端到端验收用例"}}},
 	})
 	p := env.h.sweepProposal(domain.EvoProposal{ID: "evp-fb"}, now)
-	if len(p.Replays) != 1 || p.Replays[0].Outcome != domain.EvoOutcomeChanged || !strings.Contains(p.Replays[0].Error, "阻断结论") {
+	if len(p.Replays) != 1 || p.Replays[0].Outcome != domain.EvoOutcomeChanged || !strings.Contains(p.Replays[0].Error, "blocking conclusion") {
 		t.Fatalf("deliberate reject on a feedback sample should not regress: %+v", p.Replays)
 	}
-	if p.Status != domain.EvoProposalPending || !p.Summary.Passed || p.Summary.Changed != 1 || !strings.Contains(p.Summary.Verdict, "改变了结论") {
+	if p.Status != domain.EvoProposalPending || !p.Summary.Passed || p.Summary.Changed != 1 || !strings.Contains(p.Summary.Verdict, "changed conclusion") {
 		t.Fatalf("proposal should await review: status=%s summary=%+v", p.Status, p.Summary)
 	}
 
@@ -585,10 +585,10 @@ func TestEvolutionFeedbackReplayReworkIsAChangedVerdict(t *testing.T) {
 	env := newEvoTestEnv(t)
 	env.seedRun(t, "evo-rw-src", "succeeded", "succeeded", "")
 	wf := env.wf
-	wf.Nodes = append([]domain.WorkflowNode{{ID: "design", Name: "方案设计", Type: "agent"}}, wf.Nodes...)
+	wf.Nodes = append([]domain.WorkflowNode{{ID: "design", Name: "Solution design", Type: "agent"}}, wf.Nodes...)
 	for i := range wf.Nodes {
 		if wf.Nodes[i].ID == "code" {
-			wf.Nodes[i].Name, wf.Nodes[i].RejectTo, wf.Nodes[i].MaxReworks = "独立评审", "design", 1
+			wf.Nodes[i].Name, wf.Nodes[i].RejectTo, wf.Nodes[i].MaxReworks = "Independent review", "design", 1
 		}
 	}
 	now := time.Now().UTC()
@@ -597,7 +597,7 @@ func TestEvolutionFeedbackReplayReworkIsAChangedVerdict(t *testing.T) {
 	env.seedReplay(t, "evp-rw", "evo-rw-src", domain.Run{ID: "evo-rw-replay", WorkflowID: wf.ID, Status: "succeeded", WorkflowSnapshot: wf,
 		Nodes: map[string]*domain.NodeRun{"design": {NodeID: "design", Status: "succeeded", ReworkCount: 1}, "code": {NodeID: "code", Status: "succeeded"}}})
 	p := env.h.sweepProposal(domain.EvoProposal{ID: "evp-rw"}, now)
-	if p.Replays[0].Outcome != domain.EvoOutcomeChanged || !strings.Contains(p.Replays[0].Error, "打回「方案设计」返工 1 次后通过") || !p.Summary.Passed {
+	if p.Replays[0].Outcome != domain.EvoOutcomeChanged || !strings.Contains(p.Replays[0].Error, `sent work back to "Solution design"`) || !p.Summary.Passed {
 		t.Fatalf("a rework sent by the improved node is the change under test: %+v summary=%+v", p.Replays, p.Summary)
 	}
 
@@ -607,7 +607,7 @@ func TestEvolutionFeedbackReplayReworkIsAChangedVerdict(t *testing.T) {
 		Nodes: map[string]*domain.NodeRun{"design": {NodeID: "design", Status: "succeeded", ReworkCount: 1},
 			"code": {NodeID: "code", Status: "waiting_approval", GateResult: &domain.GateResult{Decision: "rework", Reason: "仍缺少 e2e 用例"}}}})
 	p = env.h.sweepProposal(domain.EvoProposal{ID: "evp-budget"}, now)
-	if p.Replays[0].Outcome != domain.EvoOutcomeChanged || !strings.Contains(p.Replays[0].Error, "返工后仍给出阻断结论") || p.Status != domain.EvoProposalPending {
+	if p.Replays[0].Outcome != domain.EvoOutcomeChanged || !strings.Contains(p.Replays[0].Error, "still gave a blocking conclusion after rework") || p.Status != domain.EvoProposalPending {
 		t.Fatalf("a spent rework budget with a standing reject should settle as changed: status=%s %+v", p.Status, p.Replays)
 	}
 }

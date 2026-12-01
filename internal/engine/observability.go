@@ -20,11 +20,11 @@ func clarifyProcessLog(event *domain.TelemetryEvent) {
 		return
 	}
 	if event.Level == "error" {
-		event.Message = "执行器失败：" + event.Message
+		event.Message = "Executor failed: " + event.Message
 		return
 	}
 	if event.Message == "process exited successfully" {
-		event.Message = "执行器退出 0"
+		event.Message = "Executor exited 0"
 	}
 }
 
@@ -111,8 +111,8 @@ func applyUsage(run *domain.Run, nr *domain.NodeRun, sessionID string, snap doma
 		nr.UsageCursor = domain.TokenUsage{}
 	}
 	delta := subUsage(snap, nr.UsageCursor)
-	// 成本识别状态与 token 数值变化解耦：跟随最近一次带状态的快照，
-	// 让"真实零成本"与"成本未识别"在 run 级汇总上也可区分。
+	// Cost recognition status is decoupled from token count changes: follow the latest snapshot that carries status
+	// so "true zero cost" and "cost unrecognized" stay distinguishable in run-level rollups.
 	if snap.CostStatus != "" {
 		run.Usage.CostStatus = snap.CostStatus
 		nr.Usage.CostStatus = snap.CostStatus
@@ -170,7 +170,7 @@ func shouldSelfCorrect(onFailure string) bool {
 // loopRetroSignals counts one node's telemetry for the loop retro.
 type loopRetroSignals struct {
 	completed, missingResult, gatePass, gateFail, loopStarts, toolFinishes int
-	// loopIssues holds one "- Loop：" line per agent.loop event, in order.
+	// loopIssues holds one "- Loop:" line per agent.loop event, in order.
 	loopIssues []string
 }
 
@@ -183,7 +183,7 @@ func collectLoopRetroSignals(run domain.Run, nodeID string) loopRetroSignals {
 		switch {
 		case event.Name == "agent.completed":
 			s.completed++
-		case event.Category == "process" && event.Name == "process.finished" && event.Source.Layer == "executor" && !strings.Contains(event.Message, "失败"):
+		case event.Category == "process" && event.Name == "process.finished" && event.Source.Layer == "executor" && !strings.Contains(event.Message, "failed"):
 			if s.completed == 0 {
 				s.missingResult++
 			}
@@ -193,7 +193,7 @@ func collectLoopRetroSignals(run domain.Run, nodeID string) loopRetroSignals {
 			s.gateFail++
 		case event.Name == "agent.loop":
 			s.loopStarts++
-			s.loopIssues = append(s.loopIssues, "- Loop："+event.Message)
+			s.loopIssues = append(s.loopIssues, "- Loop: "+event.Message)
 		case event.Category == "tool" && event.Name == "tool.call" && event.Phase == "finish":
 			s.toolFinishes++
 		}
@@ -203,55 +203,55 @@ func collectLoopRetroSignals(run domain.Run, nodeID string) loopRetroSignals {
 
 func buildLoopRetro(run domain.Run, nodeID string, iterations int, lastErr error, onFailure string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Loop 复盘 — `%s`\n\n", nodeID)
-	fmt.Fprintf(&b, "- 自修正轮次：%d\n", iterations)
+	fmt.Fprintf(&b, "# Loop retrospective — `%s`\n\n", nodeID)
+	fmt.Fprintf(&b, "- Self-correction rounds: %d\n", iterations)
 	if lastErr != nil {
-		fmt.Fprintf(&b, "- 最终结果：未通过\n- 最后错误：`%s`\n\n", strings.ReplaceAll(lastErr.Error(), "\n", " "))
+		fmt.Fprintf(&b, "- Final result: failed\n- Last error: `%s`\n\n", strings.ReplaceAll(lastErr.Error(), "\n", " "))
 	} else {
-		b.WriteString("- 最终结果：通过\n\n")
+		b.WriteString("- Final result: passed\n\n")
 	}
 	signals := collectLoopRetroSignals(run, nodeID)
 	issues := signals.loopIssues
 	if signals.missingResult > 0 {
 		if lastErr != nil && strings.Contains(lastErr.Error(), "without a terminal result") {
-			issues = append(issues, "- 执行器退出 0，但 stream-json 没有 `type:result` / `agent.completed`（协议中断，不是门禁失败，也不要先当成 max-turns）")
+			issues = append(issues, "- Executor exited 0, but stream-json has no `type:result` / `agent.completed` (protocol interrupt; not a gate failure, and do not treat it as max-turns yet)")
 		} else {
-			issues = append(issues, "- 执行器有退出 0 但没有 `agent.completed`（可能撞 max-turns / 协议中断）")
+			issues = append(issues, "- Executor exited 0 without `agent.completed` (possibly max-turns or a protocol interrupt)")
 		}
 	}
 	if lastErr != nil && onFailure == "reject" {
-		issues = append(issues, "- 按门禁 onFailure=reject：打回上游，不在本节点自修正")
+		issues = append(issues, "- Per gate onFailure=reject: reject upstream; do not self-correct on this node")
 	} else if lastErr != nil && onFailure == "fail" {
-		issues = append(issues, "- 按门禁 onFailure=fail：本节点失败")
+		issues = append(issues, "- Per gate onFailure=fail: fail this node")
 	} else if lastErr != nil && onFailure == "human" {
-		issues = append(issues, "- 按门禁 onFailure=human：转人工确认")
+		issues = append(issues, "- Per gate onFailure=human: escalate for human confirmation")
 	}
 	if lastErr != nil && strings.Contains(lastErr.Error(), "without a terminal result") {
-		issues = append(issues, "- 沙箱里可能已经写了报告，但节点在登记交付物前就被判失败，所以页面上往往只剩 loop-retro")
+		issues = append(issues, "- The sandbox may already contain reports, but the node failed before registering deliverables, so the UI often shows only loop-retro")
 	} else if lastErr != nil && strings.Contains(lastErr.Error(), "No such file") {
-		issues = append(issues, "- 产物未落地或会话提前结束")
+		issues = append(issues, "- Artifacts were not written or the session ended early")
 	}
-	fmt.Fprintf(&b, "## 信号\n\n- agent.completed：%d\n- 门禁通过 / 失败：%d / %d\n- 工具调用（finish）：%d\n- 进入自修正：%d\n\n", signals.completed, signals.gatePass, signals.gateFail, signals.toolFinishes, signals.loopStarts)
-	b.WriteString("## 问题\n\n")
+	fmt.Fprintf(&b, "## Signals\n\n- agent.completed: %d\n- Gates passed / failed: %d / %d\n- Tool calls (finish): %d\n- Entered self-correction: %d\n\n", signals.completed, signals.gatePass, signals.gateFail, signals.toolFinishes, signals.loopStarts)
+	b.WriteString("## Issues\n\n")
 	if len(issues) == 0 {
-		b.WriteString("- 本节点未发现需要改 Loop 的异常。\n")
+		b.WriteString("- No Loop-changing anomalies found on this node.\n")
 	} else {
 		b.WriteString(strings.Join(issues, "\n") + "\n")
 	}
-	b.WriteString("\n## 建议\n\n")
+	b.WriteString("\n## Recommendations\n\n")
 	switch {
 	case lastErr != nil && onFailure == "reject":
-		b.WriteString("- 按页面配置打回上游，不要再开自修正。\n")
+		b.WriteString("- Per page configuration, reject upstream and do not open another self-correction round.\n")
 	case lastErr != nil && onFailure == "fail":
-		b.WriteString("- 按页面配置结束本节点为失败。\n")
+		b.WriteString("- Per page configuration, end this node as failed.\n")
 	case lastErr != nil && onFailure == "human":
-		b.WriteString("- 按页面配置转人工确认。\n")
+		b.WriteString("- Per page configuration, escalate for human confirmation.\n")
 	case lastErr != nil && onFailure == "loop":
-		b.WriteString("- 自修正轮次已用尽。若应直接打回或失败，到页面改这条门禁的失败策略。\n")
+		b.WriteString("- Self-correction rounds are exhausted. If this should reject or fail directly, change this gate's failure policy on the page.\n")
 	case lastErr != nil && strings.Contains(lastErr.Error(), "without a terminal result"):
-		b.WriteString("- 缺 `type:result` 时应交给门禁核对产物，而不是按节点失败整链打回；工具次数远低于 `--max-turns` 时不要写成撞轮次。\n")
+		b.WriteString("- When `type:result` is missing, let gates inspect artifacts instead of rejecting the whole chain as a node failure; if tool calls are far below `--max-turns`, do not report it as hitting the turn limit.\n")
 	default:
-		b.WriteString("- 失败策略只认门禁 onFailure（loop / reject / fail / human），在 Studio 里改，保存即写库。\n")
+		b.WriteString("- Failure policy only follows the gate onFailure (loop / reject / fail / human); change it in Studio and save to persist.\n")
 	}
 	return b.String()
 }

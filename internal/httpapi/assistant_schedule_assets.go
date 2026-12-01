@@ -42,7 +42,7 @@ func (h *assistantHandlers) validateScheduledAssets(ctx context.Context, project
 		return nil
 	}
 	if scope.ProjectID != projectID {
-		return fmt.Errorf("共享任务引用授权不属于当前项目")
+		return fmt.Errorf("Shared task reference grant is not for the current project")
 	}
 	return h.repo.ValidateSharedScheduleAssets(scope.Version)
 }

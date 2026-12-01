@@ -37,7 +37,7 @@ var (
 	skillhubReportTones    = map[string]bool{"benign": true}
 )
 
-// 路由: /api/skillhub/*（skillhub_market.go）
+// Route: /api/skillhub/* (skillhub_market.go)
 type skillhubHandlers struct {
 	*deps
 	client *skillhubClient
@@ -91,7 +91,7 @@ func skillhubTarget(c *gin.Context) (slug, namespace string, ok bool) {
 	slug = strings.TrimSpace(c.Param("slug"))
 	namespace = strings.TrimSpace(c.Query("namespace"))
 	if !skillhubSlugPattern.MatchString(slug) || (namespace != "" && !skillhubSlugPattern.MatchString(namespace)) {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "无效的 SkillHub 技能标识"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid SkillHub skill id"})
 		return "", "", false
 	}
 	return slug, namespace, true
@@ -100,7 +100,7 @@ func skillhubTarget(c *gin.Context) (slug, namespace string, ok bool) {
 func skillhubVersionParam(c *gin.Context, raw string) (string, bool) {
 	version := strings.TrimSpace(raw)
 	if version != "" && !skillhubVersionPattern.MatchString(version) {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "无效的版本号"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid version number"})
 		return "", false
 	}
 	return version, true
@@ -314,13 +314,13 @@ func (h *skillhubHandlers) file(c *gin.Context) {
 	}
 	filePath := strings.TrimSpace(c.Query("path"))
 	if err := domain.ValidateRelativeFilePath(filePath); err != nil {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "无效的文件路径"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid file path"})
 		return
 	}
 	content, err := h.client.file(c.Request.Context(), slug, namespace, version, filePath, h.userKey(c), skillhubFilePreviewLimit)
 	var se *skillhubError
 	if errors.As(err, &se) && se.Upstream == http.StatusRequestEntityTooLarge {
-		c.JSON(http.StatusOK, map[string]any{"path": filePath, "previewable": false, "reason": "文件超过 1MB，不支持预览"})
+		c.JSON(http.StatusOK, map[string]any{"path": filePath, "previewable": false, "reason": "File exceeds 1MB, preview is not supported"})
 		return
 	}
 	if err != nil {
@@ -328,7 +328,7 @@ func (h *skillhubHandlers) file(c *gin.Context) {
 		return
 	}
 	if !utf8.Valid(content) {
-		c.JSON(http.StatusOK, map[string]any{"path": filePath, "size": len(content), "previewable": false, "reason": "二进制文件，不支持预览"})
+		c.JSON(http.StatusOK, map[string]any{"path": filePath, "size": len(content), "previewable": false, "reason": "Binary file, preview is not supported"})
 		return
 	}
 	c.JSON(http.StatusOK, map[string]any{"path": filePath, "size": len(content), "previewable": true, "content": string(content)})
@@ -383,10 +383,10 @@ func (h *skillhubHandlers) skillhubPackage(c *gin.Context, slug, namespace, vers
 	}
 	files, err := readSkillZipBytes(raw, slug+"-"+version+".zip", nil, domain.SkillFileMaxBytes)
 	if err != nil {
-		return nil, HTTPError{Status: http.StatusUnprocessableEntity, Message: "技能包无法安装：" + err.Error()}
+		return nil, HTTPError{Status: http.StatusUnprocessableEntity, Message: "Skill pack cannot be installed:" + err.Error()}
 	}
 	if len(files) > domain.SkillMaxFileCount {
-		return nil, HTTPError{Status: http.StatusUnprocessableEntity, Message: fmt.Sprintf("技能包无法安装：包含 %d 个文件，超过单个技能最多 %d 个文件的限额", len(files), domain.SkillMaxFileCount)}
+		return nil, HTTPError{Status: http.StatusUnprocessableEntity, Message: fmt.Sprintf("Skill pack cannot be installed: Contains %d files, exceeding the limit of %d files for a single skill", len(files), domain.SkillMaxFileCount)}
 	}
 	return files, nil
 }
@@ -413,7 +413,7 @@ func (h *skillhubHandlers) install(c *gin.Context) {
 	}
 	slug, namespace := strings.TrimSpace(input.Slug), strings.TrimSpace(input.Namespace)
 	if !skillhubSlugPattern.MatchString(slug) || (namespace != "" && !skillhubSlugPattern.MatchString(namespace)) {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "无效的 SkillHub 技能标识"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid SkillHub skill id"})
 		return
 	}
 	version, ok := skillhubVersionParam(c, input.Version)
@@ -422,16 +422,16 @@ func (h *skillhubHandlers) install(c *gin.Context) {
 	}
 	projectID := strings.TrimSpace(input.ProjectID)
 	if projectID == "" {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "请先选择项目"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Please select the project first"})
 		return
 	}
 	if _, exists := h.repo.Project(projectID); !exists {
-		c.JSON(http.StatusNotFound, map[string]string{"error": "项目不存在"})
+		c.JSON(http.StatusNotFound, map[string]string{"error": "Project does not exist"})
 		return
 	}
 	id := strings.TrimSpace(firstNonEmpty(input.ID, slug))
 	if !skillhubSkillIDPattern.MatchString(id) {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "技能标识只能包含字母、数字、点、下划线和连字符，且以字母或数字开头（最长 64 位）"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "Skill IDs can only contain letters, numbers, dots, underscores, and hyphens, and start with a letter or number (maximum 64 characters)"})
 		return
 	}
 	if err := h.installConflict(projectID, namespace, slug, id); err != nil {
@@ -449,7 +449,7 @@ func (h *skillhubHandlers) install(c *gin.Context) {
 		version = strings.TrimSpace(detail.LatestVersion.Version)
 	}
 	if version == "" {
-		c.JSON(http.StatusBadGateway, map[string]string{"error": "SkillHub 未返回可安装的版本"})
+		c.JSON(http.StatusBadGateway, map[string]string{"error": "SkillHub did not return an installable version"})
 		return
 	}
 	files, err := h.skillhubPackage(c, slug, namespace, version)
@@ -483,7 +483,7 @@ func (h *skillhubHandlers) install(c *gin.Context) {
 	}
 	if err := h.repo.PutSkillSnapshot(skill, files, true); err != nil {
 		if errors.Is(err, repo.ErrSkillExists) {
-			c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("技能标识「%s」已被占用，请换一个", id)})
+			c.JSON(http.StatusConflict, map[string]string{"error": fmt.Sprintf("skill id %q is already taken; please choose another", id)})
 			return
 		}
 		respond(c, err)
@@ -495,16 +495,16 @@ func (h *skillhubHandlers) install(c *gin.Context) {
 
 func (h *skillhubHandlers) installConflict(projectID, namespace, slug, id string) error {
 	if existing, found := skillhubInstalled(h.repo.Skills(), projectID, namespace, slug); found {
-		return HTTPError{Status: http.StatusConflict, Message: fmt.Sprintf("本项目已安装该技能（标识 %s），如需新版本请使用更新", existing.ID)}
+		return HTTPError{Status: http.StatusConflict, Message: fmt.Sprintf("This project has installed this skill (identification %s), if you need a new version, please use the update", existing.ID)}
 	}
 	if existing, found := h.repo.Skill(id); found {
-		owner := "其他项目"
+		owner := "Other items"
 		if existing.ProjectID == projectID {
-			owner = "本项目"
+			owner = "This project"
 		} else if p, ok := h.repo.Project(existing.ProjectID); ok && strings.TrimSpace(p.Name) != "" {
-			owner = "项目「" + p.Name + "」"
+			owner = "project \"" + p.Name + "\""
 		}
-		return HTTPError{Status: http.StatusConflict, Message: fmt.Sprintf("技能标识「%s」已被%s使用，请换一个", id, owner)}
+		return HTTPError{Status: http.StatusConflict, Message: fmt.Sprintf("The skill identifier \"%s\" has been used by %s, please change it.", id, owner)}
 	}
 	return nil
 }
@@ -528,7 +528,7 @@ func (h *skillhubHandlers) update(c *gin.Context) {
 		return
 	}
 	if skill.Source == nil || skill.Source.Provider != domain.SkillSourceSkillHub {
-		c.JSON(http.StatusBadRequest, map[string]string{"error": "该技能不是从 SkillHub 安装的，无法更新"})
+		c.JSON(http.StatusBadRequest, map[string]string{"error": "This skill was not installed from SkillHub and cannot be updated"})
 		return
 	}
 	src := *skill.Source
@@ -542,7 +542,7 @@ func (h *skillhubHandlers) update(c *gin.Context) {
 			version = strings.TrimSpace(detail.LatestVersion.Version)
 		}
 		if version == "" {
-			c.JSON(http.StatusBadGateway, map[string]string{"error": "SkillHub 未返回可安装的版本"})
+			c.JSON(http.StatusBadGateway, map[string]string{"error": "SkillHub did not return an installable version"})
 			return
 		}
 	}
@@ -557,7 +557,7 @@ func (h *skillhubHandlers) update(c *gin.Context) {
 	// Re-read so concurrent metadata edits (name, sharing) are kept.
 	current, found := h.repo.Skill(skillID)
 	if !found || current.Source == nil {
-		c.JSON(http.StatusConflict, map[string]string{"error": "技能已被删除或修改，请刷新后重试"})
+		c.JSON(http.StatusConflict, map[string]string{"error": "The skill has been deleted or modified, please refresh and try again"})
 		return
 	}
 	next := *current.Source

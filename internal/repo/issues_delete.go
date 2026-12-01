@@ -9,9 +9,9 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrIssueBusy = errors.New("需求正在澄清或执行 LOOP，请先停止后再删除")
-var ErrIssueSucceeded = errors.New("需求已有成功运行记录，不允许删除")
-var ErrIssueForceRequired = errors.New("需求已有执行记录或已完成，请确认强制删除")
+var ErrIssueBusy = errors.New("Requirement is clarifying or running a LOOP; stop it before deleting")
+var ErrIssueSucceeded = errors.New("Requirement already has a successful run; deletion is not allowed")
+var ErrIssueForceRequired = errors.New("Requirement already has run history or is completed; confirm force delete")
 var ErrIssueNotFound = errors.New("issue not found")
 
 type IssueDeletionMode int
@@ -79,7 +79,7 @@ func (r *IssuesRepo) DeleteIssueAfterRunCleanup(id string, mode IssueDeletionMod
 			return err
 		}
 		if len(ids) > 0 {
-			return fmt.Errorf("请先清理需求的历史运行记录")
+			return fmt.Errorf("Clean up the requirement's historical runs first")
 		}
 		if err := r.tasks.deleteIssueTasks(tx, id); err != nil {
 			return err
@@ -129,7 +129,7 @@ func (r *IssuesRepo) issueDeletionStates(db *gorm.DB, issues []domain.Issue) (ma
 		ids = append(ids, issue.ID)
 		state := &IssueDeletionState{successful: issue.Status == "done"}
 		if issue.Clarification.Status == "analyzing" {
-			state.Block = &IssueDeletionBlock{Code: "clarifying", Reason: "正在澄清，请先停止澄清后再删除"}
+			state.Block = &IssueDeletionBlock{Code: "clarifying", Reason: "Clarification in progress; stop clarification before deleting"}
 		}
 		states[issue.ID] = state
 	}
@@ -143,7 +143,7 @@ func (r *IssuesRepo) issueDeletionStates(db *gorm.DB, issues []domain.Issue) (ma
 	for _, task := range tasks {
 		state := states[task.IssueID]
 		if state == nil {
-			return nil, fmt.Errorf("执行任务 %s 的需求编号与记录不一致", task.ID)
+			return nil, fmt.Errorf("Task %s requirement id does not match the record", task.ID)
 		}
 		state.addTask(task.ID, task.Status)
 		if task.RunID != "" {
@@ -195,7 +195,7 @@ func (s *IssueDeletionState) addTask(taskID, status string) {
 	case "failed", "cancelled":
 	default:
 		if s.Block == nil {
-			s.Block = &IssueDeletionBlock{Code: "active", Reason: "仍有未结束的任务，请先处理或停止后再删除", TaskID: taskID}
+			s.Block = &IssueDeletionBlock{Code: "active", Reason: "There are still unfinished tasks; handle or stop them before deleting", TaskID: taskID}
 		}
 	}
 }
@@ -210,7 +210,7 @@ func (s *IssueDeletionState) addRun(run issueDeletionRun) {
 	}
 	// Prefer linking to the active run when the earlier reason was a task.
 	if s.Block == nil || (s.Block.Code == "active" && s.Block.RunID == "") {
-		s.Block = &IssueDeletionBlock{Code: "active", Reason: "仍有未结束的运行，请先处理或停止后再删除", RunID: run.ID}
+		s.Block = &IssueDeletionBlock{Code: "active", Reason: "There are still unfinished runs; handle or stop them before deleting", RunID: run.ID}
 	}
 }
 

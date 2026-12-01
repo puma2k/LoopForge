@@ -19,7 +19,7 @@ func TestRuntimeToolchainDirReportsUnusableCLIDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	useToolchainFixture(t, prefix, file)
-	if dir, err := RuntimeToolchainDir(); err == nil || dir != "" || !strings.Contains(err.Error(), "准备工具链目录失败") {
+	if dir, err := RuntimeToolchainDir(); err == nil || dir != "" || !strings.Contains(err.Error(), "Failed to prepare toolchain directory") {
 		t.Fatalf("RuntimeToolchainDir() = (%q, %v), want the directory error", dir, err)
 	}
 	sandbox := &dockerSandbox{dockerfile: domain.DockerfileDefinition{Content: "FROM debian:bookworm\n"}}
@@ -42,7 +42,7 @@ func TestEnsureToolchainCLIReportsCopyFailure(t *testing.T) {
 	if err != nil || dir == "" {
 		t.Fatalf("RuntimeToolchainDir() = (%q, %v)", dir, err)
 	}
-	if err := EnsureToolchainCLI(dir, "gonecli"); err == nil || !strings.Contains(err.Error(), "复制 gonecli 失败") {
+	if err := EnsureToolchainCLI(dir, "gonecli"); err == nil || !strings.Contains(err.Error(), "Failed to copy gonecli") {
 		t.Fatalf("EnsureToolchainCLI() = %v, want the copy error", err)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "bin", "gonecli")); !os.IsNotExist(err) {

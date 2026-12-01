@@ -20,47 +20,47 @@ var networkSchemes = map[string]bool{"https": true, "http": true, "ssh": true, "
 func ValidateRemoteURL(raw string, allowLocal bool) error {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return fmt.Errorf("仓库地址为空")
+		return fmt.Errorf("Repository URL is empty")
 	}
 	if strings.HasPrefix(s, "-") {
-		return fmt.Errorf("仓库地址不能以 - 开头")
+		return fmt.Errorf("Repository URL cannot start with -")
 	}
 	for _, r := range s {
 		if r < 0x20 || r == 0x7f {
-			return fmt.Errorf("仓库地址包含控制字符")
+			return fmt.Errorf("Repository URL contains control characters")
 		}
 	}
 	if i := strings.Index(s, "::"); i >= 0 && isTransportName(s[:i]) {
-		return fmt.Errorf("不支持的仓库地址协议 %q", s[:i])
+		return fmt.Errorf("Unsupported repository URL scheme %q", s[:i])
 	}
 	if i := strings.Index(s, "://"); i >= 0 {
 		scheme := strings.ToLower(s[:i])
 		if scheme == "file" {
 			if !allowLocal {
-				return fmt.Errorf("仅平台管理员可以使用本地仓库路径")
+				return fmt.Errorf("Only platform admins can use local repository paths")
 			}
 			return nil
 		}
 		if !networkSchemes[scheme] {
-			return fmt.Errorf("不支持的仓库地址协议 %q，请使用 https 或 ssh", scheme)
+			return fmt.Errorf("Unsupported repository URL scheme %q; use https or ssh", scheme)
 		}
 		u, err := url.Parse(s)
 		if err != nil || u.Hostname() == "" {
-			return fmt.Errorf("仓库地址无法解析")
+			return fmt.Errorf("Repository URL could not be parsed")
 		}
 		if strings.HasPrefix(u.Hostname(), "-") {
-			return fmt.Errorf("仓库地址主机名不能以 - 开头")
+			return fmt.Errorf("Repository URL hostname cannot start with -")
 		}
 		return nil
 	}
 	if host, ok := scpHost(s); ok {
 		if host == "" || strings.HasPrefix(host, "-") {
-			return fmt.Errorf("仓库地址主机名无效")
+			return fmt.Errorf("Repository URL hostname is invalid")
 		}
 		return nil
 	}
 	if !allowLocal {
-		return fmt.Errorf("仅平台管理员可以使用本地仓库路径")
+		return fmt.Errorf("Only platform admins can use local repository paths")
 	}
 	return nil
 }

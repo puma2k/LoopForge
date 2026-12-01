@@ -70,7 +70,7 @@ func TestWorkspaceOpenRefusesSOPWorkspaceForViewer(t *testing.T) {
 		_ = json.Unmarshal([]byte(raw), &out)
 		t.Fatalf("viewer bound LOOP workspace %s: handoff=%v requestedMode=%q", sop.ID, out["handoff"], s.requestedMode())
 	}
-	if !strings.Contains(err.Error(), "只读成员") {
+	if !strings.Contains(err.Error(), "Read-only members") {
 		t.Fatalf("expected a read-only refusal, got %v", err)
 	}
 	if s.workspaceRunID != "" || s.requestedMode() != "" {
@@ -91,7 +91,7 @@ func TestWorkspaceOpenRefusesSOPWorkspaceForViewer(t *testing.T) {
 	if inherited.workspaceRunID != sop.ID {
 		t.Fatalf("precondition: the turn loads the shared binding, got %q", inherited.workspaceRunID)
 	}
-	if _, err := gateway.openConversationWorkspace(context.Background(), inherited, map[string]any{}); err == nil || !strings.Contains(err.Error(), "只读成员") {
+	if _, err := gateway.openConversationWorkspace(context.Background(), inherited, map[string]any{}); err == nil || !strings.Contains(err.Error(), "Read-only members") {
 		t.Fatalf("viewer entered the inherited LOOP workspace: %v", err)
 	}
 	if stored, _ := h.repo.AssistantSession(owner.ID, "shared-sop-chat"); stored.WorkspaceRunID != sop.ID {
@@ -150,7 +150,7 @@ func TestWorkspaceOpenReusedPrepFailureKeepsBinding(t *testing.T) {
 	if openErr == nil {
 		t.Fatal("precondition: open must fail while the lease is held")
 	}
-	if strings.Contains(openErr.Error(), "已恢复原绑定") || !strings.Contains(openErr.Error(), own) {
+	if strings.Contains(openErr.Error(), "original binding restored") || !strings.Contains(openErr.Error(), own) {
 		t.Fatalf("error must report the kept binding, got %v", openErr)
 	}
 	stored, _ := h.repo.AssistantSession(owner.ID, "sandbox-chat")
@@ -189,7 +189,7 @@ func TestWorkspaceOpenLegacySOPUsesEffectiveRunner(t *testing.T) {
 	}
 	s := &AgentToolSession{Mode: AgentToolAssistant, ProjectID: "workbench", UserID: owner.ID, User: owner, ChatSessionID: "legacy-cloud-chat", ChatOwnerID: owner.ID}
 	_, err := gateway.openConversationWorkspace(context.Background(), s, map[string]any{"workspaceRunId": legacy.ID})
-	if err == nil || !strings.Contains(err.Error(), "legacy-runner") || !strings.Contains(err.Error(), "不在同一执行机器") {
+	if err == nil || !strings.Contains(err.Error(), "legacy-runner") || !strings.Contains(err.Error(), "same execution machine") {
 		t.Fatalf("expected machine mismatch for a legacy run on the default runner, got %v", err)
 	}
 	if s.workspaceRunID != "" {

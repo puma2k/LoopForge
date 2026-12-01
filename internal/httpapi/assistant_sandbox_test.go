@@ -55,7 +55,7 @@ func TestConversationSandboxSelectionFreezesIndependentWorkspace(t *testing.T) {
 		t.Fatalf("another project's private sandbox accepted: %v", err)
 	}
 	description := gateway.workspaceOpenDescriptorFor(s).Description
-	if !strings.Contains(description, "business：Business") || !strings.Contains(description, "shared：Shared") || strings.Contains(description, "private") || !strings.Contains(description, `"name":"web"`) {
+	if !strings.Contains(description, "business: Business") || !strings.Contains(description, "shared: Shared") || strings.Contains(description, "private") || !strings.Contains(description, `"name":"web"`) {
 		t.Fatalf("choices not offered to the model: %s", description)
 	}
 	run, reused, err := open("business")
@@ -85,7 +85,7 @@ func TestConversationSandboxSelectionFreezesIndependentWorkspace(t *testing.T) {
 	s.workspaceRunID = ""
 	s.SandboxProfileID = "business"
 	_ = h.repo.PutAssistantSession(user.ID, domain.AssistantSession{ID: s.ChatSessionID, ProjectID: s.ProjectID, SandboxProfileID: "business"})
-	if !strings.Contains(gateway.workspaceOpenDescriptorFor(s).Description, "用户已在高级设置中指定运行环境 business") {
+	if !strings.Contains(gateway.workspaceOpenDescriptorFor(s).Description, "fixed runtime environment") {
 		t.Fatal("model not told about the user's fixed environment")
 	}
 	override, _, err := open("shared")
@@ -110,7 +110,7 @@ func TestConversationSandboxPreferenceGuidesTheAgent(t *testing.T) {
 		t.Fatalf("unknown workspace driver accepted: %d", code)
 	}
 	description := gateway.workspaceOpenDescriptorFor(s).Description
-	if !strings.Contains(description, "拿不准用 generic-docker") || strings.Contains(description, "倾向") {
+	if !strings.Contains(description, "when unsure use generic-docker") || strings.Contains(description, "倾向") {
 		t.Fatalf("no preference still steers the agent: %s", description)
 	}
 	if code := prefer("native"); code != 200 {
@@ -126,8 +126,8 @@ func TestConversationSandboxPreferenceGuidesTheAgent(t *testing.T) {
 	}
 	description = gateway.workspaceOpenDescriptorFor(s).Description
 	native := repo.TestNativeSandboxID
-	if !strings.Contains(description, "倾向 native 沙箱") || !strings.Contains(description, "没有特殊要求时用 "+native) ||
-		strings.Index(description, "- "+native+"：") > strings.Index(description, "- business：") {
+	if !strings.Contains(description, "prefers native sandboxes") || !strings.Contains(description, "use "+native+" for new workspaces") ||
+		strings.Index(description, "- "+native+":") > strings.Index(description, "- business:") {
 		t.Fatalf("preferred sandbox not offered first: %s", description)
 	}
 	bound, err := gateway.bindConversationWorkspace(context.Background(), s, workspaceOpenChoice{})
@@ -428,12 +428,12 @@ func TestTurnContextOffersWorkspacesAndLinksIssue(t *testing.T) {
 	}
 
 	note := h.workspaceTurnContext(req, user)
-	for _, want := range []string{"idle-issue「idle-issue」：没跑过 LOOP", "old-running-sop（running）", "new-done-sop（succeeded）", "sandboxProfileId", "git clone"} {
+	for _, want := range []string{"Issue idle-issue \"idle-issue\": never ran a LOOP", "old-running-sop (running)", "new-done-sop (succeeded)", "sandboxProfileId", "git clone"} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("turn context lacks %q: %s", want, note)
 		}
 	}
-	if strings.Contains(note, "当前绑定") || strings.Contains(note, "issueId") {
+	if strings.Contains(note, "Workspace currently bound") || strings.Contains(note, "issueId") {
 		t.Fatalf("an unbound conversation reported a workspace: %s", note)
 	}
 	own, err := gateway.bindConversationWorkspace(context.Background(), s, workspaceOpenChoice{SandboxID: "business"})
@@ -445,7 +445,7 @@ func TestTurnContextOffersWorkspacesAndLinksIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 	note = h.workspaceTurnContext(&assistantRequest{ProjectID: "workbench", SessionID: "sandbox-chat", Messages: []assistantMessage{{Role: "user"}}}, user)
-	for _, want := range []string{"当前绑定的工作区：对话工作区 " + second.Run.ID + "（运行环境 shared", own.Run.ID + "（运行环境 business", "new-done-sop"} {
+	for _, want := range []string{"Workspace currently bound to this conversation: Conversation workspace " + second.Run.ID + " (runtime shared", own.Run.ID + " (runtime business", "new-done-sop"} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("turn context lacks %q: %s", want, note)
 		}

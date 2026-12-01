@@ -139,7 +139,7 @@ func TestHookBranches(t *testing.T) {
 	if n, ok := firstInt64(m, "b"); !ok || n != 3 {
 		t.Fatalf("firstInt64 int = %d, %v", n, ok)
 	}
-	if got := summarizeHookTool("", nil, nil, true); got != "tool 完成" {
+	if got := summarizeHookTool("", nil, nil, true); got != "tool completed" {
 		t.Fatalf("summary = %q", got)
 	}
 }

@@ -225,14 +225,14 @@ func TestExecutionTargetsAndTelemetryHelpers(t *testing.T) {
 		{domain.TelemetryEvent{Message: "x", Category: "usage"}, false},
 		{domain.TelemetryEvent{Message: "x", Category: "output", Name: "text.delta"}, false},
 		{domain.TelemetryEvent{Message: "x", Category: "model", Name: "model.request"}, false},
-		{domain.TelemetryEvent{Message: "Bash 完成", Source: domain.TelemetrySource{Adapter: "worker"}}, false},
-		{domain.TelemetryEvent{Message: "Bash 完成", Level: "error", Source: domain.TelemetrySource{Adapter: "worker"}}, true},
+		{domain.TelemetryEvent{Message: "Bash finished", Source: domain.TelemetrySource{Adapter: "worker"}}, false},
+		{domain.TelemetryEvent{Message: "Bash finished", Level: "error", Source: domain.TelemetrySource{Adapter: "worker"}}, true},
 	} {
 		if got := shouldRecordLog(tc.event); got != tc.want {
 			t.Fatalf("shouldRecordLog(%+v) = %v", tc.event, got)
 		}
 	}
-	for _, msg := range []string{"工具完成", "工具完成 Bash", "Read 完成: ok", "Read 结果 details"} {
+	for _, msg := range []string{"Tool finished", "工具完成 Bash", "Read completed: ok", "Read 结果 details"} {
 		if !toolCompletionMessage(msg) {
 			t.Fatalf("completion not detected: %q", msg)
 		}
@@ -495,7 +495,7 @@ func TestObservationIngressWorkspaceStatusAndStateTransitions(t *testing.T) {
 	}
 	e.nodeCancelled(run.ID, wf.Nodes[0])
 	paused, _ := st.RunState(run.ID)
-	if paused.Nodes["script"].Status != "waiting_approval" || !strings.Contains(paused.Nodes["script"].Activity, "脚本") {
+	if paused.Nodes["script"].Status != "waiting_approval" || !strings.Contains(paused.Nodes["script"].Activity, "script") {
 		t.Fatalf("paused node = %+v", paused.Nodes["script"])
 	}
 	paused.Nodes["script"].Status = "running"

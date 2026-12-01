@@ -279,7 +279,7 @@ func TestSubmitFromArtifact(t *testing.T) {
 	_, err = svc.Submit(SubmissionInput{Content: "  "}, "bob")
 	wantKind(t, err, apperr.Invalid)
 	raw, err := svc.Submit(SubmissionInput{Content: "x"}, "bob")
-	if err != nil || raw.Title != "未命名知识" {
+	if err != nil || raw.Title != "Untitled knowledge" {
 		t.Fatalf("raw submission default title: %+v %v", raw, err)
 	}
 }

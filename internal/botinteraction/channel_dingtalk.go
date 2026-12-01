@@ -111,7 +111,7 @@ func (d *dingtalkChannel) postJSON(ctx context.Context, target string, body any)
 func (d *dingtalkChannel) Verify(ctx context.Context, bot domain.NotificationBot, cred Credential) (Verification, error) {
 	status, data, err := d.postJSON(ctx, d.api+"/v1.0/oauth2/accessToken", map[string]string{"appKey": bot.BotID, "appSecret": cred.Secret})
 	if err != nil {
-		return Verification{}, errors.New("钉钉开放平台暂不可用，请稍后重试")
+		return Verification{}, errors.New("DingTalk open platform temporarily unavailable; try again later")
 	}
 	var out struct {
 		AccessToken string `json:"accessToken"`
@@ -123,7 +123,7 @@ func (d *dingtalkChannel) Verify(ctx context.Context, bot domain.NotificationBot
 		if code == "" {
 			code = strconv.Itoa(status)
 		}
-		return Verification{}, fmt.Errorf("钉钉拒绝了 Client ID 或 Client Secret（%s）", truncate(code, 64))
+		return Verification{}, fmt.Errorf("DingTalk rejected Client ID or Client Secret (%s)", truncate(code, 64))
 	}
 	return Verification{}, nil
 }
@@ -144,18 +144,18 @@ func (d *dingtalkChannel) openConnection(ctx context.Context, bot domain.Notific
 	}
 	status, data, err := d.postJSON(ctx, d.api+"/v1.0/gateway/connections/open", reqBody)
 	if err != nil {
-		return nil, errors.New("钉钉 Stream 接入点暂不可用")
+		return nil, errors.New("DingTalk Stream endpoint temporarily unavailable")
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("钉钉拒绝建立 Stream 连接（HTTP %d）", status)
+		return nil, fmt.Errorf("DingTalk refused Stream connection (HTTP %d)", status)
 	}
 	endpoint := &payload.ConnectionEndpointResponse{}
 	if err := json.Unmarshal(data, endpoint); err != nil || endpoint.Valid() != nil {
-		return nil, errors.New("钉钉 Stream 接入点响应无效")
+		return nil, errors.New("DingTalk Stream endpoint response invalid")
 	}
 	u, err := url.Parse(endpoint.Endpoint)
 	if err != nil || (u.Scheme != "wss" && !(d.allowInsecureStream && u.Scheme == "ws")) || u.Host == "" {
-		return nil, errors.New("钉钉 Stream 接入点地址无效")
+		return nil, errors.New("DingTalk Stream endpoint address invalid")
 	}
 	return endpoint, nil
 }
@@ -178,7 +178,7 @@ func (d *dingtalkChannel) Connect(ctx context.Context, bot domain.NotificationBo
 		resp.Body.Close()
 	}
 	if err != nil {
-		return nil, errors.New("钉钉 Stream 连接建立失败")
+		return nil, errors.New("DingTalk Stream connection failed")
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	c := &dingtalkConn{channel: d, bot: bot, ws: ws, sink: sink, ctx: runCtx, cancel: cancel, done: make(chan struct{}), slots: make(chan struct{}, max(1, d.maxInFlight))}
@@ -328,21 +328,21 @@ func (c *dingtalkConn) handleCallback(frame *payload.DataFrame) *payload.DataFra
 // answer within two seconds; the card status line is updated in place and
 // the result follows as a private message.
 func (c *dingtalkConn) handleCardCallback(frame *payload.DataFrame) *payload.DataFrameResponse {
-	status := "已收到，处理结果会以消息发给你"
+	status := "Received; the result will be sent to you as a message"
 	params := map[string]string{}
 	ev, reason := dingtalkCardEvent(c.bot, frame.Data, frame.GetMessageId())
 	if reason != "" {
 		log.Printf("dingtalk card callback ignored reason=%s", reason)
-		status = "这张卡片已失效，请到平台查看运行状态"
+		status = "This card is no longer valid; check run status on the platform"
 	} else if ack, err := c.acknowledgeAck(ev); err != nil {
-		status = "暂时无法处理，请稍后再点一次"
+		status = "Unable to process right now; please tap again later"
 	} else if ack.Ignored != "" && ack.Toast != "" {
 		// Refused (for example a group member without a bound account):
 		// keep the buttons for the others.
 		status = ack.Toast
 	} else {
 		// Taken: hide the buttons so the card cannot be clicked again.
-		status = "已提交「" + pushCardActionLabel(ev.Action) + "」，处理结果会以消息发给你"
+		status = "Submitted \"" + pushCardActionLabel(ev.Action) + "\"; the result will be sent to you as a message"
 		if ack.Card != nil && ack.Card.Status != "" {
 			status = ack.Card.Status
 		} else if ack.Toast != "" && ack.Accepted {
@@ -439,7 +439,7 @@ func (c *dingtalkConn) acknowledgeAck(ev InboundEvent) (InboundAck, error) {
 	}
 }
 
-var errDingTalkAckTimeout = errors.New("钉钉事件入库超时，等待平台重投")
+var errDingTalkAckTimeout = errors.New("DingTalk event ingest timed out; waiting for platform redelivery")
 
 func (c *dingtalkConn) write(resp *payload.DataFrameResponse) error {
 	c.writeMu.Lock()
@@ -522,14 +522,14 @@ func (c *dingtalkConn) Reply(ctx context.Context, msg OutboundMessage) SendResul
 
 func (d *dingtalkChannel) replyWebhook(ctx context.Context, msg OutboundMessage) SendResult {
 	if msg.Route.Webhook == "" {
-		return SendResult{Outcome: Rejected, Code: "route_missing", SafeDetail: "缺少钉钉会话回复地址，无法在原会话回复"}
+		return SendResult{Outcome: Rejected, Code: "route_missing", SafeDetail: "missing DingTalk session reply URL; cannot reply in the original chat"}
 	}
 	u, err := url.Parse(msg.Route.Webhook)
 	if err != nil || d.webhookAllowed == nil || !d.webhookAllowed(u) {
-		return SendResult{Outcome: Rejected, Code: "route_untrusted", SafeDetail: "钉钉会话回复地址无效"}
+		return SendResult{Outcome: Rejected, Code: "route_untrusted", SafeDetail: "DingTalk session reply URL is invalid"}
 	}
 	if !msg.Route.ExpiresAt.IsZero() && !time.Now().Add(sendTimeout).Before(msg.Route.ExpiresAt) {
-		return SendResult{Outcome: Rejected, Code: "route_expired", SafeDetail: "会话回复授权已过期"}
+		return SendResult{Outcome: Rejected, Code: "route_expired", SafeDetail: "session reply authorization expired"}
 	}
 	status, data, err := d.postJSON(ctx, u.String(), map[string]any{"msgtype": "text", "text": map[string]string{"content": msg.Text}})
 	if err != nil {
@@ -545,9 +545,9 @@ func classifyDingTalkTransport(err error) SendResult {
 	var op *net.OpError
 	var dns *net.DNSError
 	if (errors.As(err, &op) && op.Op == "dial") || errors.As(err, &dns) {
-		return SendResult{Outcome: NotDelivered, Code: "dial_failed", Retryable: true, SafeDetail: "无法连接钉钉开放平台"}
+		return SendResult{Outcome: NotDelivered, Code: "dial_failed", Retryable: true, SafeDetail: "cannot connect to DingTalk open platform"}
 	}
-	return SendResult{Outcome: Unknown, Code: "transport", SafeDetail: "钉钉回复请求未返回结果"}
+	return SendResult{Outcome: Unknown, Code: "transport", SafeDetail: "DingTalk reply request returned no result"}
 }
 
 // dingtalkRetryable lists errcodes meaning "not sent, try again".
@@ -558,30 +558,30 @@ var dingtalkRetryable = map[int]bool{
 func classifyDingTalkResponse(status int, data []byte) SendResult {
 	switch {
 	case status == http.StatusTooManyRequests:
-		return SendResult{Outcome: NotDelivered, Code: "429", Retryable: true, SafeDetail: "钉钉限流，稍后重试"}
+		return SendResult{Outcome: NotDelivered, Code: "429", Retryable: true, SafeDetail: "DingTalk rate limited; retry later"}
 	case status >= 500:
-		return SendResult{Outcome: Unknown, Code: strconv.Itoa(status), SafeDetail: "钉钉返回服务端错误，送达结果未知"}
+		return SendResult{Outcome: Unknown, Code: strconv.Itoa(status), SafeDetail: "DingTalk returned a server error; delivery unknown"}
 	case status != http.StatusOK:
-		return SendResult{Outcome: Rejected, Code: strconv.Itoa(status), SafeDetail: "钉钉拒绝了这次回复（HTTP " + strconv.Itoa(status) + "）"}
+		return SendResult{Outcome: Rejected, Code: strconv.Itoa(status), SafeDetail: "DingTalk rejected this reply (HTTP " + strconv.Itoa(status) + ")"}
 	}
 	var out struct {
 		ErrCode *int   `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
 	}
 	if json.Unmarshal(data, &out) != nil || out.ErrCode == nil {
-		return SendResult{Outcome: Unknown, Code: "unparsed", SafeDetail: "钉钉回复响应无法识别，送达结果未知"}
+		return SendResult{Outcome: Unknown, Code: "unparsed", SafeDetail: "DingTalk reply response unrecognized; delivery unknown"}
 	}
 	code := *out.ErrCode
 	if code == 0 {
 		return SendResult{Outcome: Delivered}
 	}
-	detail := "钉钉拒绝了这次回复（错误码 " + strconv.Itoa(code) + "）"
+	detail := "DingTalk rejected this reply (error code " + strconv.Itoa(code) + ")"
 	if dingtalkRetryable[code] {
 		return SendResult{Outcome: NotDelivered, Code: strconv.Itoa(code), Retryable: true, SafeDetail: detail}
 	}
 	if code == -1 {
 		// "System busy" does not say whether the message went out.
-		return SendResult{Outcome: Unknown, Code: "-1", SafeDetail: "钉钉系统繁忙，送达结果未知"}
+		return SendResult{Outcome: Unknown, Code: "-1", SafeDetail: "DingTalk system busy; delivery unknown"}
 	}
 	return SendResult{Outcome: Rejected, Code: strconv.Itoa(code), SafeDetail: detail}
 }

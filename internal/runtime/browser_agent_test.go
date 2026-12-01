@@ -136,7 +136,7 @@ func TestBrowserAgentOperationsDriveRealChromium(t *testing.T) {
 		t.Fatalf("click state=%+v err=%v", state.Snapshot, err)
 	}
 
-	if _, err = HandleBrowser(ctx, runID, domain.BrowserRequest{Operation: "click", Ref: "e999"}); err == nil || !strings.Contains(err.Error(), "重新获取快照") {
+	if _, err = HandleBrowser(ctx, runID, domain.BrowserRequest{Operation: "click", Ref: "e999"}); err == nil || !strings.Contains(err.Error(), "take a new snapshot") {
 		t.Fatalf("stale ref err=%v", err)
 	}
 	state, err = HandleBrowser(ctx, runID, domain.BrowserRequest{Operation: "screenshot"})

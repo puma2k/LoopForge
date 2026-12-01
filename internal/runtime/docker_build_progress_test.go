@@ -81,7 +81,7 @@ func TestDockerBuildReportsProgressAndKeepsOnlyTheTail(t *testing.T) {
 	}
 	events := <-during
 	if len(events) < 2 || events[0].Stage != "image" || events[0].Kind != procwatch.Started || events[1].Kind != procwatch.Progress ||
-		!strings.Contains(events[1].Message, "构建沙箱镜像 backend：#5 [2/3] RUN apt-get update") {
+		!strings.Contains(events[1].Message, "Build sandbox image backend：#5 [2/3] RUN apt-get update") {
 		t.Fatalf("no visible progress while building: %+v", events)
 	}
 	// More lines were printed than the error keeps; it carries the last 20 at most.
@@ -155,14 +155,14 @@ func TestDockerBuildReportsStepsBeforeQuietBuildCompletes(t *testing.T) {
 		}
 	}
 	started := next()
-	if started.ID == "" || started.Step != "启动构建" || started.Done {
+	if started.ID == "" || started.Step != "Start build" || started.Done {
 		t.Fatalf("start = %+v", started)
 	}
 	for _, step := range []string{
-		"读取基础镜像信息",
-		"准备 Dockerfile 阶段 compile 的基础镜像",
-		"执行 Dockerfile 阶段 compile 的第 2/2 步",
-		"执行 Dockerfile 阶段 package 的第 2/2 步",
+		"Read base image information",
+		"Prepare base image for Dockerfile stage compile",
+		"Run step 2/2 of Dockerfile stage compile",
+		"Run step 2/2 of Dockerfile stage package",
 	} {
 		if update := next(); update.ID != started.ID || update.Step != step || update.Done {
 			t.Fatalf("progress = %+v, want %q", update, step)
@@ -171,7 +171,7 @@ func TestDockerBuildReportsStepsBeforeQuietBuildCompletes(t *testing.T) {
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if update := next(); update.Step != "导出镜像" || update.Done {
+	if update := next(); update.Step != "Export image" || update.Done {
 		t.Fatalf("export = %+v", update)
 	}
 	if update := next(); update.ID != started.ID || !update.Done || update.Failed {

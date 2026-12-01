@@ -171,7 +171,7 @@ func TestRunOperationsAdditionalValidationAndSettling(t *testing.T) {
 	paused := domain.Run{
 		ID: "ops-resume-paused-more", Status: "waiting", PauseRequested: true,
 		WorkflowSnapshot: domain.WorkflowDefinition{ID: "paused-wf", Nodes: []domain.WorkflowNode{pausedNode}},
-		Nodes:            map[string]*domain.NodeRun{"paused": {NodeID: "paused", Status: "waiting_approval", Activity: "已由用户暂停", SessionID: "session"}},
+		Nodes:            map[string]*domain.NodeRun{"paused": {NodeID: "paused", Status: "waiting_approval", Activity: "Paused by the user", SessionID: "session"}},
 	}
 	if err := st.PutRun(paused); err != nil {
 		t.Fatal(err)

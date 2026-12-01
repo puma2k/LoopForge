@@ -10,6 +10,6 @@ const (
 	// time and Main Bot went on to do the work itself.
 	AssistantProposalExpired = "expired"
 	// AssistantDraftRejected means the independent AI reviewer or fast-path
-	// policy rejected a write in "帮我批准" mode without asking a person.
+	// policy rejected a write in "approve for me" mode without asking a person.
 	AssistantDraftRejected = "rejected"
 )

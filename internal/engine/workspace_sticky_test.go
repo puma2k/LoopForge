@@ -70,7 +70,7 @@ func TestApproveRejectsForeignWorkspaceBind(t *testing.T) {
 	time.Sleep(30 * time.Millisecond) // lease expired so only the bind check can reject
 
 	err := e.Approve(r.ID, "gate", "")
-	if err == nil || !strings.Contains(err.Error(), "工作区绑定") {
+	if err == nil || !strings.Contains(err.Error(), "workspace is bound") {
 		t.Fatalf("Approve error = %v, want foreign workspace bind error", err)
 	}
 	got, _ := s.RunState(r.ID)

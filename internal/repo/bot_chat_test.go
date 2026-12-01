@@ -54,7 +54,7 @@ func testRunOrigins(t *testing.T, s *Store) {
 	if err := s.PutIssue(issue); err != nil {
 		t.Fatal(err)
 	}
-	node := domain.WorkflowNode{ID: "define", Name: "需求定型", Type: "agent"}
+	node := domain.WorkflowNode{ID: "define", Name: "Requirement shaping", Type: "agent"}
 	newRun := func(id string, nodeStatus string, events ...domain.RunEvent) domain.Run {
 		return domain.Run{ID: id, WorkflowID: "wf", Status: "running", ExecutionContext: domain.TelemetryContext{ProjectID: "p-origin", IssueID: issue.ID}, WorkflowSnapshot: domain.WorkflowDefinition{ID: "wf", ProjectID: "p-origin", Name: "通用后端交付", Nodes: []domain.WorkflowNode{node}}, Nodes: map[string]*domain.NodeRun{"define": {NodeID: "define", Status: nodeStatus, Attempt: 1, Error: "模型调用失败"}}, Events: events}
 	}
@@ -82,7 +82,7 @@ func testRunOrigins(t *testing.T, s *Store) {
 	if got.Origin != domain.NotificationOriginChat || got.TargetType != "group" || got.TargetID != "oc_group" || got.EventType != "failed" || got.NodeID != "define" || got.Attempt != 1 {
 		t.Fatalf("delivery = %+v", got)
 	}
-	if !strings.Contains(got.Content, "节点失败") || !strings.Contains(got.Content, "需求：登录优化") || !strings.Contains(got.Content, "原因：模型调用失败") {
+	if !strings.Contains(got.Content, "Node failed") || !strings.Contains(got.Content, "Requirement: 登录优化") || !strings.Contains(got.Content, "Reason: 模型调用失败") {
 		t.Fatalf("content = %q", got.Content)
 	}
 
@@ -105,7 +105,7 @@ func testRunOrigins(t *testing.T, s *Store) {
 			done = &items[i]
 		}
 	}
-	if done == nil || done.TargetType != "single" || done.TargetID != "ou_starter" || done.EventType != "succeeded" || !strings.Contains(done.Content, "LOOP 已完成") {
+	if done == nil || done.TargetType != "single" || done.TargetID != "ou_starter" || done.EventType != "succeeded" || !strings.Contains(done.Content, "LOOP completed") {
 		t.Fatalf("finished run = %+v", done)
 	}
 
@@ -139,7 +139,7 @@ func testRunOrigins(t *testing.T, s *Store) {
 	items, _ = s.NotificationDeliveries("p-origin")
 	reported := map[string]int{}
 	for _, item := range items {
-		if item.EventType == "waiting" && item.TargetID == "oc_group" && strings.Contains(item.Content, "需要人工处理") {
+		if item.EventType == "waiting" && item.TargetID == "oc_group" && strings.Contains(item.Content, "Needs human action") {
 			reported[item.RunID]++
 		}
 	}

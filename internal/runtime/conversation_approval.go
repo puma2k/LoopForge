@@ -118,7 +118,7 @@ func InstallConversationApproval(root, provider string, command CommandSpec) (Co
 		}
 		command.Argv = append(append(append([]string{}, command.Argv[:3]...), "--patch", patchFile), command.Argv[3:]...)
 	default:
-		return command, fmt.Errorf("CLI %s 缺少原生审批适配", provider)
+		return command, fmt.Errorf("CLI %s lacks a native approval adapter", provider)
 	}
 	return command, nil
 }
@@ -135,7 +135,7 @@ func conversationReplaceFlag(argv []string, name, value string) []string {
 
 const conversationApprovalPython = `import json,os,sys,time,uuid,urllib.request,urllib.error
 allowed=False
-reason="原生工具审批服务不可用，操作未执行"
+reason="Native tool approval service unavailable; operation was not executed"
 limit=time.monotonic()+` + conversationApprovalLimitSeconds + `
 deadline=min(limit,time.monotonic()+` + conversationApprovalRetrySeconds + `)
 def wait():
@@ -149,7 +149,7 @@ try:
     while True:
         remaining=deadline-time.monotonic()
         if remaining<=0:
-            reason="平台网关长时间不可用，操作未执行"
+            reason="Platform gateway unavailable for too long; operation was not executed"
             break
         try:
             request=urllib.request.Request(url,json.dumps(payload).encode(),{"Content-Type":"application/json"})
@@ -163,7 +163,7 @@ try:
             continue
         result=rpc.get("result",{})
         if rpc.get("error"):
-            reason="本阶段已结束，审批已失效"
+            reason="This phase has ended; approval is no longer valid"
             break
         if result.get("pending") is True:
             # Waiting for the user: the gateway is reachable, so restart the
@@ -193,24 +193,24 @@ async function approve(name,input,signal) {
   const limit=Date.now()+` + conversationApprovalLimitSeconds + `*1000;
   let deadline=Math.min(limit,Date.now()+` + conversationApprovalRetrySeconds + `*1000);
   for(;;) {
-    if(signal?.aborted) throw new Error("本轮已停止");
+    if(signal?.aborted) throw new Error("This turn was stopped");
     const remaining=deadline-Date.now();
-    if(remaining<=0) throw new Error("平台网关长时间不可用，操作未执行");
+    if(remaining<=0) throw new Error("Platform gateway unavailable for too long; operation was not executed");
     let rpc;
     try {
       const timeout=AbortSignal.timeout(Math.min(20000,remaining));
       const response=await fetch(process.env.AGENTFLOW_NATIVE_APPROVAL_URL,{method:"POST",headers:{"content-type":"application/json"},body:payload,signal:signal?AbortSignal.any([signal,timeout]):timeout});
       if(!response.ok) {
-        if(![408,429,502,503,504].includes(response.status)) throw Object.assign(new Error("本阶段已结束，审批已失效"),{terminal:true});
+        if(![408,429,502,503,504].includes(response.status)) throw Object.assign(new Error("This phase has ended; approval is no longer valid"),{terminal:true});
       } else { rpc=await response.json(); }
     } catch(error) {
       if(error.terminal) throw error;
-      if(signal?.aborted) throw new Error("本轮已停止");
+      if(signal?.aborted) throw new Error("This turn was stopped");
     }
     if(rpc) {
-      if(rpc.error) throw new Error("本阶段已结束，审批已失效");
+      if(rpc.error) throw new Error("This phase has ended; approval is no longer valid");
       if(rpc.result?.pending!==true) {
-        if(rpc.result?.allow!==true) throw new Error(rpc.result?.reason||"操作未批准");
+        if(rpc.result?.allow!==true) throw new Error(rpc.result?.reason||"Operation was not approved");
         return;
       }
       deadline=Math.min(limit,Date.now()+` + conversationApprovalRetrySeconds + `*1000);

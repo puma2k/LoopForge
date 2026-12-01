@@ -190,7 +190,7 @@ func TestResumePausedWaitsForActiveRunnerTask(t *testing.T) {
 	defer s.Close()
 	e := New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces")))
 	run := domain.Run{ID: "run-paused-remote", WorkflowID: "wf", Status: "waiting", PauseRequested: true, Nodes: map[string]*domain.NodeRun{
-		"work": {NodeID: "work", Status: "waiting_approval", Activity: "已由用户暂停，等待补充信息"},
+		"work": {NodeID: "work", Status: "waiting_approval", Activity: "Paused by the user; waiting for more information"},
 	}}
 	if err := s.PutRun(run); err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestResumePausedWaitsForActiveRunnerTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = e.ResumePaused(run.ID, "continue")
-	if err == nil || !strings.Contains(err.Error(), "执行机器仍在停止") {
+	if err == nil || !strings.Contains(err.Error(), "executor machine is still stopping") {
 		t.Fatalf("resume error=%v", err)
 	}
 }
@@ -282,7 +282,7 @@ func TestRetryFailsBeforeMutationWhenFrozenRunnerIsOffline(t *testing.T) {
 	e := New(s, runtime.NewManager(filepath.Join(t.TempDir(), "workspaces")))
 	e.ConfigureExecution("", "", 0, false)
 	err = e.Retry(run.ID, "work", "retry", "")
-	if err == nil || !strings.Contains(err.Error(), "无法重连原执行环境") || !strings.Contains(err.Error(), "当前离线") {
+	if err == nil || !strings.Contains(err.Error(), "Cannot reconnect to the original execution environment") || !strings.Contains(err.Error(), "is offline") {
 		t.Fatalf("retry error = %v", err)
 	}
 	current, _ := s.Run(run.ID)

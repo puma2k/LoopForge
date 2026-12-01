@@ -68,7 +68,7 @@ type spaceListItem struct {
 func (h *spacesHandlers) loadSpace(c *gin.Context, write bool) (domain.ChatRoom, domain.RequirementSpace, bool) {
 	room, ok := h.repo.Room(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "会话不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return room, domain.RequirementSpace{}, false
 	}
 	if !h.rooms.roomAccess(c, room.ProjectID, write) {
@@ -178,15 +178,15 @@ func (h *spacesHandlers) createSpace(c *gin.Context) {
 	}
 	req.ProjectID, req.Title, req.Summary = strings.TrimSpace(req.ProjectID), strings.TrimSpace(req.Title), strings.TrimSpace(req.Summary)
 	if req.ProjectID == "" || req.Title == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请填写项目和会话标题"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "please provide project and session title"})
 		return
 	}
 	if len([]rune(req.Title)) > 80 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "标题不能超过 80 个字"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title must be at most 80 characters"})
 		return
 	}
 	if len([]rune(req.Summary)) > 4000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "描述不能超过 4000 个字"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "description must be at most 4000 characters"})
 		return
 	}
 	if _, ok := h.repo.Project(req.ProjectID); !ok {
@@ -199,7 +199,7 @@ func (h *spacesHandlers) createSpace(c *gin.Context) {
 	if req.IssueID = strings.TrimSpace(req.IssueID); req.IssueID != "" {
 		issue, ok := h.repo.Issue(req.IssueID)
 		if !ok || issue.ProjectID != req.ProjectID {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "需求不存在或不属于这个项目"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "The requirement does not exist or does not belong to this project"})
 			return
 		}
 		if existing, ok := h.repo.SpaceByIssue(issue.ID); ok {
@@ -212,7 +212,7 @@ func (h *spacesHandlers) createSpace(c *gin.Context) {
 	roster := h.rosterIndex(req.ProjectID)
 	for _, m := range req.Members {
 		if _, ok := roster[m.UserID]; !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "只能邀请项目成员，请先把 TA 加入项目"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Only project members can be invited, please add them to the project first"})
 			return
 		}
 	}
@@ -246,7 +246,7 @@ func (h *spacesHandlers) createSpace(c *gin.Context) {
 	}
 	if req := h.requirementOf(space); req != nil {
 		_, _ = h.post(room, domain.ChatMessage{UserID: userID, Author: author, Kind: domain.ChatKindMilestone, IssueID: req.ID, IssueNumber: req.Number, IssueTitle: req.Title,
-			Body: fmt.Sprintf("为需求 #%d「%s」开了这个会话", req.Number, req.Title)})
+			Body: fmt.Sprintf("This session was opened for the request #%d『%s』", req.Number, req.Title)})
 	}
 	c.JSON(http.StatusCreated, h.view(room))
 }
@@ -307,7 +307,7 @@ func (h *spacesHandlers) space(c *gin.Context) {
 		if req.Title != nil {
 			title := strings.TrimSpace(*req.Title)
 			if title == "" || len([]rune(title)) > 80 {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "标题需要 1 到 80 个字"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Title needs to be 1 to 80 words"})
 				return
 			}
 			room.Name = title
@@ -318,7 +318,7 @@ func (h *spacesHandlers) space(c *gin.Context) {
 		}
 		if req.Summary != nil {
 			if len([]rune(*req.Summary)) > 4000 {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "描述不能超过 4000 个字"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "description must be at most 4000 characters"})
 				return
 			}
 			space.Summary = strings.TrimSpace(*req.Summary)
@@ -348,7 +348,7 @@ func (h *spacesHandlers) requirement(c *gin.Context) {
 		return
 	}
 	if existing := h.requirementOf(space); existing != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("这个会话已经关联了需求 #%d", existing.Number)})
+		c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("This session is already associated with requirement #%d", existing.Number)})
 		return
 	}
 	var req struct {
@@ -361,18 +361,18 @@ func (h *spacesHandlers) requirement(c *gin.Context) {
 	}
 	req.Title, req.Description = strings.TrimSpace(req.Title), strings.TrimSpace(req.Description)
 	if req.Title == "" || len([]rune(req.Title)) > 200 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "需求标题需要 1 到 200 个字"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Requirement title requires 1 to 200 words"})
 		return
 	}
 	if len([]rune(req.Description)) > 8000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "需求描述不能超过 8000 个字"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Requirements description cannot exceed 8,000 words"})
 		return
 	}
 	if req.Priority == "" {
 		req.Priority = "medium"
 	}
 	if !issuePriorities[req.Priority] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "优先级只能是 urgent、high、medium 或 low"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Priority can only be urgent, high, medium or low"})
 		return
 	}
 	userID, author := h.rooms.roomActor(c)
@@ -388,7 +388,7 @@ func (h *spacesHandlers) requirement(c *gin.Context) {
 	}
 	_, _ = h.post(room, domain.ChatMessage{UserID: userID, Author: author, Kind: domain.ChatKindMilestone,
 		IssueID: issue.ID, IssueNumber: issue.Number, IssueTitle: issue.Title,
-		Body: fmt.Sprintf("建了需求 #%d「%s」", issue.Number, issue.Title)})
+		Body: fmt.Sprintf("Created requirement #%d \"%s\"", issue.Number, issue.Title)})
 	c.JSON(http.StatusCreated, h.view(room))
 }
 
@@ -400,7 +400,7 @@ func (h *spacesHandlers) createIssue(room domain.ChatRoom, title, description, p
 	if userID > 0 {
 		issue.AssigneeUserID = userID
 	}
-	issue.AppendOperation(domain.IssueOperation{Actor: author, ActorUserID: userID, Action: "create", Detail: "从会话「" + room.Name + "」建需求"})
+	issue.AppendOperation(domain.IssueOperation{Actor: author, ActorUserID: userID, Action: "create", Detail: "Created requirement from room \"" + room.Name + "\""})
 	if err := h.repo.PutIssue(issue); err != nil {
 		return issue, err
 	}
@@ -433,7 +433,7 @@ func (h *spacesHandlers) members(c *gin.Context) {
 		}
 		member, ok := roster[req.UserID]
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "只能邀请项目成员，请先把 TA 加入项目"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Only project members can be invited, please add them to the project first"})
 			return
 		}
 		userID, author := h.rooms.roomActor(c)
@@ -448,7 +448,7 @@ func (h *spacesHandlers) members(c *gin.Context) {
 			return
 		}
 		if !existing {
-			body := "邀请了 " + member.Name
+			body := "Invited" + member.Name
 			if t := roomTrim(req.Title, 20); t != "" {
 				body += "（" + t + "）"
 			}
@@ -491,7 +491,7 @@ func (h *spacesHandlers) threads(c *gin.Context) {
 		if id := strings.TrimSpace(req.MessageID); id != "" {
 			origin, ok := h.repo.Message(room.ID, id)
 			if !ok || origin.ThreadID != "" {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "只能从主线消息开子线程"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Sub-threads can only be opened from main thread messages"})
 				return
 			}
 			for _, t := range h.repo.SpaceThreads(room.ID) {
@@ -532,14 +532,14 @@ func (h *spacesHandlers) ensureThread(c *gin.Context, room domain.ChatRoom, titl
 		}
 		dispatch, ok := h.repo.DispatchMessage(room.ID, runID)
 		if !ok {
-			return domain.SpaceThread{}, "这个运行不是从当前会话派发的"
+			return domain.SpaceThread{}, "This run was not dispatched from the current session"
 		}
 		if title == "" {
 			title = fallbackName(dispatch.WorkflowName, dispatch.WorkflowID)
 		}
 	}
 	if title == "" || len([]rune(title)) > 80 {
-		return domain.SpaceThread{}, "子线程标题需要 1 到 80 个字"
+		return domain.SpaceThread{}, "Subthread title requires 1 to 80 words"
 	}
 	t := domain.SpaceThread{ID: newChatID("thr"), SpaceID: room.ID, Title: title, RunID: runID, CreatedBy: userID}
 	if err := h.repo.PutSpaceThread(t); err != nil {
@@ -558,7 +558,7 @@ func (h *spacesHandlers) messages(c *gin.Context) {
 	case http.MethodGet:
 		if threadID != "" {
 			if _, ok := h.repo.SpaceThread(room.ID, threadID); !ok {
-				c.JSON(http.StatusNotFound, gin.H{"error": "子线程不存在"})
+				c.JSON(http.StatusNotFound, gin.H{"error": "Child thread does not exist"})
 				return
 			}
 			c.JSON(http.StatusOK, h.reconcileAI(room, h.repo.TimelineMessages(room.ID, threadID, 200)))
@@ -589,21 +589,21 @@ func (h *spacesHandlers) messages(c *gin.Context) {
 		}
 		body := strings.TrimSpace(req.Body)
 		if body == "" && len(req.Attachments) == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "消息不能为空"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Message cannot be empty"})
 			return
 		}
 		if len(req.Attachments) > workbenchAttachmentCount {
-			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("一条消息最多附加 %d 个文件", workbenchAttachmentCount)})
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("A maximum of %d files can be attached to a message", workbenchAttachmentCount)})
 			return
 		}
 		if len([]rune(body)) > 4000 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "消息不能超过 4000 个字"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Message cannot exceed 4000 characters"})
 			return
 		}
 		threadID = strings.TrimSpace(req.ThreadID)
 		if threadID != "" {
 			if _, ok := h.repo.SpaceThread(room.ID, threadID); !ok {
-				c.JSON(http.StatusNotFound, gin.H{"error": "子线程不存在"})
+				c.JSON(http.StatusNotFound, gin.H{"error": "Child thread does not exist"})
 				return
 			}
 		}
@@ -612,7 +612,7 @@ func (h *spacesHandlers) messages(c *gin.Context) {
 		for _, a := range req.Attachments {
 			record, _, err := loadWorkbenchAttachment(userID, a.ID)
 			if userID == 0 || err != nil || record.ProjectID != room.ProjectID {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "附件不存在或不属于当前用户和项目，请重新上传"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "The attachment does not exist or does not belong to the current user and project. Please upload it again."})
 				return
 			}
 			attachments = append(attachments, record.AssistantAttachment)
@@ -641,23 +641,23 @@ func (h *spacesHandlers) attachment(c *gin.Context) {
 	}
 	id := c.Param("attachmentId")
 	if !validWorkbenchAttachmentID(id) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "附件不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Attachment does not exist"})
 		return
 	}
 	msg, found := h.repo.MessageWithAttachment(room.ID, id)
 	if !found {
-		c.JSON(http.StatusNotFound, gin.H{"error": "附件不在这个会话里"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "The attachment is not in this session"})
 		return
 	}
 	record, file, err := openWorkbenchAttachment(msg.UserID, id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "附件不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Attachment does not exist"})
 		return
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || record.ProjectID != room.ProjectID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "附件不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Attachment does not exist"})
 		return
 	}
 	disposition := "attachment"

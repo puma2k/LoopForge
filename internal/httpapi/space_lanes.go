@@ -211,7 +211,7 @@ func (h *spacesHandlers) lane(c *gin.Context) {
 	runID := c.Param("runId")
 	dispatch, found := h.repo.DispatchMessage(room.ID, runID)
 	if !found {
-		c.JSON(http.StatusNotFound, gin.H{"error": "这个运行不是从当前需求空间派发的"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "This run is not dispatched from the current demand space"})
 		return
 	}
 	run, ok := h.repo.RunState(runID)
@@ -270,7 +270,7 @@ func (h *spacesHandlers) startSOPs(c *gin.Context) {
 	for _, id := range req.Inputs {
 		a, ok := h.repo.SpaceArtifact(room.ID, id)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "输入产物不存在"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "The input product does not exist"})
 			return
 		}
 		refs = append(refs, domain.ArtifactRef{ID: a.ID, Version: a.Version})
@@ -333,7 +333,7 @@ func (h *spacesHandlers) startSOPs(c *gin.Context) {
 	c.JSON(http.StatusCreated, result)
 }
 
-const inputsHeading = "\n\n## 输入产物\n"
+const inputsHeading = "## Input artifacts"
 
 // withInputs appends the input artifact section to an issue description.
 // The section is rebuilt on every start, so the run sees current versions.
@@ -429,11 +429,11 @@ func (h *spacesHandlers) saveFlow(c *gin.Context) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" || len([]rune(req.Name)) > 60 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "编排名称需要 1 到 60 个字"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Program name requires 1 to 60 characters"})
 		return
 	}
 	if len(req.Nodes) == 0 || len(req.Nodes) > 30 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "编排需要 1 到 30 个步骤"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Orchestration takes 1 to 30 steps"})
 		return
 	}
 	wf, errMsg := h.flowWorkflow(room, req)
@@ -443,7 +443,7 @@ func (h *spacesHandlers) saveFlow(c *gin.Context) {
 	}
 	status, raw := h.internalCall(c, http.MethodPut, "/api/workflows", wf)
 	if status >= 400 {
-		c.JSON(status, gin.H{"error": apiError(raw, "保存 LOOP 失败")})
+		c.JSON(status, gin.H{"error": apiError(raw, "Failed to save LOOP")})
 		return
 	}
 	var stored domain.WorkflowDefinition
@@ -461,7 +461,7 @@ func (h *spacesHandlers) saveFlow(c *gin.Context) {
 	} else if old, ok := h.repo.SpaceArtifact(room.ID, art.ID); ok {
 		base = old.Version
 	} else {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "产物不存在"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Product does not exist"})
 		return
 	}
 	saved, err := h.repo.PutSpaceArtifact(art, base)
@@ -469,12 +469,12 @@ func (h *spacesHandlers) saveFlow(c *gin.Context) {
 		respond(c, err)
 		return
 	}
-	verb := "保存了编排"
+	verb := "Arrangement saved"
 	if base > 0 {
-		verb = "更新了编排"
+		verb = "Updated arrangement"
 	}
 	_, _ = h.post(room, domain.ChatMessage{UserID: userID, Author: author, Kind: domain.ChatKindFlow, ArtifactID: saved.ID, ArtifactVersion: saved.Version, WorkflowID: stored.ID,
-		WorkflowName: stored.Name, Body: fmt.Sprintf("%s「%s」v%d，可以直接启动", verb, saved.Title, saved.Version)})
+		WorkflowName: stored.Name, Body: fmt.Sprintf("%s『%s』v%d, can be started directly", verb, saved.Title, saved.Version)})
 	saved.Body = ""
 	c.JSON(http.StatusOK, gin.H{"artifact": saved, "workflow": gin.H{"id": stored.ID, "name": stored.Name, "revision": stored.Revision, "status": stored.Status}})
 }
@@ -485,7 +485,7 @@ func (h *spacesHandlers) flowWorkflow(room domain.ChatRoom, req spaceFlowRequest
 	if wf.ID != "" {
 		old, ok := h.repo.Workflow(wf.ID)
 		if !ok || old.ProjectID != room.ProjectID {
-			return wf, "只能更新当前项目里由需求空间保存的 LOOP"
+			return wf, "Only LOOPs saved by the demand space in the current project can be updated."
 		}
 		wf.Version, wf.Revision, wf.Status, wf.Tags, wf.Notifications = old.Version, old.Revision, old.Status, old.Tags, old.Notifications
 		if wf.SandboxProfileID == "" {
@@ -508,14 +508,14 @@ func (h *spacesHandlers) flowWorkflow(room domain.ChatRoom, req spaceFlowRequest
 			}
 		}
 		if wf.SandboxProfileID == "" {
-			return wf, "项目还没有可用的沙箱，请先在「沙箱」里创建一个"
+			return wf, "The project does not have a sandbox available yet. Please create one in the \"Sandbox\" first."
 		}
 	}
 	ids := map[string]bool{}
 	for i, n := range req.Nodes {
 		id := strings.TrimSpace(n.ID)
 		if id == "" || ids[id] {
-			return wf, "步骤 ID 不能为空或重复"
+			return wf, "Step ID cannot be empty or duplicate"
 		}
 		ids[id] = true
 		node := domain.WorkflowNode{ID: id, Name: fallbackName(strings.TrimSpace(n.Name), id), Type: n.Type, MaxAttempts: 1, MaxReworks: 2}
@@ -524,7 +524,7 @@ func (h *spacesHandlers) flowWorkflow(room domain.ChatRoom, req spaceFlowRequest
 		case "agent":
 			agent, ok := h.repo.Agent(n.AgentID)
 			if !ok || !catalogVisible(agent.ProjectID, agent.Shared, room.ProjectID) {
-				return wf, fmt.Sprintf("第 %d 步「%s」还没有选定可用的角色", i+1, node.Name)
+				return wf, fmt.Sprintf("Step %d \"%s\" has not selected an available character.", i+1, node.Name)
 			}
 			node.AgentID = agent.ID
 			node.MetricStage = "development"
@@ -538,7 +538,7 @@ func (h *spacesHandlers) flowWorkflow(room domain.ChatRoom, req spaceFlowRequest
 		case "approval":
 			node.MetricStage = "none"
 		default:
-			return wf, fmt.Sprintf("第 %d 步的类型只能是 agent、script 或 approval", i+1)
+			return wf, fmt.Sprintf("The type of step %d can only be agent, script or approval", i+1)
 		}
 		if ms := strings.TrimSpace(n.MetricStage); ms != "" {
 			node.MetricStage = ms
@@ -547,7 +547,7 @@ func (h *spacesHandlers) flowWorkflow(room domain.ChatRoom, req spaceFlowRequest
 	}
 	for i, e := range req.Edges {
 		if !ids[e.Source] || !ids[e.Target] || e.Source == e.Target {
-			return wf, "连线指向了不存在的步骤"
+			return wf, "The connection points to a step that does not exist"
 		}
 		when := e.When
 		if when == "" {

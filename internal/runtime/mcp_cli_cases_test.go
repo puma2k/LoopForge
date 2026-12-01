@@ -72,7 +72,7 @@ func TestMCPCallMatchingAliasesAndFailures(t *testing.T) {
 	if got, err := matchMCPCallServer(servers, "alias"); err != nil || got.ID != "one" {
 		t.Fatalf("match=%+v err=%v", got, err)
 	}
-	if _, err := matchMCPCallServer(servers, "Same"); err == nil || !strings.Contains(err.Error(), "多个") {
+	if _, err := matchMCPCallServer(servers, "Same"); err == nil || !strings.Contains(err.Error(), "matched multiple") {
 		t.Fatalf("ambiguous err=%v", err)
 	}
 	if _, err := matchMCPCallServer(servers, "absent"); err == nil {

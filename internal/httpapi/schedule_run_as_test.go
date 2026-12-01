@@ -60,7 +60,7 @@ func TestScheduleJobRunsWithTheSaversKey(t *testing.T) {
 	if code := scheduleAuthzStatus(t, server, nokey, http.MethodPut, "/api/schedule-jobs", job); code != http.StatusBadRequest {
 		t.Fatalf("saving without a key = %d", code)
 	}
-	if msg := scheduleMissingKeyError(assistantEngineCodeBuddy); !strings.Contains(msg, "共享 Key") {
+	if msg := scheduleMissingKeyError(assistantEngineCodeBuddy); !strings.Contains(msg, "shared key") {
 		t.Fatalf("missing key reminder = %q", msg)
 	}
 
@@ -85,7 +85,7 @@ func TestScheduleJobRunsWithTheSaversKey(t *testing.T) {
 	// A job saved before the binding runs with the project owner's keys.
 	legacy := saved
 	legacy.RunAsUserID, legacy.RunAsName = 0, ""
-	if _, _, err := a.scheduleJobAssistantUser(legacy, legacy.AssistantModel); err == nil || !strings.Contains(err.Error(), "编辑并保存一次任务") {
+	if _, _, err := a.scheduleJobAssistantUser(legacy, legacy.AssistantModel); err == nil || !strings.Contains(err.Error(), "Edit and save the task once") {
 		t.Fatalf("owner without key = %v", err)
 	}
 
@@ -117,7 +117,7 @@ func TestScheduleJobRunsWithTheSaversKey(t *testing.T) {
 	// A run on the shared key never switches to a model it does not allow.
 	stale := saved
 	stale.AssistantModel = "deepseek-v4.1-flash"
-	if _, err := a.prepareScheduleJob(stale); err == nil || !strings.Contains(err.Error(), "平台共享 Key") {
+	if _, err := a.prepareScheduleJob(stale); err == nil || !strings.Contains(err.Error(), "platform shared Key") {
 		t.Fatalf("shared run with a disallowed model = %v", err)
 	}
 	if _, _, err := a.scheduleJobAssistantUser(saved, "codex:gpt-6-sol"); err == nil || !strings.Contains(err.Error(), "Codex") {
@@ -135,7 +135,7 @@ func TestScheduleJobRunsWithTheSaversKey(t *testing.T) {
 	if err := st.PutProject(project); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.scheduleJobAssistantUser(saved, saved.AssistantModel); err == nil || !strings.Contains(err.Error(), "runas-member 已不是该项目的可写成员") {
+	if _, _, err := a.scheduleJobAssistantUser(saved, saved.AssistantModel); err == nil || !strings.Contains(err.Error(), "runas-member is no longer a writable member") {
 		t.Fatalf("demoted member = %v", err)
 	}
 }

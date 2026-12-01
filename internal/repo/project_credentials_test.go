@@ -73,7 +73,7 @@ func TestProjectCredentialStorageAndRotation(t *testing.T) {
 			if _, err := st.ResolveProjectCredentialEnv(ctx, otherID, []string{id}); !errors.Is(err, ErrProjectCredentialUnavailable) {
 				t.Fatalf("cross-project resolution: %v", err)
 			}
-			if _, err := st.ProjectCredentialVariableNames(ctx, projectID, []string{id, id}); err == nil || !strings.Contains(err.Error(), "重复") {
+			if _, err := st.ProjectCredentialVariableNames(ctx, projectID, []string{id, id}); err == nil || !strings.Contains(err.Error(), "duplicated") {
 				t.Fatalf("duplicate credential binding: %v", err)
 			}
 			if err := st.DeleteProjectCredential(ctx, otherID, id); !errors.Is(err, ErrProjectCredentialUnavailable) {

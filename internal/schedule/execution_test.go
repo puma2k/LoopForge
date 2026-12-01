@@ -21,7 +21,7 @@ func TestExecutionsRecordEachRunWithTrace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	job := domain.ScheduleJob{ID: "job", Name: "触发配置", ProjectID: "platform", WorkflowID: "wf", Enabled: true}
+	job := domain.ScheduleJob{ID: "job", Name: "Trigger config", ProjectID: "platform", WorkflowID: "wf", Enabled: true}
 	if err := st.PutScheduleJob(job); err != nil {
 		t.Fatal(err)
 	}

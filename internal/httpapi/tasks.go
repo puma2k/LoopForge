@@ -11,8 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// tasksHandlers 持有任务列表/详情与跨领域的任务状态同步节流状态。
-// issues 领域经注入的指针触发 syncTasks。
+// tasksHandlers holds task lists/details and synchronizes throttling status with cross-domain task status.
+// The injected pointers in the issues field trigger syncTasks.
 type tasksHandlers struct {
 	*deps
 	syncTasksMu stdsync.Mutex
@@ -63,7 +63,7 @@ func (h *tasksHandlers) settleIssueTasks(issueID string) {
 	}
 }
 
-// syncTasks 由 issues/tasks 两个领域共同触发，2 秒内只跑一轮。
+// syncTasks is triggered by both issues/tasks fields and only runs once within 2 seconds.
 func (h *tasksHandlers) syncTasks() {
 	h.syncTasksMu.Lock()
 	defer h.syncTasksMu.Unlock()
@@ -140,7 +140,7 @@ func (h *tasksHandlers) syncIssuesToLatestTask(latest map[string]domain.Task) {
 	}
 }
 
-// rejectBlockedIssueRun 由 tasks/runs 两个领域共同调用（跨领域共享走包级函数）。
+// rejectBlockedIssueRun is called jointly by tasks/runs two domains (shared package-level functions across domains).
 func rejectBlockedIssueRun(d *deps, c *gin.Context, runID string) bool {
 	run, ok := d.repo.RunView(runID)
 	if !ok {

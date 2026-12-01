@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// User 表示系统注册或登录的员工实体，用于后续资源归属与权限隔离。
+// User is a registered or signed-in employee used for ownership and permission isolation.
 type User struct {
 	AssistantDefaults          AssistantDefaults `json:"-"`
 	CodexAPIKey                string            `json:"codexApiKey,omitempty"`
@@ -14,7 +14,7 @@ type User struct {
 	ClaudeCodeAPIKey           string            `json:"claudeCodeApiKey,omitempty"`
 	ClaudeCodeAPIKeyConfigured bool              `json:"claudeCodeApiKeyConfigured,omitempty"`
 	ClaudeCodeBaseURL          string            `json:"claudeCodeBaseUrl,omitempty"`
-	// CodexModels and ClaudeCodeModels are the model catalogs AI 对话 offers
+	// CodexModels and ClaudeCodeModels are the model catalogs the AI chat offers
 	// for that CLI, in display order. Empty follows the CLI's built-in models
 	// on the official endpoint, or the models the Base URL publishes.
 	CodexModels      []CLIModel `json:"codexModels,omitempty"`
@@ -173,6 +173,7 @@ func NormalizeGitPlatform(raw string) (string, bool) {
 // The CLI silently falls back to the international edition for any value it
 // does not recognize, so unknown values report ok=false instead of being saved.
 func NormalizeCodeBuddyInternetEnvironment(raw string) (value string, ok bool) {
+	// KEEP: "国际站" / "国内站" are user-facing Chinese site aliases.
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "public", "intl", "international", "国际站":
 		return "", true

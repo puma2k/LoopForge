@@ -16,7 +16,7 @@ func TestRequirementPhaseDurations(t *testing.T) {
 			Nodes: []domain.WorkflowNode{
 				{ID: "shape", Name: "需求澄清"},
 				{ID: "code", Name: "后端研发"},
-				{ID: "verify", Name: "测试验证"},
+				{ID: "verify", Name: "Test verification"},
 			},
 		},
 		Nodes: map[string]*domain.NodeRun{
@@ -43,7 +43,7 @@ func TestRequirementPhaseMeasurementsPreferFrozenStage(t *testing.T) {
 		ID: "run-1",
 		WorkflowSnapshot: domain.WorkflowDefinition{ID: "delivery", Nodes: []domain.WorkflowNode{
 			{ID: "test-named-code", Name: "测试脚本", MetricStage: "development"},
-			{ID: "verify", Name: "测试验证", MetricStage: "none"},
+			{ID: "verify", Name: "Test verification", MetricStage: "none"},
 			{ID: "opaque", Name: "自定义步骤"},
 		}},
 		Nodes: map[string]*domain.NodeRun{

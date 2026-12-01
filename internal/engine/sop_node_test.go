@@ -110,7 +110,7 @@ func startSOPArtifactHandoff(t *testing.T, s *repo.Store) domain.Run {
 	return run
 }
 
-// 子 LOOP 成功不能把整条需求标成已交付；父流程失败时需求仍要能重试。
+// A successful child LOOP must not mark the whole requirement delivered; when the parent fails the requirement must still be retryable.
 func TestSOPChildSuccessDoesNotDeliverParentIssue(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -156,7 +156,7 @@ func TestSOPChildSuccessDoesNotDeliverParentIssue(t *testing.T) {
 	}
 }
 
-// 发布（Drain）打断父流程时子 LOOP 不能被取消；新 worker 接着等原来的子 LOOP，而不是重跑一遍。
+// When a publish (Drain) interrupts the parent, the child LOOP must not be cancelled; the new worker keeps waiting on the original child LOOP instead of rerunning it.
 func TestSOPNodeReattachesChildAfterDrain(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -247,7 +247,7 @@ func childRunsOf(s *repo.Store, parentID string) int {
 	return n
 }
 
-// 暂停父流程要连带暂停子 LOOP；子 LOOP 在父流程暂停期间跑完，父流程继续时直接用它的结果。
+// Pausing the parent must also pause the child LOOP; if the child finishes while the parent is paused, resume uses that result directly.
 func TestSOPNodePauseCascadesAndReusesFinishedChild(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -309,7 +309,7 @@ func TestSOPNodePauseCascadesAndReusesFinishedChild(t *testing.T) {
 	}
 }
 
-// 暂停期间 LOOP 节点改指向了另一条 LOOP 并刷新：继续时不能复用旧 LOOP 的子运行结果。
+// If during the pause the LOOP node is retargeted to another LOOP and refreshed, resume must not reuse the old LOOP child-run result.
 func TestSOPNodeRepointedWhilePausedStartsNewChild(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -383,13 +383,13 @@ func TestSOPNodeRepointedWhilePausedStartsNewChild(t *testing.T) {
 	}
 }
 
-// 恢复父流程时，被连带暂停的子 LOOP 也要一起继续。
+// When resuming the parent, the child LOOP that was paused with it must continue too.
 func TestSOPNodeResumeParentResumesPausedChild(t *testing.T) {
 	t.Parallel()
 	pauseParentThen(t, false)
 }
 
-// 父流程暂停后直接取消，被连带暂停的子 LOOP 也要取消。
+// If the parent is cancelled after pause, the child LOOP paused with it must be cancelled too.
 func TestSOPNodeCancelPausedParentCancelsChild(t *testing.T) {
 	t.Parallel()
 	pauseParentThen(t, true)
@@ -455,7 +455,7 @@ func pauseParentThen(t *testing.T, cancelInstead bool) {
 	}
 }
 
-// 子 LOOP 失败导致父流程失败；在子 LOOP 上重跑后，父流程要接上这次重跑继续，而不是停在失败或另起一个子 LOOP。
+// A child LOOP failure fails the parent; after rerunning the child LOOP, the parent must resume that rerun instead of staying failed or starting another child LOOP.
 func TestSOPChildRetryResumesFailedParent(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -548,7 +548,7 @@ func startPausedParentWithChild(t *testing.T, s *repo.Store, e *Engine, prefix s
 	return run.ID, childID, marker
 }
 
-// 父流程暂停时子 LOOP 被单独取消：继续父流程应如实失败，而不是悄悄另起一个子 LOOP。
+// If the child LOOP is cancelled on its own while the parent is paused: resuming the parent must fail honestly instead of quietly starting another child LOOP.
 func TestSOPNodeFollowsCancelledChildOnResume(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -571,7 +571,7 @@ func TestSOPNodeFollowsCancelledChildOnResume(t *testing.T) {
 	}
 }
 
-// 从更早的节点重跑暂停中的父流程：旧的子 LOOP 不再被引用，必须被取消，而不是留着占用工作区。
+// Rerunning a paused parent from an earlier node: the old child LOOP is no longer referenced and must be cancelled instead of keeping the workspace occupied.
 func TestSOPRetryEarlierNodeCancelsLiveChild(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -594,7 +594,7 @@ func TestSOPRetryEarlierNodeCancelsLiveChild(t *testing.T) {
 	}
 }
 
-// 子 LOOP 失败导致父流程失败；在子 LOOP 上「手动通过」失败节点后，父流程也要接着跑。
+// A child LOOP failure fails the parent; after manually passing the failed child node, the parent must continue too.
 func TestSOPChildPassResumesFailedParent(t *testing.T) {
 	t.Parallel()
 	s, err := repo.OpenTest()
@@ -656,7 +656,7 @@ func TestSOPNodeRejectsSelfReference(t *testing.T) {
 	}
 }
 
-// 子 LOOP 的节点被打回重做过，父流程要拿最新一版产物，而不是被否决的第一版。
+// After a child LOOP node is rejected and reworked, the parent must take the latest artifacts, not the rejected first version.
 func TestImportChildArtifactsTakesNewestAttempt(t *testing.T) {
 	t.Parallel()
 	t0 := time.Now().UTC()

@@ -129,7 +129,7 @@ func TestReleaseCleanedRunAdmissionGuardsAndIdempotency(t *testing.T) {
 	}
 	child := admissionRun("child-of-released", "project")
 	child.ExecutionContext.ParentRunID = "already-released"
-	if err := s.PutRun(child); err == nil || !strings.Contains(err.Error(), "父流程尚未获得运行名额") {
+	if err := s.PutRun(child); err == nil || !strings.Contains(err.Error(), "parent flow has not obtained a run slot yet") {
 		t.Fatalf("child admission under released parent: %v", err)
 	}
 	var gates int64
@@ -373,7 +373,7 @@ func TestPersonalRunnerRunLimit(t *testing.T) {
 	if status("lap-1") != "running" || status("lap-2") != "running" || status("lap-3") != "queued" || status("lap-4") != "queued" {
 		t.Fatalf("laptop limit 2: %s %s %s %s", status("lap-1"), status("lap-2"), status("lap-3"), status("lap-4"))
 	}
-	if queuedMessage("runner:laptop") != "等待执行机器可用运行名额" || queuedMessage(PlatformAdmissionBucketKey) != "等待平台执行机器可用运行名额" || queuedMessage("project-auto:p") != "等待项目内可用执行机器名额" {
+	if queuedMessage("runner:laptop") != "Waiting for a runner run slot" || queuedMessage(PlatformAdmissionBucketKey) != "Waiting for a platform runner run slot" || queuedMessage("project-auto:p") != "Waiting for a project runner slot" {
 		t.Fatal("queued event message does not name the limiting bucket")
 	}
 	// Both projects use the desktop's ten default slots, independently of cloud and laptop.

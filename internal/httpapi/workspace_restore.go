@@ -16,12 +16,12 @@ import (
 func (h *runsHandlers) workspaceRestore(c *gin.Context) {
 	run, err := h.repo.RunHeader(c.Param("id"))
 	if err != nil || run.ID == "" {
-		c.JSON(http.StatusNotFound, gin.H{"error": "运行不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "run not found"})
 		return
 	}
 	owner, ok := h.workspaceOwner(run)
 	if !ok {
-		c.JSON(http.StatusGone, gin.H{"error": "共享工作区所属运行已不可用"})
+		c.JSON(http.StatusGone, gin.H{"error": "The run to which the shared workspace belongs is no longer available"})
 		return
 	}
 	if _, status, message := h.workspaceOwnerAccess(c.Request, owner); status != 0 {
@@ -37,7 +37,7 @@ func (h *runsHandlers) workspaceRestore(c *gin.Context) {
 	if strings.Contains(c.GetHeader("Prefer"), "respond-async") && !owner.WorkspaceCleanedAt.IsZero() {
 		meta, _ := h.engine.ConversationWorkspaceStatus(owner.ID)
 		if meta.SavedAt == nil {
-			c.JSON(409, gin.H{"error": "没有已保存的工作区快照，无法恢复"})
+			c.JSON(409, gin.H{"error": "There is no saved workspace snapshot and cannot be restored"})
 			return
 		}
 		if h.prepareWorkspaceRestore(c, owner.ID) {
@@ -106,7 +106,7 @@ func (h *runsHandlers) prepareWorkspaceRestore(c *gin.Context, id string) bool {
 func (h *runsHandlers) workspaceRestoreStatus(c *gin.Context) {
 	run, ok := h.repo.RunState(c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "运行不存在"})
+		c.JSON(404, gin.H{"error": "run not found"})
 		return
 	}
 	if _, allowed := h.projectRunUser(c, run.ExecutionContext.ProjectID); !allowed {
@@ -114,7 +114,7 @@ func (h *runsHandlers) workspaceRestoreStatus(c *gin.Context) {
 	}
 	owner, ok := h.workspaceOwner(run)
 	if !ok {
-		c.JSON(http.StatusGone, gin.H{"error": "共享工作区所属运行已不可用"})
+		c.JSON(http.StatusGone, gin.H{"error": "The run to which the shared workspace belongs is no longer available"})
 		return
 	}
 	state, err := h.engine.WorkspaceRestoreStatus(owner.ID)
@@ -147,7 +147,7 @@ func (h *runsHandlers) workspaceLifecycleInfo(c *gin.Context, run domain.Run, pa
 		payload["idleExpiresAt"] = meta.LastUsedAt.Add(engine.ConversationWorkspaceIdleTTL)
 	}
 	if meta.Error != "" {
-		payload["checkpointWarning"] = "工作区保存未完成，暂缓回收：" + meta.Error
+		payload["checkpointWarning"] = "The workspace save is not completed and recycling is suspended:" + meta.Error
 		payload["checkpointRetryAt"] = meta.SaveRetryAt
 	}
 }
@@ -165,7 +165,7 @@ func (h *runsHandlers) touchWorkspaceBrowse(c *gin.Context, run domain.Run) {
 func (h *runsHandlers) workspaceActivity(c *gin.Context) {
 	run, ok := h.repo.RunState(c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "运行不存在"})
+		c.JSON(404, gin.H{"error": "run not found"})
 		return
 	}
 	if _, allowed := h.projectRunUser(c, run.ExecutionContext.ProjectID); !allowed {
@@ -173,7 +173,7 @@ func (h *runsHandlers) workspaceActivity(c *gin.Context) {
 	}
 	owner, ok := h.workspaceOwner(run)
 	if !ok {
-		c.JSON(http.StatusGone, gin.H{"error": "共享工作区所属运行已不可用"})
+		c.JSON(http.StatusGone, gin.H{"error": "The run to which the shared workspace belongs is no longer available"})
 		return
 	}
 	if err := h.repo.TouchWorkspaceUse(owner.ID, time.Now().UTC()); err != nil {

@@ -17,7 +17,7 @@ import (
 
 // ErrAlreadyRunning is returned when a job is started while that same job is
 // still executing on this instance. Different jobs run concurrently.
-var ErrAlreadyRunning = errors.New("该定时任务正在运行")
+var ErrAlreadyRunning = errors.New("This scheduled job is already running")
 
 var errNotDue = errors.New("schedule job is not due")
 
@@ -27,7 +27,7 @@ type Dispatcher func(domain.ScheduleJob, domain.Issue, string) error
 // execution record can link to the run.
 type RunDispatcher func(domain.ScheduleJob, domain.Issue, string) (runID string, err error)
 
-const interruptedReason = "上次运行中断（服务重启）"
+const interruptedReason = "Previous run interrupted (service restart)"
 
 // BaselineGuard inspects eligible issues before dispatch. blocked[repoID]
 // carries the structured blocker (repository, conflict files, alignment run)
@@ -367,7 +367,7 @@ func (s *Service) executeJob(job domain.ScheduleJob, triggerOrigin string, exec 
 		}
 		runID, err := s.dispatchIssue(job, issue, triggerOrigin)
 		if err != nil {
-			if strings.Contains(err.Error(), "已经跑过") || strings.Contains(err.Error(), "澄清未达标") {
+			if strings.Contains(err.Error(), "已经跑过") || strings.Contains(err.Error(), "already ran") || strings.Contains(err.Error(), "澄清未达标") || strings.Contains(err.Error(), "clarification not met") {
 				continue
 			}
 			job.LastStatus = "failed"

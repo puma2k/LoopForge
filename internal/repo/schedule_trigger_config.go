@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrProjectTriggerConfigExists = errors.New("当前项目已有触发配置，请刷新后编辑已有配置")
+var ErrProjectTriggerConfigExists = errors.New("This project already has a trigger config; refresh and edit the existing one")
 
 // PutProjectTriggerConfig serializes config writes on the existing project row.
 // Locking the parent also protects the first insert across API instances.

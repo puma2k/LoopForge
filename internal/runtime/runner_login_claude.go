@@ -95,7 +95,7 @@ func (b *claudeLoginBridge) start() {
 		if b.command.runnerLoginInitialize {
 			if err := b.send(map[string]any{"type": "control_request", "request_id": b.initializeID,
 				"request": map[string]string{"subtype": "initialize"}}); err != nil {
-				b.fail(errors.New("无法初始化 Claude Code 自动续期接口"))
+				b.fail(errors.New("Unable to initialize the Claude Code auto-renewal interface"))
 				return
 			}
 			select {
@@ -103,13 +103,13 @@ func (b *claudeLoginBridge) start() {
 			case <-b.ctx.Done():
 				return
 			case <-time.After(20 * time.Second):
-				b.fail(errors.New("Claude Code 未响应自动续期初始化，请更新 CLI"))
+				b.fail(errors.New("Claude Code did not respond to auto-renewal initialization; update the CLI"))
 				return
 			}
 			if b.command.runnerLoginPrompt != "" {
 				if err := b.send(map[string]any{"type": "user", "session_id": "", "message": map[string]string{
 					"role": "user", "content": b.command.runnerLoginPrompt}}); err != nil {
-					b.fail(errors.New("无法向 Claude Code 发送任务"))
+					b.fail(errors.New("Unable to send a task to Claude Code"))
 					return
 				}
 			}
@@ -124,7 +124,7 @@ func (b *claudeLoginBridge) start() {
 			}
 			if scanner.Err() != nil {
 				if b.ctx.Err() == nil {
-					b.fail(errors.New("Claude Code 输入超过限制或读取失败"))
+					b.fail(errors.New("Claude Code input exceeded the limit or failed to read"))
 				}
 				return
 			}
@@ -165,12 +165,12 @@ func (b *claudeLoginBridge) filter(line string) bool {
 		var major, minor, patch int
 		if _, err := fmt.Sscanf(event.Version, "%d.%d.%d", &major, &minor, &patch); err == nil &&
 			(major < 2 || major == 2 && (minor < 1 || minor == 1 && patch < 326)) {
-			b.fail(errors.New("Claude Code 自动续期需要 2.1.326 或更新版本，请更新 CLI"))
+			b.fail(errors.New("Claude Code auto-renewal requires 2.1.326 or newer; update the CLI"))
 		}
 	}
 	if b.command.runnerLoginInitialize && event.Type == "control_response" && event.Response.RequestID == b.initializeID {
 		if event.Response.Subtype != "success" {
-			b.fail(errors.New("Claude Code 不支持 Runner 自动续期初始化"))
+			b.fail(errors.New("Claude Code does not support Runner auto-renewal initialization"))
 			return false
 		}
 		b.readyOnce.Do(func() { close(b.ready) })
@@ -201,7 +201,7 @@ func (b *claudeLoginBridge) filter(line string) bool {
 	if err := b.send(map[string]any{"type": "control_response", "response": map[string]any{
 		"subtype": "success", "request_id": event.RequestID, "response": response,
 	}}); err != nil && b.ctx.Err() == nil {
-		b.fail(errors.New("无法回复 Claude Code 自动续期请求"))
+		b.fail(errors.New("Unable to answer Claude Code auto-renewal request"))
 	}
 	return false
 }

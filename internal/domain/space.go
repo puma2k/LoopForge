@@ -80,19 +80,19 @@ type SpaceArtifact struct {
 // Validate checks an artifact before it is stored.
 func (a SpaceArtifact) Validate() error {
 	if !ValidSpaceArtifactKind(a.Kind) {
-		return fmt.Errorf("不支持的产物类型 %q", a.Kind)
+		return fmt.Errorf("Unsupported artifact type %q", a.Kind)
 	}
 	if strings.TrimSpace(a.Title) == "" {
-		return fmt.Errorf("产物标题不能为空")
+		return fmt.Errorf("Artifact title cannot be empty")
 	}
 	if len([]rune(a.Title)) > 120 {
-		return fmt.Errorf("产物标题不能超过 120 个字")
+		return fmt.Errorf("Artifact title cannot exceed 120 characters")
 	}
 	if len(a.Body) > SpaceArtifactBodyLimit {
-		return fmt.Errorf("产物内容不能超过 1 MiB")
+		return fmt.Errorf("Artifact content cannot exceed 1 MiB")
 	}
 	if u := strings.TrimSpace(a.URL); u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "/") {
-		return fmt.Errorf("产物链接必须是 http(s) 地址或站内路径")
+		return fmt.Errorf("Artifact link must be an http(s) URL or an in-app path")
 	}
 	return nil
 }

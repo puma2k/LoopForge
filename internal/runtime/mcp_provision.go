@@ -178,7 +178,7 @@ func ProvisionMCPAssets(ctx context.Context, sandbox Sandbox, workspace string, 
 			continue
 		}
 		if sandbox == nil || sandboxDriver(sandbox) == "local" {
-			return fmt.Errorf("MCP %s 安装脚本要求使用 docker、bwrap 或 seatbelt 隔离沙箱", server.Name)
+			return fmt.Errorf("MCP %s install script requires a docker, bwrap, or seatbelt isolation sandbox", server.Name)
 		}
 		cwd := MCPRuntimeWorkingDirectory(server)
 		if cwd == "" {

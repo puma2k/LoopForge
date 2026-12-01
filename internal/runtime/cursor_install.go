@@ -53,7 +53,7 @@ func prepareSharedCursorCLI(ctx context.Context, download bool) (string, error) 
 	var stagedPackage string
 	if source != "" {
 		if err := copyPreserving(stage, source); err != nil {
-			return "", fmt.Errorf("复制已安装的 Cursor CLI 失败：%w", err)
+			return "", fmt.Errorf("Failed to copy the installed Cursor CLI: %w", err)
 		}
 		stagedPackage = filepath.Join(stage, filepath.Base(source))
 	} else {
@@ -66,14 +66,14 @@ func prepareSharedCursorCLI(ctx context.Context, download bool) (string, error) 
 		}
 		stagedPackage = installedCursorPackage(installHome)
 		if stagedPackage == "" {
-			return "", fmt.Errorf("未找到官方 Cursor CLI 安装包")
+			return "", fmt.Errorf("Official Cursor CLI package not found")
 		}
 	}
 	if err := os.Chmod(stagedPackage, 0o755); err != nil {
 		return "", err
 	}
 	if err := os.Rename(stagedPackage, target); err != nil && !fileIsExecutable(binary) {
-		return "", fmt.Errorf("启用共享 Cursor CLI 失败：%w", err)
+		return "", fmt.Errorf("Failed to enable shared Cursor CLI: %w", err)
 	}
 	return binary, nil
 }

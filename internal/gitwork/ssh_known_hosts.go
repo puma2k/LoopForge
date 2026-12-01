@@ -108,7 +108,7 @@ func readConfiguredSSHKnownHosts(ctx context.Context, scopes []string) ([]byte, 
 		var err error
 		content, err = os.ReadFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("无法读取 %s 指定的主机密钥文件", SSHKnownHostsEnv)
+			return nil, fmt.Errorf("Could not read the host key file specified by %s", SSHKnownHostsEnv)
 		}
 	}
 	if lookup, _ := ctx.Value(sshKnownHostsLookupContext{}).(SSHKnownHostsLookup); lookup != nil {
@@ -135,10 +135,10 @@ func sshHostKeys(ctx context.Context, remotes []SSHRemote) ([]byte, error) {
 	var platformEntries []byte
 	if platform, _ := ctx.Value(sshKnownHostsContext{}).(*domain.GitSSHKnownHosts); platform != nil {
 		if platform.ReadFailed {
-			return nil, fmt.Errorf("无法读取平台 %s 指定的主机密钥文件", SSHKnownHostsEnv)
+			return nil, fmt.Errorf("Could not read the host key file specified by platform %s", SSHKnownHostsEnv)
 		}
 		if platform.TooLarge {
-			return nil, fmt.Errorf("平台下发的 SSH 主机密钥超过大小上限，请检查平台设置和 %s", SSHKnownHostsEnv)
+			return nil, fmt.Errorf("Platform-issued SSH host keys exceed the size limit; check platform settings and %s", SSHKnownHostsEnv)
 		}
 		platformEntries = []byte(platform.Entries)
 	}
@@ -162,7 +162,7 @@ func sshHostKeys(ctx context.Context, remotes []SSHRemote) ([]byte, error) {
 			keys = localPins.keys
 		}
 		if len(keys) == 0 && len(defaults.keys) == 0 {
-			return nil, fmt.Errorf("SSH 主机 %s 未获信任。请平台管理员在「平台管理 → Git 主机信任」核验并登记公钥，部署也可通过 %s 配置", endpoint, SSHKnownHostsEnv)
+			return nil, fmt.Errorf("SSH host %s is not trusted. A platform admin must verify and register the host key under Platform Admin → Git host trust; deployments can also set %s", endpoint, SSHKnownHostsEnv)
 		}
 		pinned = append(pinned, keys...)
 		bundled = append(bundled, defaults.revocations...)

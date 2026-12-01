@@ -37,7 +37,7 @@ func TestDoWrapsConnectionError(t *testing.T) {
 	url := server.URL
 	server.Close()
 	req, _ := http.NewRequest(http.MethodGet, url, nil)
-	if _, _, err := do(req); err == nil || !strings.HasPrefix(err.Error(), "无法连接工蜂：") {
+	if _, _, err := do(req); err == nil || !strings.HasPrefix(err.Error(), "cannot reach Gongfeng:") {
 		t.Fatalf("do error = %v", err)
 	}
 }

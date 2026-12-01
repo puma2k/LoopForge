@@ -23,7 +23,7 @@ type scheduleHandlers struct {
 	assistant     *assistantHandlers
 }
 
-// 路由: g.GET("/api/schedule-jobs", h.scheduleJobs)
+// Route: g.GET("/api/schedule-jobs", h.scheduleJobs)
 //
 //	g.PUT("/api/schedule-jobs", h.scheduleJobs)
 //	g.POST("/api/schedule-jobs", h.scheduleJobs)
@@ -56,7 +56,7 @@ func (h *scheduleHandlers) scheduleJobs(c *gin.Context) {
 			return
 		}
 		if !job.SkipDispatch && strings.TrimSpace(job.Name) == "" {
-			job.Name = "触发配置"
+			job.Name = "Trigger config"
 		}
 		if strings.TrimSpace(job.Name) == "" {
 			c.JSON(400, map[string]string{"error": "name is required"})
@@ -75,7 +75,7 @@ func (h *scheduleHandlers) scheduleJobs(c *gin.Context) {
 		job.Source = source
 		if job.SkipDispatch {
 			if job.AssistantPrompt == "" && job.SharedTaskID == "" {
-				c.JSON(400, map[string]string{"error": "AI 定时任务必须填写提示词"})
+				c.JSON(400, map[string]string{"error": "AI schedule jobs require a prompt"})
 				return
 			}
 			job.TimeoutMinutes, err = domain.NormalizeScheduleTimeoutMinutes(job.TimeoutMinutes)
@@ -90,7 +90,7 @@ func (h *scheduleHandlers) scheduleJobs(c *gin.Context) {
 			job.Source = ""
 			if len(job.References) > 0 && job.SharedTaskID == "" {
 				if h.assistant == nil {
-					c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI 定时任务引用功能未就绪"})
+					c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "AI schedule job references are not ready"})
 					return
 				}
 				refs, err := h.assistant.normalizeScheduledReferences(job.ProjectID, job.References)
@@ -103,11 +103,11 @@ func (h *scheduleHandlers) scheduleJobs(c *gin.Context) {
 		} else {
 			job.References = nil
 			if job.MaxDispatch < 0 || job.MaxDispatch > domain.MaxScheduleDispatch {
-				c.JSON(400, map[string]string{"error": "单次最多触发需求数必须为 1–10，不配置时默认为 10"})
+				c.JSON(400, map[string]string{"error": "max issues per trigger must be 1–10; defaults to 10 when unset"})
 				return
 			}
 			if job.WorkflowID == "" {
-				c.JSON(400, map[string]string{"error": "触发任务必须选择默认 LOOP"})
+				c.JSON(400, map[string]string{"error": "trigger jobs must select a default LOOP"})
 				return
 			}
 			job.AssistantPrompt = ""
@@ -126,7 +126,7 @@ func (h *scheduleHandlers) scheduleJobs(c *gin.Context) {
 		}
 		if job.Cron != "" {
 			if _, err := parseAssistantCron(job.Cron); err != nil {
-				c.JSON(400, map[string]string{"error": "Cron 表达式无效，需为 5 段（分 时 日 月 周，东八区），例如 0 * * * *"})
+				c.JSON(400, map[string]string{"error": "invalid cron expression; need 5 fields (min hour day month weekday, Asia/Shanghai), e.g. 0 * * * *"})
 				return
 			}
 			job.IntervalSec = 0
@@ -309,7 +309,7 @@ func (h *scheduleHandlers) bindScheduleRunAs(c *gin.Context, job *domain.Schedul
 			if stopOnly() {
 				return false
 			}
-			c.JSON(400, gin.H{"error": "你还没有配置个人 CodeBuddy API Key，定时任务会使用平台共享 Key，只能选平台管理员允许的模型（" + strings.Join(shared, "、") + "）；要用其他模型，请先在个人配置中填写自己的 Key"})
+			c.JSON(400, gin.H{"error": "You have no personal CodeBuddy API key; schedule jobs use the platform shared key and may only use models allowed by platform admins (" + strings.Join(shared, ", ") + "). To use other models, add your own key in personal settings"})
 			return false
 		}
 		job.AssistantModel = model
@@ -354,22 +354,22 @@ func scheduleSharedRequestedModel(model string) string {
 
 func scheduleMissingKeyError(engine string) string {
 	if assistantSupportsRunnerLogin(engine) {
-		return fmt.Sprintf("你还没有可用的 %s 凭据，请将默认执行机器共享给该项目并启用账号登录（Runner %s 及以上），或在个人配置填写 API Key", assistantEngineLabel(engine), domain.RunnerVersionCLISettings)
+		return fmt.Sprintf("You have no usable %s credentials; share the default runner with this project and enable account login (Runner %s+), or enter an API key in personal settings", assistantEngineLabel(engine), domain.RunnerVersionCLISettings)
 	}
 	if engine != assistantEngineCodeBuddy {
 		return assistantEngineMissingKey(engine)
 	}
-	return "你还没有配置 CodeBuddy API Key，平台也没有配置共享 Key，定时任务无法执行：请先在个人配置中填写自己的 Key，或联系平台管理员配置共享 Key"
+	return "You have no CodeBuddy API key and the platform has no shared key, so schedule jobs cannot run: add your own key in personal settings, or ask a platform admin to configure a shared key"
 }
 
 func scheduleUserName(user domain.User) string {
-	return firstNonEmpty(strings.TrimSpace(user.LoginName), strings.TrimSpace(user.ChineseName), fmt.Sprintf("用户 %d", user.ID))
+	return firstNonEmpty(strings.TrimSpace(user.LoginName), strings.TrimSpace(user.ChineseName), fmt.Sprintf("user %d", user.ID))
 }
 
-// 路由: g.DELETE("/api/schedule-jobs/:id", h.scheduleJob)
+// Route: g.DELETE("/api/schedule-jobs/:id", h.scheduleJob)
 func (h *scheduleHandlers) scheduleJob(c *gin.Context) {
-	// master 子树语义：仅 DELETE 单段路径执行删除，其余方法（含 GET 单个）
-	// 落到 handler 末尾 http.NotFound（404 text/plain）。
+	// Master subtree semantics: only DELETE on the single-segment path deletes;
+	// other methods (including GET one) fall through to http.NotFound (404 text/plain).
 	if c.Request.Method != http.MethodDelete {
 		http.NotFound(c.Writer, c.Request)
 		return
@@ -390,7 +390,7 @@ func (h *scheduleHandlers) scheduleJob(c *gin.Context) {
 // scheduleJobEnabled starts or stops a job's schedule without a full save, so
 // toggling never rewrites its prompt, key binding or session. A run already
 // in progress finishes either way.
-// 路由: g.POST("/api/schedule-jobs/:id/enabled", h.scheduleJobEnabled)
+// Route: g.POST("/api/schedule-jobs/:id/enabled", h.scheduleJobEnabled)
 func (h *scheduleHandlers) scheduleJobEnabled(c *gin.Context) {
 	var body struct {
 		Enabled *bool `json:"enabled"`
@@ -421,7 +421,7 @@ func (h *scheduleHandlers) scheduleJobEnabled(c *gin.Context) {
 // scheduleJobRun starts a scheduled job on the server and returns 202 with
 // lastStatus=running. Closing the client does not cancel the run; poll GET
 // /api/schedule-jobs until lastStatus leaves running.
-// 路由: g.POST("/api/schedule-jobs/:id/run", h.scheduleJobRun)
+// Route: g.POST("/api/schedule-jobs/:id/run", h.scheduleJobRun)
 func (h *scheduleHandlers) scheduleJobRun(c *gin.Context) {
 	if !schedulerEnabled() {
 		c.JSON(409, map[string]string{"error": "scheduler is disabled on this instance"})
@@ -512,7 +512,7 @@ func (h *scheduleHandlers) blockerFromConflict(job domain.ScheduleJob, repo doma
 	}
 	if runID, err := h.startBaselineAlignRun(job, repo, conflict, responsibleUserID); err != nil {
 		log.Printf("baseline align run start failed: repo=%s: %v", repo.ID, err)
-		blocker.Reason = blocker.Reason + "；对齐 Run 启动失败：" + err.Error()
+		blocker.Reason = blocker.Reason + "; align run failed to start: " + err.Error()
 	} else if runID != "" {
 		blocker.AlignRunID = runID
 	} else if runID, ok := h.activeAlignRunID(repo.ID); ok {
@@ -582,18 +582,18 @@ func (h *scheduleHandlers) startBaselineAlignRun(job domain.ScheduleJob, repo do
 		blocksMD = conflict.RenderBlocks()
 	}
 	if blocksMD == "" {
-		blocksMD = "（冲突块内容未能提取，请以 git merge 实际输出为准）"
+		blocksMD = "(conflict hunks could not be extracted; trust the actual git merge output)"
 	}
-	input := fmt.Sprintf(`对齐仓库 %s 的集成分支 %s 与默认分支 %s。冲突文件：%s。
+	input := fmt.Sprintf(`Align repository %s integrate branch %s with default branch %s. Conflict files: %s.
 
-## 执行要求（严格，禁止只输出计划）
-1. 进入本次对齐仓库的检出目录，在当前工作分支执行 git fetch origin %s && git merge origin/%s
-2. 逐个解决下方列出的冲突块：原则是保留双方有效实现；不确定取舍时选择对业务影响最小的方案并在提交说明里标注
-3. 全部解决后 git add 并 git commit，提交说明必须列出冲突文件与每个文件的取舍
-4. 不要 push（平台在校验通过后自动推送并创建基线 MR）；不要改动默认分支 %s
-5. 后续 verify 节点会校验 HEAD 必须是合并提交、无未解决冲突和残留标记，未实际执行会被打回
+## Execution requirements (strict — do not only output a plan)
+1. Enter this align repository's checkout and on the current work branch run git fetch origin %s && git merge origin/%s
+2. Resolve each conflict hunk listed below: keep both sides' valid implementations; when unsure, pick the option with the smallest business impact and note it in the commit message
+3. After all are resolved, git add and git commit; the message must list conflict files and the trade-off for each
+4. Do not push (the platform pushes and opens the baseline MR after verification); do not change default branch %s
+5. The following verify node checks that HEAD is a merge commit with no unresolved conflicts or leftover markers; plan-only output is rejected
 
-## 冲突内容（ours=集成分支，theirs=默认分支）
+## Conflict content (ours=integrate branch, theirs=default branch)
 %s`, repo.Name, integ, def, files, def, def, def, blocksMD)
 	ctx := scheduledRepositoryContext(repo)
 	ctx.AlignOnly = true
@@ -627,21 +627,21 @@ func alignWorkflowUsesPlatformAgent(wf domain.WorkflowDefinition) bool {
 // git diff --check also reports trailing whitespace; only leftover conflict
 // markers fail the gate, so a whitespace-only warning cannot stall the schedule.
 const baselineAlignVerifyScript = `set -e
-if git diff --name-only --diff-filter=U | grep -q .; then echo "仍有未解决冲突（git status 显示 unmerged）"; exit 1; fi
+if git diff --name-only --diff-filter=U | grep -q .; then echo "Unresolved conflicts remain (git status shows unmerged)"; exit 1; fi
 p=$(git log -1 --format=%P 2>/dev/null || true)
-case "$p" in *\ *) ;; *) echo "HEAD 不是合并提交：尚未实际执行 git merge，只输出了计划"; exit 1;; esac
+case "$p" in *\ *) ;; *) echo "HEAD is not a merge commit: git merge was not actually run, only a plan was produced"; exit 1;; esac
 check=$(git diff --check HEAD^ HEAD || true)
 markers=$(printf '%s\n' "$check" | grep 'leftover conflict marker' || true)
 if [ -n "$markers" ]; then
-  echo "提交中残留冲突标记，请逐块解决后再提交"
+  echo "Leftover conflict markers in the commit; resolve hunk by hunk and commit again"
   printf '%s\n' "$check"
   exit 1
 fi
 if [ -n "$check" ]; then
-  echo "提示：合并提交含空白类 diff --check 告警，不阻断基线合入"
+  echo "Note: merge commit has whitespace-style diff --check warnings; does not block baseline merge"
   printf '%s\n' "$check"
 fi
-echo "校验通过：HEAD 为合并提交，无未解决冲突与残留标记"`
+echo "Verification passed: HEAD is a merge commit with no unresolved conflicts or leftover markers"`
 
 func (h *scheduleHandlers) ensureBaselineAlignAgent() bool {
 	if err := h.repo.PutAgent(repo.BaselineAlignResolverAgent()); err != nil {
@@ -666,16 +666,16 @@ func (h *scheduleHandlers) ensureBaselineAlignWorkflow(_ domain.ScheduleJob) boo
 	now := time.Now().UTC()
 	wf := domain.WorkflowDefinition{
 		ID:               engine.BaselineAlignWorkflowID,
-		Name:             "对齐默认分支到基线",
+		Name:             "Align default branch to baseline",
 		ProjectID:        "platform",
 		Version:          baselineAlignWorkflowVersion,
 		Status:           "published",
-		Description:      "定时任务开工前把默认分支合入集成分支。全平台共用对齐角色实际执行 merge，平台校验后自动合入基线，无需人工确认。",
+		Description:      "Before a schedule job starts work, merge the default branch into the integrate branch. The shared platform align role performs the merge; after verification the platform merges to baseline automatically—no human confirmation.",
 		SandboxProfileID: repo.DefaultSandboxProfileID,
 		Nodes: []domain.WorkflowNode{
-			{ID: "resolve", Name: "解决冲突", Type: "agent", AgentID: engine.BaselineAlignAgentID, MaxAttempts: 2, MaxReworks: 2, RejectTo: "resolve", Position: domain.Position{X: 80, Y: 80}},
+			{ID: "resolve", Name: "Resolve conflicts", Type: "agent", AgentID: engine.BaselineAlignAgentID, MaxAttempts: 2, MaxReworks: 2, RejectTo: "resolve", Position: domain.Position{X: 80, Y: 80}},
 			{
-				ID: "verify", Name: "校验真实合并", Type: "script",
+				ID: "verify", Name: "Verify real merge", Type: "script",
 				ScriptLanguage: "shell", Script: baselineAlignVerifyScript, ExecutionScope: domain.ExecutionScopeRepositories,
 				MaxAttempts: 1, MaxReworks: 2, OnFailure: "reject", RejectTo: "resolve", Position: domain.Position{X: 360, Y: 80},
 			},

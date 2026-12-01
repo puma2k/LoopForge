@@ -32,7 +32,7 @@ func (e *PushTargetError) Error() string {
 	if e.Result.SafeDetail != "" {
 		return e.Result.SafeDetail
 	}
-	return "试发失败：" + string(e.Result.Outcome)
+	return "test send failed: " + string(e.Result.Outcome)
 }
 
 func pushChannel(bot domain.NotificationBot) bool {
@@ -42,7 +42,7 @@ func pushChannel(bot domain.NotificationBot) bool {
 // pushTargets lists bound senders for Feishu/DingTalk configurations.
 func (s *Service) pushTargets(bot domain.NotificationBot) ([]domain.BotChat, error) {
 	if bot.TenantState != domain.BotTenantLocked {
-		return nil, errors.New("企业尚未确认，暂时不能选择通知接收人")
+		return nil, errors.New("enterprise is not confirmed yet; cannot choose notification recipients")
 	}
 	return s.Store.BotPushTargets(bot)
 }
@@ -50,7 +50,7 @@ func (s *Service) pushTargets(bot domain.NotificationBot) ([]domain.BotChat, err
 // checkPushTarget re-reads the target binding before every send.
 func (s *Service) checkPushTarget(bot domain.NotificationBot, sender string, requireVerified bool) (domain.BotUserBinding, error) {
 	if bot.TenantState != domain.BotTenantLocked {
-		return domain.BotUserBinding{}, errors.New("企业尚未确认")
+		return domain.BotUserBinding{}, errors.New("enterprise is not confirmed yet")
 	}
 	binding, err := s.Store.BotPushTarget(bot, sender)
 	if err != nil {
@@ -60,7 +60,7 @@ func (s *Service) checkPushTarget(bot domain.NotificationBot, sender string, req
 		return binding, ErrPushTargetUnverified
 	}
 	if !botinteraction.ProjectVisible(s.Store, bot.ProjectID, binding.UserID) {
-		return binding, errors.New("接收成员的平台账号已没有该项目的权限")
+		return binding, errors.New("the recipient's platform account no longer has access to this project")
 	}
 	return binding, nil
 }
@@ -70,7 +70,7 @@ func (s *Service) checkPushTarget(bot domain.NotificationBot, sender string, req
 // test delivery. Unknown outcomes do not verify the target.
 func (s *Service) VerifyPushTarget(ctx context.Context, bot domain.NotificationBot, sender string) (domain.BotChat, error) {
 	if !bot.Enabled {
-		return domain.BotChat{}, errors.New("机器人已停用")
+		return domain.BotChat{}, errors.New("bot is disabled")
 	}
 	binding, err := s.checkPushTarget(bot, sender, false)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Service) VerifyPushTarget(ctx context.Context, bot domain.NotificationB
 		return target, ErrPushTargetUnverified
 	}
 	now := time.Now().UTC()
-	content := "平台通知测试\n机器人：" + bot.Name + "\n这是一条试发消息，用于确认可以向你发送项目通知，不代表实际任务状态。"
+	content := "Platform notification test\nBot: " + bot.Name + "\nThis is a test message to confirm project notifications can reach you; it does not reflect a real task status."
 	item := domain.NotificationDelivery{ID: "test-" + randomToken(), ProjectID: bot.ProjectID, BotID: bot.ID, EventType: "test", TargetID: target.ID, TargetName: target.Name, TargetType: target.Type, Content: content, Status: "sending", Attempts: 1, LeaseToken: randomToken(), CreatedAt: now, NextAttemptAt: now}
 	until := now.Add(2 * time.Minute)
 	item.LeaseUntil = &until
@@ -147,7 +147,7 @@ func (s *Service) processPush(ctx context.Context, item *domain.NotificationDeli
 	if resumed && (!idempotent || time.Duration(elapsed)*time.Microsecond > pushIdempotencyWindow) {
 		// An earlier attempt of this generation may have reached the
 		// platform and cannot be de-duplicated: stop for manual review.
-		return done(repo.NotificationPushResult{Status: "send_unknown", Detail: "上一次发送中断，无法确认是否送达，请核对后确认收到或再次发送"})
+		return done(repo.NotificationPushResult{Status: "send_unknown", Detail: "previous send was interrupted; delivery is unconfirmed—verify receipt or send again"})
 	}
 	msg := botinteraction.OutboundMessage{InteractionID: item.ID, ChatID: item.TargetID, ChatType: "single", Text: plainNotificationText(content), SendKey: begun.SendKey}
 	if item.TargetType == "group" {
@@ -168,14 +168,14 @@ func (s *Service) processPush(ctx context.Context, item *domain.NotificationDeli
 		// generation (resumed) may have been: keep its start time.
 		if item.Attempts >= 5 {
 			if resumed {
-				return done(repo.NotificationPushResult{Status: "send_unknown", Detail: "首次发送结果未知，后续重试未成功，请核对后确认收到或再次发送"})
+				return done(repo.NotificationPushResult{Status: "send_unknown", Detail: "first send result unknown and later retries failed; verify receipt or send again"})
 			}
-			return done(repo.NotificationPushResult{Status: "failed", Detail: "多次发送未成功：" + res.SafeDetail})
+			return done(repo.NotificationPushResult{Status: "failed", Detail: "multiple sends failed: " + res.SafeDetail})
 		}
 		return done(repo.NotificationPushResult{Status: "pending", Detail: res.SafeDetail, Next: retryAt, KeepStarted: resumed})
 	case botinteraction.Rejected:
 		if resumed {
-			return done(repo.NotificationPushResult{Status: "send_unknown", Detail: "此前发送结果未知，重试请求被拒绝，请核对后确认收到或再次发送"})
+			return done(repo.NotificationPushResult{Status: "send_unknown", Detail: "previous send result unknown and retry was rejected; verify receipt or send again"})
 		}
 		status := "failed"
 		if res.Code == "invalid_staff" || res.Code == "target_missing" {
@@ -184,7 +184,7 @@ func (s *Service) processPush(ctx context.Context, item *domain.NotificationDeli
 		return done(repo.NotificationPushResult{Status: status, Detail: res.SafeDetail})
 	default:
 		if idempotent && item.Attempts < 5 && time.Duration(elapsed)*time.Microsecond < pushIdempotencyWindow {
-			return done(repo.NotificationPushResult{Status: "pending", Detail: res.SafeDetail + "，将用同一发送 key 重试", Next: now.Add(5 * time.Second), KeepStarted: true})
+			return done(repo.NotificationPushResult{Status: "pending", Detail: res.SafeDetail + "; will retry with the same send key", Next: now.Add(5 * time.Second), KeepStarted: true})
 		}
 		return done(repo.NotificationPushResult{Status: "send_unknown", Detail: res.SafeDetail})
 	}
@@ -201,7 +201,7 @@ func (s *Service) checkDeliveryTarget(bot domain.NotificationBot, item domain.No
 	}
 	if item.TargetType == "group" {
 		if bot.TenantState != domain.BotTenantLocked {
-			return domain.BotUserBinding{}, errors.New("企业尚未确认")
+			return domain.BotUserBinding{}, errors.New("enterprise is not confirmed yet")
 		}
 		return domain.BotUserBinding{}, nil
 	}
@@ -232,7 +232,7 @@ func plainNotificationText(content string) string {
 		if label == "" || label == parts[2] {
 			return "\n" + parts[2] + "\n"
 		}
-		return label + "：\n" + parts[2] + "\n"
+		return label + ":\n" + parts[2] + "\n"
 	})
 	out = plainHeadingPattern.ReplaceAllString(out, "")
 	out = plainQuotePattern.ReplaceAllString(out, "")

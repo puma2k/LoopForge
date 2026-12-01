@@ -19,7 +19,7 @@ func TestHandoffPromptsAskForAShortAckInsteadOfSilence(t *testing.T) {
 	} {
 		// A phase with reasoning only (no text, no tool call) is replayed on
 		// resume and rejected by providers, so no prompt may ask for silence.
-		if strings.Contains(prompt, "静默") || strings.Contains(prompt, "不再输出说明") || !strings.Contains(prompt, "「"+assistantHandoffAck+"」") {
+		if strings.Contains(prompt, "静默") || strings.Contains(prompt, "不再输出说明") || !strings.Contains(prompt, "\""+assistantHandoffAck+"\"") {
 			t.Fatalf("%s prompt does not ask for the handoff ack: %s", name, prompt)
 		}
 	}
@@ -33,10 +33,10 @@ func TestFreshPhasePromptFollowsCurrentMode(t *testing.T) {
 	platform := h.freshPhasePrompt(req, t.TempDir(), 0)
 	req.workspaceMode = true
 	workspace := h.freshPhasePrompt(req, t.TempDir(), 1)
-	if !strings.Contains(platform, assistantPlatformExecutionReminder) || strings.Contains(platform, "工作区原生文件、补丁和命令直接执行") {
+	if !strings.Contains(platform, assistantPlatformExecutionReminder) || strings.Contains(platform, "Native file, patch, and command tools inside the workspace sandbox run directly") {
 		t.Fatal("platform phase prompt does not describe platform mode")
 	}
-	if strings.Contains(workspace, assistantPlatformExecutionReminder) || !strings.Contains(workspace, "工作区原生文件、补丁和命令直接执行") {
+	if strings.Contains(workspace, assistantPlatformExecutionReminder) || !strings.Contains(workspace, "Native file, patch, and command tools inside the workspace sandbox run directly") {
 		t.Fatal("workspace phase prompt still describes platform mode")
 	}
 	for _, prompt := range []string{platform, workspace} {
@@ -44,15 +44,15 @@ func TestFreshPhasePromptFollowsCurrentMode(t *testing.T) {
 			t.Fatal("fresh phase prompt lost the transcript")
 		}
 	}
-	if strings.Contains(platform, "本轮之前的阶段已执行过操作") || !strings.Contains(workspace, "本轮之前的阶段已执行过操作") {
+	if strings.Contains(platform, "Earlier phases this turn already ran operations") || !strings.Contains(workspace, "Earlier phases this turn already ran operations") {
 		t.Fatal("prior-phase note does not follow the handoff count")
 	}
 	// A fresh session after a switch must not switch again to redo it.
-	if !strings.Contains(workspace, "你现在就在工作区里") || strings.Contains(platform, "你现在就在工作区里") {
+	if !strings.Contains(workspace, "you are in the workspace now") || strings.Contains(platform, "you are in the workspace now") {
 		t.Fatal("fresh workspace phase does not say it already entered the workspace")
 	}
 	req.workspaceMode = false
-	if back := h.freshPhasePrompt(req, t.TempDir(), 2); !strings.Contains(back, "本轮已经切回平台模式") {
+	if back := h.freshPhasePrompt(req, t.TempDir(), 2); !strings.Contains(back, "already back in platform mode") {
 		t.Fatal("fresh platform phase after a switch does not say it is back in platform mode")
 	}
 }

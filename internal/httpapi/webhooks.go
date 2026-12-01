@@ -21,12 +21,12 @@ const webhookInboundPathPrefix = "/api/webhooks/inbound/"
 func (h *webhooksHandlers) manageProject(c *gin.Context, projectID string) bool {
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please log in first"})
 		return false
 	}
 	project, ok := h.repo.Project(projectID)
 	if !ok {
-		c.JSON(404, gin.H{"error": "项目不存在"})
+		c.JSON(404, gin.H{"error": "Project does not exist"})
 		return false
 	}
 	if h.isPlatformAdmin(c.Request) || (user.ID > 0 && project.OwnerID == user.ID) {
@@ -37,7 +37,7 @@ func (h *webhooksHandlers) manageProject(c *gin.Context, projectID string) bool 
 			return true
 		}
 	}
-	c.JSON(403, gin.H{"error": "只有项目负责人、维护者或平台管理员可以管理 Webhook 渠道"})
+	c.JSON(403, gin.H{"error": "Only project leaders, maintainers or platform administrators can manage Webhook channels"})
 	return false
 }
 
@@ -99,20 +99,20 @@ func (h *webhooksHandlers) create(c *gin.Context) {
 		MaxBodyBytes        int    `json:"maxBodyBytes"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(400, gin.H{"error": "无效的 JSON"})
+		c.JSON(400, gin.H{"error": "Invalid JSON"})
 		return
 	}
 	input.Name = strings.TrimSpace(input.Name)
 	if input.Name == "" || len(input.Name) > 128 {
-		c.JSON(400, gin.H{"error": "名称须为 1–128 字符"})
+		c.JSON(400, gin.H{"error": "Name must be 1–128 characters"})
 		return
 	}
 	if input.MaxBodyBytes < 0 || input.MaxBodyBytes > domain.MaxWebhookBodyLimit {
-		c.JSON(400, gin.H{"error": "maxBodyBytes 超出安全上限"})
+		c.JSON(400, gin.H{"error": "maxBodyBytes exceeds the safe upper limit"})
 		return
 	}
 	if input.AssigneeUserID > 0 && !h.assigneeInProject(projectID, input.AssigneeUserID) {
-		c.JSON(400, gin.H{"error": "负责人须为本项目成员或 Owner"})
+		c.JSON(400, gin.H{"error": "The person in charge must be a member or owner of this project"})
 		return
 	}
 	deliveryToken, err := newWebhookDeliveryToken()
@@ -178,7 +178,7 @@ func (h *webhooksHandlers) get(c *gin.Context) {
 	}
 	ch, err := h.repo.WebhookChannel(channelID)
 	if errors.Is(err, gorm.ErrRecordNotFound) || ch.ProjectID != projectID {
-		c.JSON(404, gin.H{"error": "渠道不存在"})
+		c.JSON(404, gin.H{"error": "Channel does not exist"})
 		return
 	}
 	if err != nil {
@@ -197,7 +197,7 @@ func (h *webhooksHandlers) update(c *gin.Context) {
 	}
 	ch, err := h.repo.WebhookChannel(channelID)
 	if errors.Is(err, gorm.ErrRecordNotFound) || ch.ProjectID != projectID {
-		c.JSON(404, gin.H{"error": "渠道不存在"})
+		c.JSON(404, gin.H{"error": "Channel does not exist"})
 		return
 	}
 	if err != nil {
@@ -217,13 +217,13 @@ func (h *webhooksHandlers) update(c *gin.Context) {
 		MaxBodyBytes        *int    `json:"maxBodyBytes"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(400, gin.H{"error": "无效的 JSON"})
+		c.JSON(400, gin.H{"error": "Invalid JSON"})
 		return
 	}
 	if input.Name != nil {
 		name := strings.TrimSpace(*input.Name)
 		if name == "" || len(name) > 128 {
-			c.JSON(400, gin.H{"error": "名称须为 1–128 字符"})
+			c.JSON(400, gin.H{"error": "Name must be 1–128 characters"})
 			return
 		}
 		ch.Name = name
@@ -242,7 +242,7 @@ func (h *webhooksHandlers) update(c *gin.Context) {
 	}
 	if input.AssigneeUserID != nil {
 		if *input.AssigneeUserID > 0 && !h.assigneeInProject(projectID, *input.AssigneeUserID) {
-			c.JSON(400, gin.H{"error": "负责人须为本项目成员或 Owner"})
+			c.JSON(400, gin.H{"error": "The person in charge must be a member or owner of this project"})
 			return
 		}
 		ch.AssigneeUserID = *input.AssigneeUserID
@@ -258,7 +258,7 @@ func (h *webhooksHandlers) update(c *gin.Context) {
 	}
 	if input.MaxBodyBytes != nil {
 		if *input.MaxBodyBytes < 0 || *input.MaxBodyBytes > domain.MaxWebhookBodyLimit {
-			c.JSON(400, gin.H{"error": "maxBodyBytes 超出安全上限"})
+			c.JSON(400, gin.H{"error": "maxBodyBytes exceeds the safe upper limit"})
 			return
 		}
 		ch.MaxBodyBytes = *input.MaxBodyBytes
@@ -280,7 +280,7 @@ func (h *webhooksHandlers) delete(c *gin.Context) {
 	}
 	if err := h.repo.DeleteWebhookChannel(projectID, channelID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(404, gin.H{"error": "渠道不存在"})
+			c.JSON(404, gin.H{"error": "Channel does not exist"})
 			return
 		}
 		respond(c, err)
@@ -297,7 +297,7 @@ func (h *webhooksHandlers) rotateSecret(c *gin.Context) {
 	}
 	ch, err := h.repo.WebhookChannel(channelID)
 	if errors.Is(err, gorm.ErrRecordNotFound) || ch.ProjectID != projectID {
-		c.JSON(404, gin.H{"error": "渠道不存在"})
+		c.JSON(404, gin.H{"error": "Channel does not exist"})
 		return
 	}
 	if err != nil {
@@ -332,7 +332,7 @@ func (h *webhooksHandlers) events(c *gin.Context) {
 	}
 	ch, err := h.repo.WebhookChannel(channelID)
 	if errors.Is(err, gorm.ErrRecordNotFound) || ch.ProjectID != projectID {
-		c.JSON(404, gin.H{"error": "渠道不存在"})
+		c.JSON(404, gin.H{"error": "Channel does not exist"})
 		return
 	}
 	if err != nil {

@@ -70,7 +70,7 @@ func TestStartEvolutionReplayReusesUpstreamNodes(t *testing.T) {
 	waitFor(t, s, run.ID, "succeeded")
 	got, _ := s.RunState(run.ID)
 	clarify := got.Nodes["clarify"]
-	if clarify.Status != "succeeded" || !strings.Contains(clarify.Activity, "沿用原运行 evo-src") || clarify.Usage.TotalTokens != 0 || clarify.Output != "需求已定型" {
+	if clarify.Status != "succeeded" || !strings.Contains(clarify.Activity, "Reusing original run evo-src") || clarify.Usage.TotalTokens != 0 || clarify.Output != "需求已定型" {
 		t.Fatalf("clarify should be taken over from the source run: %+v", clarify)
 	}
 	if got.Nodes["accept"].Status != "succeeded" {

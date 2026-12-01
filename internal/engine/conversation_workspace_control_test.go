@@ -70,7 +70,7 @@ func TestMainBotControlReusesRunWorkspaceLease(t *testing.T) {
 				if op == "resume" {
 					run.Status, run.PauseRequested = "waiting", true
 					run.Nodes["step"].Status = "waiting_approval"
-					run.Nodes["step"].Activity = "已由用户暂停，继续后脚本将从头执行"
+					run.Nodes["step"].Activity = "Paused by the user; the script will restart from the beginning on continue"
 				}
 				if err := e.repo.PutRun(run); err != nil {
 					t.Fatal(err)
@@ -156,14 +156,14 @@ func TestResumeChildSOPDoesNotReuseParentWorkspaceLease(t *testing.T) {
 	token := controlLeaseRun(t, e, "child", true)
 	child, _ := e.repo.RunState("child")
 	child.Status, child.PauseRequested = "waiting", true
-	child.Nodes["step"].Status, child.Nodes["step"].Activity = "waiting_approval", "已由用户暂停，继续后脚本将从头执行"
+	child.Nodes["step"].Status, child.Nodes["step"].Activity = "waiting_approval", "Paused by the user; the script will restart from the beginning on continue"
 	if err := e.repo.PutRun(child); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.repo.RequestRunPause(child.ID); err != nil {
 		t.Fatal(err)
 	}
-	parent := domain.Run{ID: "parent", Status: "waiting", PauseRequested: true, Nodes: map[string]*domain.NodeRun{"child-sop": {NodeID: "child-sop", Status: "waiting_approval", ChildRunID: child.ID, Activity: "已由用户暂停，等待补充信息"}}}
+	parent := domain.Run{ID: "parent", Status: "waiting", PauseRequested: true, Nodes: map[string]*domain.NodeRun{"child-sop": {NodeID: "child-sop", Status: "waiting_approval", ChildRunID: child.ID, Activity: "Paused by the user; waiting for more information"}}}
 	if err := e.repo.PutRun(parent); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestResumeChildSOPDoesNotReuseParentWorkspaceLease(t *testing.T) {
 	// Even an accidentally matching token cannot cross the parent run boundary.
 	ctx = WithConversationWorkspaceToken(ctx, token, parent.ID)
 	err := e.ResumePausedContext(ctx, parent.ID, "")
-	if err == nil || !strings.Contains(err.Error(), "继续子 LOOP child") || !errors.Is(err, context.DeadlineExceeded) {
+	if err == nil || !strings.Contains(err.Error(), "continue child LOOP child") || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("child accepted parent's workspace lease: %v", err)
 	}
 	child, _ = e.repo.RunState(child.ID)
@@ -318,7 +318,7 @@ func TestMainBotResumeLegacyScriptCreatesUsableWorkspace(t *testing.T) {
 	run.Status = "waiting"
 	run.WorkflowSnapshot.Nodes[0].Script = "printf 'resumed-legacy' > resumed.txt; cat resumed.txt"
 	run.Nodes["step"].Status = "waiting_approval"
-	run.Nodes["step"].Activity = "已由用户暂停，继续后脚本将从头执行"
+	run.Nodes["step"].Activity = "Paused by the user; the script will restart from the beginning on continue"
 	if err := e.repo.PutRun(run); err != nil {
 		t.Fatal(err)
 	}

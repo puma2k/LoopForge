@@ -423,7 +423,7 @@ func TestSwitchNotificationTarget(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	for _, item := range deliveries(t, svc) {
-		if item.ID != fromChat.ID && (item.TargetID != "new-target" || item.DeliveryGeneration != 1 || !strings.Contains(item.LastError, "改发")) {
+		if item.ID != fromChat.ID && (item.TargetID != "new-target" || item.DeliveryGeneration != 1 || !strings.Contains(item.LastError, "resend")) {
 			t.Fatalf("migrated = %+v", item)
 		}
 	}
@@ -443,7 +443,7 @@ func TestSwitchNotificationTarget(t *testing.T) {
 func TestPlainNotificationText(t *testing.T) {
 	in := "### LOOP 已完成\n> **交付** 已完成\n<font color=\"info\">成功</font>\n[查看详情](https://platform.example/#/runs/r)（请处理）"
 	got := plainNotificationText(in)
-	want := "LOOP 已完成\n交付 已完成\n成功\n查看详情：\nhttps://platform.example/#/runs/r\n（请处理）"
+	want := "LOOP 已完成\n交付 已完成\n成功\n查看详情:\nhttps://platform.example/#/runs/r\n（请处理）"
 	if got != want {
 		t.Fatalf("plain = %q", got)
 	}

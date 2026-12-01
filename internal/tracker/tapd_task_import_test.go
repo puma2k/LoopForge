@@ -31,7 +31,7 @@ func TestParseTAPDTaskURL(t *testing.T) {
 		}
 	}
 	_, err := ParseTAPDStoryURL(testTAPDTaskURL + "\n" + strings.Replace(testTAPDTaskURL, "/task/", "/story/", 1))
-	if err == nil || !strings.Contains(err.Error(), "多个不同") {
+	if err == nil || !strings.Contains(err.Error(), "multiple different") {
 		t.Fatalf("task and story with the same ID must be ambiguous, got %v", err)
 	}
 }
@@ -116,7 +116,7 @@ func TestImportTAPDTaskRejectsDifferentReturnedID(t *testing.T) {
 	svc.Configure(domain.SyncConfig{TAPDMCPURL: gateway.URL})
 	store := &memIssueStore{projects: map[string]domain.Project{"dp": {ID: "dp"}}}
 	_, err := svc.ImportTAPDStory(store, "dp", testTAPDTaskURL, 0)
-	if err == nil || !strings.Contains(err.Error(), "未找到 TAPD 任务") || len(store.Issues()) != 0 {
+	if err == nil || !strings.Contains(err.Error(), "TAPD task") || len(store.Issues()) != 0 {
 		t.Fatalf("unexpected result: err=%v issues=%+v", err, store.Issues())
 	}
 }

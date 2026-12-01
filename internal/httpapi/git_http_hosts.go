@@ -20,7 +20,7 @@ type gitHTTPHostTrustHandlers struct {
 
 func (h *gitHTTPHostTrustHandlers) list(c *gin.Context) {
 	if !h.isPlatformAdmin(c.Request) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "只有平台管理员可以管理 Git HTTP 主机授权"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only platform administrators can manage Git HTTP host authorization"})
 		return
 	}
 	hosts, err := h.hosts.ListPlatformGitHTTPHosts(c.Request.Context())
@@ -34,7 +34,7 @@ func (h *gitHTTPHostTrustHandlers) list(c *gin.Context) {
 
 func (h *gitHTTPHostTrustHandlers) choices(c *gin.Context) {
 	if user, ok := h.requestUser(c.Request, true); !ok || user.ID <= 0 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "请先登录"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "Please log in first"})
 		return
 	}
 	hosts, err := h.hosts.ListPlatformGitHTTPHosts(c.Request.Context())
@@ -68,7 +68,7 @@ func (h *gitHTTPHostTrustHandlers) save(c *gin.Context) {
 	entry := repo.PlatformGitHTTPHost{Host: host}
 	if err := h.hosts.CreatePlatformGitHTTPHost(c.Request.Context(), &entry); err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			c.JSON(http.StatusConflict, gin.H{"error": "该 HTTP Git 主机已授权"})
+			c.JSON(http.StatusConflict, gin.H{"error": "The HTTP Git host is authorized"})
 		} else {
 			respond(c, err)
 		}
@@ -93,7 +93,7 @@ func (h *gitHTTPHostTrustHandlers) remove(c *gin.Context) {
 	}
 	if err := h.hosts.DeletePlatformGitHTTPHost(c.Request.Context(), host, revision); err != nil {
 		if errors.Is(err, repo.ErrGitHTTPHostChanged) {
-			c.JSON(http.StatusPreconditionFailed, gin.H{"code": "http_host_trust_changed", "error": "主机授权已变更，请刷新后重试"})
+			c.JSON(http.StatusPreconditionFailed, gin.H{"code": "http_host_trust_changed", "error": "Host authorization has changed, please refresh and try again"})
 		} else {
 			respond(c, err)
 		}
@@ -115,7 +115,7 @@ func plainGitHTTPAuthority(raw string) (string, error) {
 		return "", err
 	}
 	if endpoint.Scheme != "http" {
-		return "", errors.New("请填写 HTTP Git 主机")
+		return "", errors.New("Please fill in HTTP Git host")
 	}
 	return endpoint.Authority, nil
 }

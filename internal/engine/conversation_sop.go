@@ -24,7 +24,7 @@ func borrowsConversationWorkspace(run domain.Run) bool {
 func (e *Engine) sopConversationWorkspace(ec domain.TelemetryContext) (domain.Run, error) {
 	owner, ok := e.repo.RunState(ec.WorkspaceRunID)
 	if !ok || !owner.IsWorkspace() || owner.ExecutionContext.ProjectID == "" || owner.ExecutionContext.ProjectID != ec.ProjectID {
-		return domain.Run{}, fmt.Errorf("当前项目的对话工作区不可用")
+		return domain.Run{}, fmt.Errorf("Conversation workspace for the current project is unavailable")
 	}
 	return owner, nil
 }
@@ -51,7 +51,7 @@ func (e *Engine) prepareBorrowedConversationWorkspace(ctx context.Context, run d
 			return err
 		}
 		if !notified {
-			e.AppendRunEvent(run.ID, "workspace.waiting", "等待对话释放工作区")
+			e.AppendRunEvent(run.ID, "workspace.waiting", "Waiting for conversation to release the workspace")
 			notified = true
 		}
 		select {
@@ -148,7 +148,7 @@ func (e *Engine) bindConversationCheckouts(ctx context.Context, run, owner domai
 			}
 			if path.IsAbs(dir) || dir == ".." || strings.HasPrefix(dir, "../") ||
 				dir != strings.TrimSpace(dir) || strings.ContainsAny(dir, "\r\n\t\\") {
-				return fmt.Errorf("已检出仓库 %s 的目录不能用于 LOOP，请整理路径后重试", repository.Name)
+				return fmt.Errorf("Checkout directory for repository %s cannot be used for a LOOP; clean up the path and retry", repository.Name)
 			}
 			if dir == "." {
 				dir = ""
@@ -160,7 +160,7 @@ func (e *Engine) bindConversationCheckouts(ctx context.Context, run, owner domai
 			matches = append(matches, dir)
 		}
 		if len(matches) > 1 {
-			return fmt.Errorf("工作区中有多份 %s 检出，请保留要交给 LOOP 的检出后重试", repository.Name)
+			return fmt.Errorf("Workspace has multiple %s checkouts; keep the one to hand to the LOOP and retry", repository.Name)
 		}
 		if len(matches) == 1 {
 			repositories[i].WorkspaceDir = matches[0]

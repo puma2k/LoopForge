@@ -68,7 +68,7 @@ printf '%s\n' '{"type":"control_response","response":{"subtype":"success","reque
 			if err := os.Remove(filepath.Join(dir, tc.loginFile)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := DiscoverRunnerLoginModels(context.Background(), tc.provider, bin); err == nil || !strings.Contains(err.Error(), "登录态不可用") {
+			if _, err := DiscoverRunnerLoginModels(context.Background(), tc.provider, bin); err == nil || !strings.Contains(err.Error(), "login state on the executor machine is unavailable") {
 				t.Fatalf("missing login error = %v", err)
 			}
 		})

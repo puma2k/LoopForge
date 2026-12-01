@@ -102,7 +102,7 @@ func onDemandBinary(spec onDemandCLI) string {
 func InstallOnDemandCLI(ctx context.Context, engine string) (string, error) {
 	spec, ok := onDemandCLICatalog()[engine]
 	if !ok {
-		return "", fmt.Errorf("不能从对话安装 %s", engine)
+		return "", fmt.Errorf("Cannot install %s from the conversation", engine)
 	}
 	onDemandInstallMu.Lock()
 	defer onDemandInstallMu.Unlock()
@@ -119,14 +119,14 @@ func InstallOnDemandCLI(ctx context.Context, engine string) (string, error) {
 	case spec.InstallerURL != "":
 		home, homeErr := os.UserHomeDir()
 		if homeErr != nil || strings.TrimSpace(home) == "" {
-			return "", errors.New("无法确定安装用户的主目录")
+			return "", errors.New("Unable to determine the install user's home directory")
 		}
 		path, err = installScriptCLI(ctx, spec, home)
 	default:
 		path, err = installNPMCLI(ctx, spec)
 	}
 	if err != nil {
-		return "", fmt.Errorf("安装 %s 失败：%w", onDemandCLILabel(spec.Engine), err)
+		return "", fmt.Errorf("Failed to install %s: %w", onDemandCLILabel(spec.Engine), err)
 	}
 	return path, nil
 }
@@ -147,18 +147,18 @@ func onDemandCLILabel(engine string) string {
 func installNPMCLI(ctx context.Context, spec onDemandCLI) (string, error) {
 	root := RuntimeCLIDir()
 	if root == "" {
-		return "", errors.New("没有配置 CLI 安装目录")
+		return "", errors.New("No CLI install directory configured")
 	}
 	if _, err := exec.LookPath("npm"); err != nil {
-		return "", errors.New("服务器上没有 npm，无法安装")
+		return "", errors.New("npm is not available on the server; cannot install")
 	}
 	parent := filepath.Join(root, spec.Engine)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return "", fmt.Errorf("准备安装目录失败：%w", err)
+		return "", fmt.Errorf("Failed to prepare install directory: %w", err)
 	}
 	stage, err := os.MkdirTemp(parent, ".install-")
 	if err != nil {
-		return "", fmt.Errorf("准备安装目录失败：%w", err)
+		return "", fmt.Errorf("Failed to prepare install directory: %w", err)
 	}
 	defer os.RemoveAll(stage)
 	if err := os.Chmod(stage, 0o755); err != nil {
@@ -188,21 +188,21 @@ func npmCLIInstallArgs(stage string, spec onDemandCLI) []string {
 func activateNPMStage(parent, stage, binary string) (string, error) {
 	staged := filepath.Join(stage, "node_modules", ".bin", binary)
 	if !fileIsExecutable(staged) {
-		return "", fmt.Errorf("安装后没有找到可执行文件 %s", binary)
+		return "", fmt.Errorf("Executable %s not found after install", binary)
 	}
 	target := filepath.Join(parent, "current")
 	if err := os.RemoveAll(target); err != nil {
 		return "", err
 	}
 	if err := os.Rename(stage, target); err != nil {
-		return "", fmt.Errorf("启用安装结果失败：%w", err)
+		return "", fmt.Errorf("Failed to enable install result: %w", err)
 	}
 	return filepath.Join(target, "node_modules", ".bin", binary), nil
 }
 
 func installScriptCLI(ctx context.Context, spec onDemandCLI, home string) (string, error) {
 	if _, err := exec.LookPath("bash"); err != nil {
-		return "", errors.New("服务器上没有 bash，无法安装")
+		return "", errors.New("bash is not available on the server; cannot install")
 	}
 	cmd := exec.CommandContext(ctx, "sh", "-ec", scriptCLIInstaller(spec.InstallerURL))
 	cmd.Env = upsertEnv(os.Environ(), "HOME", home)
@@ -211,7 +211,7 @@ func installScriptCLI(ctx context.Context, spec onDemandCLI, home string) (strin
 	}
 	path := filepath.Join(home, ".local", "bin", spec.Binary)
 	if !fileIsExecutable(path) {
-		return "", fmt.Errorf("安装后没有找到可执行文件 %s", spec.Binary)
+		return "", fmt.Errorf("Executable %s not found after install", spec.Binary)
 	}
 	return path, nil
 }
@@ -233,7 +233,7 @@ bash -o pipefail "$installer_file" >&2`
 
 func installCommandError(ctx context.Context, err error, out []byte) string {
 	if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return "安装超时或已取消"
+		return "Install timed out or was cancelled"
 	}
 	text := strings.Join(strings.Fields(tailOutput(out)), " ")
 	if text == "" {

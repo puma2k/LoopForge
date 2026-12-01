@@ -21,12 +21,12 @@ import (
 func BaselineAlignResolverAgent() domain.AgentDefinition {
 	return domain.AgentDefinition{
 		ID:          domain.BaselineAlignAgentID,
-		Name:        "基线对齐执行员",
+		Name:        "Baseline Align Resolver",
 		Version:     1,
 		ProjectID:   "platform",
 		Shared:      true,
-		Description: "全平台共用：把默认分支合入集成分支并解决冲突。不跑项目测试，不写修复报告，不发 MR。",
-		Prompt:      "你只做基线对齐，不是需求修复。\n1. 在当前工作分支执行 git fetch 并 merge 默认分支\n2. 逐块解决冲突，保留双方有效实现；拿不准时选对业务影响更小的一侧并在提交说明里写清\n3. git add 冲突文件并创建合并提交，提交说明列出冲突文件与取舍\n4. 不要 push，不要改默认分支，不要跑项目单测或 E2E，不要写 fix-plan.md / fix-report.md / review-report.md\n5. 结束后用几句话说明每个冲突文件的取舍即可",
+		Description: "Platform-wide: merge the default branch into the integrate branch and resolve conflicts. Do not run project tests, write fix reports, or open an MR.",
+		Prompt:      "You only do baseline alignment, not requirement fixes.\n1. On the current work branch, git fetch and merge the default branch\n2. Resolve conflicts hunk by hunk, keeping both sides' valid implementations; when unsure, pick the side with smaller business impact and note it in the commit message\n3. git add conflicted files and create a merge commit listing conflict files and trade-offs\n4. Do not push, change the default branch, run project unit/E2E tests, or write fix-plan.md / fix-report.md / review-report.md\n5. Finish with a few sentences describing the trade-off for each conflicted file",
 	}
 }
 
@@ -258,7 +258,7 @@ func mcpDefinitionRow(v *domain.MCPServerDefinition) mcpServerRow {
 	return mcpServerRow{ID: v.ID, Name: v.Name, Payload: mustJSON(*v), Updated: timePtr(v.UpdatedAt)}
 }
 
-var ErrMCPServerChanged = errors.New("MCP 已被创建或更改，请刷新后重试")
+var ErrMCPServerChanged = errors.New("MCP was created or changed; refresh and retry")
 
 // MCPServerChange carries the stored definition used to authorize the write.
 // An empty Previous means the ID must be unused.
@@ -513,7 +513,7 @@ func (r *CatalogRepo) PutSandbox(v domain.SandboxProfile) error {
 	}
 	if reserved {
 		if v.ProjectID != "" && v.ProjectID != "platform" {
-			return fmt.Errorf("沙箱标识 %s 保留给平台默认沙箱", DefaultSandboxProfileID)
+			return fmt.Errorf("sandbox id %s is reserved for the platform default sandbox", DefaultSandboxProfileID)
 		}
 		v.ID, v.ProjectID = DefaultSandboxProfileID, ""
 	}
@@ -521,7 +521,7 @@ func (r *CatalogRepo) PutSandbox(v domain.SandboxProfile) error {
 		return fmt.Errorf("sandbox environment: %w", err)
 	}
 	if strings.TrimSpace(v.Driver) == domain.SandboxDriverLocal {
-		return errors.New("local 沙箱已移除，请改用 native 沙箱")
+		return errors.New("local sandbox was removed; use a native sandbox instead")
 	}
 	stored := normalizeSandboxProfile(v)
 	if err := domain.ValidateSandboxAssets(stored); err != nil {
@@ -538,7 +538,7 @@ func (r *CatalogRepo) DeleteSandbox(id string) error {
 		return err
 	}
 	if reserved {
-		return errors.New("默认运行沙箱不能删除；可编辑配置或新建其他沙箱")
+		return errors.New("the default runtime sandbox cannot be deleted; edit its config or create another sandbox")
 	}
 	if _, ok := r.Sandbox(id); !ok {
 		return fmt.Errorf("sandbox not found")
@@ -739,16 +739,16 @@ func NormalizeRepositoryWorkBranchNaming(naming domain.WorkBranchNaming) (domain
 	}
 	executor, ok := BuiltInExecutor(naming.ExecutorID)
 	if !ok {
-		return domain.WorkBranchNaming{}, fmt.Errorf("AI 分支命名不支持执行器 %q", naming.ExecutorID)
+		return domain.WorkBranchNaming{}, fmt.Errorf("AI branch naming does not support executor %q", naming.ExecutorID)
 	}
 	prefix, model, qualified := strings.Cut(strings.TrimSpace(naming.Model), ":")
 	if modelExecutor, known := BuiltInExecutorForKind(prefix); qualified && known {
 		if modelExecutor.Kind != executor.Kind {
-			return domain.WorkBranchNaming{}, fmt.Errorf("模型 ID 与所选 CLI 不匹配")
+			return domain.WorkBranchNaming{}, fmt.Errorf("model ID does not match the selected CLI")
 		}
 		next, _, nested := strings.Cut(strings.TrimSpace(model), ":")
 		if _, known := BuiltInExecutorForKind(next); nested && known {
-			return domain.WorkBranchNaming{}, fmt.Errorf("请填写模型的原始 ID")
+			return domain.WorkBranchNaming{}, fmt.Errorf("enter the model's raw ID")
 		}
 		naming.Model = model
 	}
@@ -891,7 +891,7 @@ func (r *CatalogRepo) SetScheduleJobEnabled(id string, enabled bool) (domain.Sch
 
 // ErrScheduleJobChanged reports that the stored job no longer matches what
 // the caller checked, e.g. it was edited or moved to another project.
-var ErrScheduleJobChanged = errors.New("任务已被其他人修改或移动，请刷新后重试")
+var ErrScheduleJobChanged = errors.New("the job was modified or moved by someone else; refresh and retry")
 
 // DisableScheduleJob turns the job off only if unchanged accepts the row as
 // it is stored now, checked under the row lock, and returns the stored job.
@@ -967,9 +967,10 @@ func (r *CatalogRepo) snapshotRevision(kind, entityID, name string, version, rev
 		return err
 	}
 	var dropped []string
-	// MySQL 要求 OFFSET 必须搭配 LIMIT（master 原实现为
-	// LIMIT 18446744073709551615 OFFSET ?）；gorm 在仅有 Offset 时会生成
-	// 非法 SQL。sqlite 不接受超出 int64 的 LIMIT 字面量，故按方言分别处理。
+	// MySQL requires OFFSET with LIMIT (master originally used
+	// LIMIT 18446744073709551615 OFFSET ?); gorm emits illegal SQL when only
+	// Offset is set. sqlite rejects LIMIT literals beyond int64, so handle
+	// dialects separately.
 	if r.isMySQL() {
 		if err := r.DB.Raw(
 			"SELECT id FROM definition_revisions WHERE kind = ? AND entity_id = ? "+

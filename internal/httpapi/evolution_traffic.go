@@ -14,12 +14,12 @@ func (h *evolutionHandlers) adjustCanaryTraffic(c *gin.Context) {
 		return
 	}
 	if req.Percent < 1 || req.Percent > 99 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "灰度流量必须在 1% 至 99% 之间"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Grayscale traffic must be between 1% and 99%"})
 		return
 	}
 	p, ok := h.repo.EvoProposal(c.Param("id"))
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "提案不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Proposal does not exist"})
 		return
 	}
 	if !h.requireProjectReader(c, p.ProjectID) {
@@ -27,7 +27,7 @@ func (h *evolutionHandlers) adjustCanaryTraffic(c *gin.Context) {
 	}
 	asset, ok := h.loadAsset(p.AssetKind, p.AssetID)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Asset does not exist"})
 		return
 	}
 	if !h.requireAssetWriter(c, asset) {

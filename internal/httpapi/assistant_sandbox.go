@@ -11,7 +11,7 @@ import (
 func (h *assistantHandlers) sessionSandbox(c *gin.Context) {
 	u, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please sign in first"})
 		return
 	}
 	ownerID, _, err := h.conversationScope(c, c.Param("id"), "", "", u.ID)
@@ -21,7 +21,7 @@ func (h *assistantHandlers) sessionSandbox(c *gin.Context) {
 	}
 	s, ok := h.repo.AssistantSession(ownerID, c.Param("id"))
 	if !ok || s.ProjectID == "" || s.Shared || s.RunID != "" {
-		c.JSON(403, gin.H{"error": "仅普通项目会话可以选择运行环境"})
+		c.JSON(403, gin.H{"error": "Only ordinary project sessions can choose a runtime environment"})
 		return
 	}
 	var body struct {
@@ -31,7 +31,7 @@ func (h *assistantHandlers) sessionSandbox(c *gin.Context) {
 		return
 	}
 	if body.SandboxProfileID == nil {
-		c.JSON(400, gin.H{"error": "请提供 sandboxProfileId，空字符串表示跟随项目默认"})
+		c.JSON(400, gin.H{"error": "Provide sandboxProfileId; an empty string follows the project default"})
 		return
 	}
 	id := strings.TrimSpace(*body.SandboxProfileID)

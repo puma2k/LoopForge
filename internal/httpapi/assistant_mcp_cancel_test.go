@@ -53,7 +53,7 @@ func TestExternalMCPWriteCancelledByCLINotification(t *testing.T) {
 				t.Fatal("cancelled call kept waiting for approval")
 			}
 			raw, _ := json.Marshal(response)
-			if !strings.Contains(string(raw), "审批已失效") {
+			if !strings.Contains(string(raw), "approval expired") {
 				t.Fatalf("cancelled call result = %s", raw)
 			}
 			waitForMCPApprovalCount(t, h.repo, s, 0)
@@ -146,7 +146,7 @@ func TestExternalMCPWriteCardCountsHiddenFields(t *testing.T) {
 	go func() { defer close(done); gateway.handleRPC(ctx, s, request) }()
 	defer func() { cancel(); <-done }()
 	item := waitForMCPApprovalCount(t, h.repo, s, 1)[0]
-	if !strings.Contains(item.Summary, "1 个字段已隐藏") || !strings.Contains(item.Summary, "password") {
+	if !strings.Contains(item.Summary, "1 fields hidden") || !strings.Contains(item.Summary, "password") {
 		t.Fatalf("summary does not mention the hidden field: %q", item.Summary)
 	}
 }

@@ -195,10 +195,10 @@ func mockGateResult(agent domain.AgentDefinition, resultPath string) domain.Gate
 		result.Reason = "mock executor called submit_gate_result with " + decision
 	}
 	if decision == "human" && result.ActionRequired == "" {
-		result.ActionRequired = "请确认当前证据是否足以允许流程继续"
+		result.ActionRequired = "Confirm whether the current evidence is enough to let the flow continue"
 	}
 	if decision == "rework" && result.ActionRequired == "" {
-		result.ActionRequired = "请上游节点根据评审发现完成修复后重新提交"
+		result.ActionRequired = "Ask the upstream node to fix the review findings and resubmit"
 	}
 	for _, value := range mockDirectives(agent.Prompt, "finding") {
 		parts := strings.SplitN(value, "|", 3)

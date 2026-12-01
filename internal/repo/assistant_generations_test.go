@@ -62,7 +62,7 @@ func TestAssistantGenerationCoordinatesSteering(t *testing.T) {
 			if accepted.err != nil {
 				accepted, rejected = rejected, accepted
 			}
-			if accepted.err != nil || rejected.err == nil || !strings.Contains(rejected.err.Error(), "已有待处理的引导") {
+			if accepted.err != nil || rejected.err == nil || !strings.Contains(rejected.err.Error(), "already has a pending steer") {
 				t.Fatalf("concurrent steers must accept one request and report one pending conflict: %v, %v", accepted.err, rejected.err)
 			}
 			saved, _ := st.PeekAssistantGeneration(g.UserID, g.SessionID)

@@ -21,7 +21,7 @@ func TestClassifyProviderSend(t *testing.T) {
 		{nil, botinteraction.Delivered, ""},
 		{failure(850003), botinteraction.Rejected, "850003"},
 		{errNotificationContentLength, botinteraction.Rejected, "invalid_content"},
-		{errors.New("企业微信未确认发送成功"), botinteraction.Unknown, "unconfirmed"},
+		{errors.New("WeCom did not confirm successful send"), botinteraction.Unknown, "unconfirmed"},
 	}
 	for _, tc := range cases {
 		if got := classifyProviderSend(tc.err); got.Outcome != tc.want || got.Code != tc.code {

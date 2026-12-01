@@ -84,7 +84,7 @@ func TestDeleteRunRefusesTerminalRunWithUnfinishedNode(t *testing.T) {
 			if err := st.PutRun(run); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.DeleteRun(run.ID); err == nil || !strings.Contains(err.Error(), "仍有未结束的节点") {
+			if err := e.DeleteRun(run.ID); err == nil || !strings.Contains(err.Error(), "still has unfinished nodes") {
 				t.Fatalf("DeleteRun error = %v, want unfinished node refusal", err)
 			}
 			if _, ok := st.Run(run.ID); !ok {

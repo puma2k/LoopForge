@@ -124,7 +124,7 @@ var (
 	gitAuthFailure    = regexp.MustCompile(`(?i)could not read Username|Authentication failed|HTTP Basic: Access denied|requested URL returned error: 40[13]|Invalid username or password`)
 )
 
-const gitTokenFixHint = "请责任人到「个人配置 → Git 访问令牌」为仓库的协议、主机和端口配置令牌，并填写该平台要求的用户名、确认仓库权限，然后重试本节点"
+const gitTokenFixHint = "Ask the owner to open Personal settings → Git access tokens, configure a token for the repository protocol/host/port, fill in the username required by that platform, confirm repository access, then retry this node"
 
 // explainGitAuthFailure says what to fix when git rejects the clone or push.
 // LOOP runs use the responsible user's Git Token, which git's own
@@ -138,9 +138,9 @@ func explainGitAuthFailure(err error, tokenConfigured bool) error {
 		return err
 	}
 	if !tokenConfigured {
-		return fmt.Errorf("运行责任人未配置 Git Token，无法拉取仓库。%s。原始错误：%w", gitTokenFixHint, err)
+		return fmt.Errorf("Run owner has no Git token configured, so the repository cannot be fetched. %s. Original error: %w", gitTokenFixHint, err)
 	}
-	return fmt.Errorf("运行责任人的 Git Token 无效、已过期或权限不足，无法拉取仓库。%s；并确认责任人对该仓库有权限。原始错误：%w", gitTokenFixHint, err)
+	return fmt.Errorf("The run owner's Git token is invalid, expired, or lacks permission to fetch the repository. %s; also confirm the owner can access that repository. Original error: %w", gitTokenFixHint, err)
 }
 
 const gitAuthIncludeFile = "agentflow.auth"

@@ -14,18 +14,18 @@ import (
 )
 
 var (
-	// ErrPhotoNotFound 表示 SSO 头像服务中没有该员工的头像图片。
+	// ErrPhotoNotFound means the SSO avatar service has no photo for this employee.
 	ErrPhotoNotFound = errors.New("photo not found")
 
-	// ErrInvalidUsername 表示员工英文名为空或包含非法字符。
+	// ErrInvalidUsername means the employee English name is empty or contains illegal characters.
 	ErrInvalidUsername = errors.New("invalid username")
 
-	// ErrCredentialsNotConfigured 表示 PaaSID 或 AppToken 未配置。
+	// ErrCredentialsNotConfigured means PaaSID or AppToken is not configured.
 	ErrCredentialsNotConfigured = errors.New("sso credentials not configured")
 )
 
-// NormalizePhotoSpec 将任意尺寸归一化为头像服务支持的四种规格之一：48, 100, 150, 500。
-// 缺省或 0 值默认归一化为 100。
+// NormalizePhotoSpec normalizes any size to one of the avatar service sizes: 48, 100, 150, 500.
+// Default or 0 normalizes to 100.
 func NormalizePhotoSpec(spec int) int {
 	switch {
 	case spec <= 0:
@@ -41,14 +41,14 @@ func NormalizePhotoSpec(spec int) int {
 	}
 }
 
-// SanitizeUsername 校验并清理员工英文名，去除扩展名与首尾空白，防止路径穿越。
+// SanitizeUsername validates and cleans the employee English name, stripping extensions and surrounding whitespace to prevent path traversal.
 func SanitizeUsername(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
 	if name == "" {
 		return "", ErrInvalidUsername
 	}
 
-	// 去除可能携带的 .png / .jpg / .jpeg 扩展名
+	// Strip optional .png / .jpg / .jpeg extensions
 	lower := strings.ToLower(name)
 	for _, ext := range []string{".png", ".jpg", ".jpeg"} {
 		if strings.HasSuffix(lower, ext) {
@@ -70,7 +70,7 @@ func SanitizeUsername(raw string) (string, error) {
 	return name, nil
 }
 
-// AvatarURL 返回指定员工英文名与规格的系统头像相对 API 访问路径。
+// AvatarURL returns the relative API path for an employee's avatar at the given size.
 func AvatarURL(username string, spec int) string {
 	cleanName, err := SanitizeUsername(username)
 	if err != nil {
@@ -128,7 +128,7 @@ func (c *photoCache) set(key string, data []byte, contentType string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// 简单容量清理：如果达到上限，清理已过期的 key
+	// Simple capacity cleanup: when the limit is reached, drop expired keys
 	if len(c.entries) >= c.maxSize {
 		now := time.Now()
 		for k, v := range c.entries {
@@ -136,7 +136,7 @@ func (c *photoCache) set(key string, data []byte, contentType string) {
 				delete(c.entries, k)
 			}
 		}
-		// 若仍然超限，清空一半
+		// If still over the limit, drop half
 		if len(c.entries) >= c.maxSize {
 			count := 0
 			for k := range c.entries {
@@ -165,15 +165,15 @@ func (c *photoCache) clear() {
 	c.entries = make(map[string]photoCacheEntry)
 }
 
-// ClearPhotoCache 清空内存中的头像图片缓存。
+// ClearPhotoCache clears the in-memory avatar image cache.
 func (c *Client) ClearPhotoCache() {
 	if c != nil && c.photoCache != nil {
 		c.photoCache.clear()
 	}
 }
 
-// FetchPhoto 请求 SSO 头像服务（GET {PhotoURI}/{spec}/{username}.png）。
-// 返回头像二进制字节流、HTTP Content-Type（如 image/png）及可能的错误。
+// FetchPhoto requests the SSO avatar service (GET {PhotoURI}/{spec}/{username}.png).
+// Returns avatar bytes, HTTP Content-Type (e.g. image/png), and any error.
 func (c *Client) FetchPhoto(ctx context.Context, rawUsername string, rawSpec int) ([]byte, string, error) {
 	username, err := SanitizeUsername(rawUsername)
 	if err != nil {
@@ -212,7 +212,7 @@ func (c *Client) FetchPhoto(ctx context.Context, rawUsername string, rawSpec int
 		return nil, "", fmt.Errorf("unexpected status %d from SSO photo: %s", resp.StatusCode, string(respBody))
 	}
 
-	// 限制头像读取大小最大 5MB
+	// Limit avatar reads to 5MB
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 5<<20))
 	if err != nil {
 		return nil, "", fmt.Errorf("read photo response body failed: %w", err)

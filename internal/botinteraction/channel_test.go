@@ -245,7 +245,7 @@ func TestUnregisteredChannelReportsNotReady(t *testing.T) {
 	defer func() { cancel(); <-service.Done }()
 	eventually(t, func() bool {
 		state, err := store.BotConnectionState(bot.BotID)
-		return err == nil && state.State == "error" && state.LastError == "该渠道尚未接入"
+		return err == nil && state.State == "error" && state.LastError == "this channel is not connected yet"
 	})
 }
 
@@ -323,7 +323,7 @@ func TestClassifyWeComSend(t *testing.T) {
 		{&ReplyError{Code: 40008}, Rejected, "40008"},
 		{errorsStreamUnavailable, NotDelivered, "stream_unavailable"},
 		{&sendError{phase: phaseBeforeWrite, err: context.Canceled}, NotDelivered, "not_written"},
-		{&sendError{phase: phaseWrite, err: errors.New("企业微信回复连接中断")}, Unknown, "write_interrupted"},
+		{&sendError{phase: phaseWrite, err: errors.New("WeCom reply connection interrupted")}, Unknown, "write_interrupted"},
 		{&sendError{phase: phaseAwaitAck, err: errors.New("企业微信回复回执超时")}, Unknown, "receipt_missing"},
 		{errors.New("other"), Unknown, "unclassified"},
 	}

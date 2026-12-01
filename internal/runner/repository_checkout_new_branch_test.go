@@ -25,7 +25,7 @@ func TestCloneRepositoryCreatesOnlyNewWorkBranch(t *testing.T) {
 	// refuse instead of attaching to the branch it just pushed.
 	runGitT(t, workspace, "push", "-q", "origin", "feature/caller")
 	taken := &domain.RunnerRepository{RepositoryID: "repo", CloneURL: remote, Ref: "master", WorkBranch: "feature/caller", CreateNewWorkBranch: true}
-	if err := cloneRepository(context.Background(), t.TempDir(), taken); err == nil || !strings.Contains(err.Error(), "已存在") {
+	if err := cloneRepository(context.Background(), t.TempDir(), taken); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("existing remote branch accepted as new: %v", err)
 	}
 }

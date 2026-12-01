@@ -574,7 +574,7 @@ func (d *Daemon) executeTask(ctx context.Context, task domain.RunnerTask) {
 	managed := d.managedTaskState(task.ID)
 	switch {
 	case len(task.ProjectCredentialIDs) > 0 && len(task.ProjectCredentialEnv) == 0:
-		result = execResult{status: domain.RunnerTaskFailed, errMsg: "未收到任务绑定的项目凭据"}
+		result = execResult{status: domain.RunnerTaskFailed, errMsg: "Did not receive project credentials bound to the task"}
 	case managed != nil && managed.err != nil:
 		result = execResult{status: domain.RunnerTaskFailed, errMsg: fmt.Sprintf("pin managed CLI inventory: %v", managed.err)}
 	case task.Action == domain.RunnerTaskActionCleanupRun:
@@ -1047,7 +1047,7 @@ func writeRunnerHumanContext(workspace, context string) error {
 	if context == "" {
 		return nil
 	}
-	return os.WriteFile(path, []byte("# 人工补充上下文\n\n"+context+"\n"), 0o644)
+	return os.WriteFile(path, []byte("# Human-provided context\n\n"+context+"\n"), 0o644)
 }
 
 func collectRunnerInvocationArtifacts(workspace string, inv *domain.RunnerInvocation) map[string]string {
@@ -1153,7 +1153,7 @@ func bindInvocationCredentials(inv *domain.RunnerInvocation, bindings []runtime.
 		case runtime.BindCodeBuddy:
 			key := strings.TrimSpace(inv.CodeBuddyAPIKey)
 			if key == "" {
-				return nil, nil, errors.New("CodeBuddy 个人 API Key 未配置")
+				return nil, nil, errors.New("CodeBuddy personal API key is not configured")
 			}
 			env["CODEBUDDY_API_KEY"] = key
 			env["CODEBUDDY_BASE_URL"] = strings.TrimSpace(inv.CodeBuddyBaseURL)
@@ -1166,7 +1166,7 @@ func bindInvocationCredentials(inv *domain.RunnerInvocation, bindings []runtime.
 			}
 			key := strings.TrimSpace(inv.CodexAPIKey)
 			if key == "" {
-				return nil, nil, errors.New("Codex 个人 API Key 未配置")
+				return nil, nil, errors.New("Codex personal API key is not configured")
 			}
 			env["CODEX_API_KEY"] = key
 			withProvider, err := runtime.CodexUserProviderArgv(argv, inv.CodexBaseURL)
@@ -1180,7 +1180,7 @@ func bindInvocationCredentials(inv *domain.RunnerInvocation, bindings []runtime.
 			}
 			key := strings.TrimSpace(inv.ClaudeCodeAPIKey)
 			if key == "" {
-				return nil, nil, errors.New("Claude Code 个人 API Key 未配置")
+				return nil, nil, errors.New("Claude Code personal API key is not configured")
 			}
 			env["ANTHROPIC_API_KEY"] = key
 			runtime.BindClaudeCodeEndpoint(env, inv.ClaudeCodeBaseURL)
@@ -1274,7 +1274,7 @@ func checkoutRepository(ctx context.Context, workspace string, repo *domain.Runn
 
 func cloneRepository(ctx context.Context, workspace string, repo *domain.RunnerRepository) error {
 	if repo.RequireExistingWorkBranch && strings.TrimSpace(repo.WorkBranch) == "" {
-		return fmt.Errorf("继续已有分支时必须指定工作分支")
+		return fmt.Errorf("Continuing an existing branch requires a work branch")
 	}
 	if info, err := os.Stat(workspace); err != nil || !info.IsDir() {
 		return fmt.Errorf("clone workspace is not a directory: %s", workspace)
@@ -1344,15 +1344,15 @@ func repositoryGitContext(ctx context.Context, repo domain.RunnerRepository) con
 func checkoutExistingRepositoryBranch(ctx context.Context, workspace string, repo *domain.RunnerRepository) error {
 	branch := strings.TrimSpace(repo.WorkBranch)
 	if branch == "" {
-		return fmt.Errorf("继续已有分支时必须指定工作分支")
+		return fmt.Errorf("Continuing an existing branch requires a work branch")
 	}
 	repoCtx := repositoryGitContext(ctx, *repo)
 	trackingRef := "refs/remotes/origin/" + branch
 	if _, err := gitwork.C(repoCtx, workspace, "fetch", "--no-tags", "origin", "+refs/heads/"+branch+":"+trackingRef); err != nil {
-		return fmt.Errorf("无法读取已有远端分支 %s，请确认分支存在且有访问权限: %w", branch, err)
+		return fmt.Errorf("Could not read existing remote branch %s; confirm the branch exists and is accessible: %w", branch, err)
 	}
 	if _, ok := gitwork.RevParse(repoCtx, workspace, trackingRef); !ok {
-		return fmt.Errorf("找不到已有远端分支 %s", branch)
+		return fmt.Errorf("Existing remote branch %s was not found", branch)
 	}
 	if current, _ := gitwork.C(repoCtx, workspace, "branch", "--show-current"); strings.TrimSpace(current) == branch {
 		return nil
@@ -1362,7 +1362,7 @@ func checkoutExistingRepositoryBranch(ctx context.Context, workspace string, rep
 		args = []string{"checkout", "--quiet", "-b", branch, "--track", "origin/" + branch}
 	}
 	if _, err := gitwork.C(repoCtx, workspace, args...); err != nil {
-		return fmt.Errorf("检出已有工作分支 %s: %w", branch, err)
+		return fmt.Errorf("Check out existing work branch %s: %w", branch, err)
 	}
 	return nil
 }
@@ -1373,7 +1373,7 @@ func checkoutExistingRepositoryBranch(ctx context.Context, workspace string, rep
 func createNewRepositoryBranch(ctx context.Context, workspace string, repo *domain.RunnerRepository) error {
 	branch := strings.TrimSpace(repo.WorkBranch)
 	if branch == "" {
-		return fmt.Errorf("新建分支时必须指定工作分支")
+		return fmt.Errorf("Creating a new branch requires a work branch")
 	}
 	repoCtx := repositoryGitContext(ctx, *repo)
 	if err := gitwork.RequireNewRemoteWorkBranch(repoCtx, workspace, branch); err != nil {
@@ -1390,7 +1390,7 @@ func createNewRepositoryBranch(ctx context.Context, workspace string, repo *doma
 func checkoutCreatedRepositoryBranch(ctx context.Context, workspace string, repo *domain.RunnerRepository) error {
 	branch := strings.TrimSpace(repo.WorkBranch)
 	if branch == "" {
-		return fmt.Errorf("新建分支时必须指定工作分支")
+		return fmt.Errorf("Creating a new branch requires a work branch")
 	}
 	repoCtx := repositoryGitContext(ctx, *repo)
 	if current, _ := gitwork.C(repoCtx, workspace, "branch", "--show-current"); strings.TrimSpace(current) == branch {
@@ -1398,7 +1398,7 @@ func checkoutCreatedRepositoryBranch(ctx context.Context, workspace string, repo
 	}
 	if _, ok := gitwork.RevParse(repoCtx, workspace, "refs/heads/"+branch); ok {
 		if _, err := gitwork.C(repoCtx, workspace, "checkout", "--quiet", branch); err != nil {
-			return fmt.Errorf("检出工作分支 %s: %w", branch, err)
+			return fmt.Errorf("Check out work branch %s: %w", branch, err)
 		}
 		return nil
 	}
@@ -1428,7 +1428,7 @@ func runnerCloneWatch(repo *domain.RunnerRepository) procwatch.Options {
 		name = strings.TrimSuffix(path.Base(strings.TrimSpace(repo.CloneURL)), ".git")
 	}
 	return procwatch.Options{
-		Stage: "clone", Label: "克隆仓库 " + name,
+		Stage: "clone", Label: "Clone repository " + name,
 		Stall: procwatch.DurationEnv(gitwork.CloneStallEnv, 5*time.Minute), StallEnv: gitwork.CloneStallEnv,
 		Timeout: procwatch.DurationEnv(gitwork.CloneTimeoutEnv, 10*time.Minute), TimeoutEnv: gitwork.CloneTimeoutEnv,
 		Redact: func(line string) string { return gitwork.Redact(line, repo.GitToken) },

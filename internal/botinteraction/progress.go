@@ -48,7 +48,7 @@ func (s *socket) streamWithState(ctx context.Context, item domain.BotInteraction
 		}
 		return nil
 	}
-	if state.started && content == "已收到，正在处理…" {
+	if state.started && content == "Received; processing…" {
 		return nil
 	}
 	err := s.request(ctx, "aibot_respond_msg", item.RequestID, map[string]any{
@@ -64,7 +64,7 @@ func (s *socket) streamWithState(ctx context.Context, item domain.BotInteraction
 	return nil
 }
 
-var errorsStreamUnavailable = errors.New("流式回复不可用")
+var errorsStreamUnavailable = errors.New("streaming reply unavailable")
 
 // progressTurn keeps slow-model and queued work visible in one reply bubble.
 // Status publication is non-blocking so network delays cannot stall model tools.
@@ -81,11 +81,11 @@ func (s *socket) progressTurn(ctx context.Context, item domain.BotInteraction) (
 	started := time.Now()
 	go func() {
 		defer close(stopped)
-		phase := "正在理解你的请求"
+		phase := "Understanding your request"
 		ticker := time.NewTicker(8 * time.Second)
 		defer ticker.Stop()
 		// Initial receipt may already have been sent by the callback reader.
-		_ = s.stream(ctx, item, "已收到，正在处理…", false)
+		_ = s.stream(ctx, item, "Received; processing…", false)
 		for {
 			select {
 			case <-done:
@@ -95,7 +95,7 @@ func (s *socket) progressTurn(ctx context.Context, item domain.BotInteraction) (
 			case phase = <-updates:
 				// The next tick coalesces rapid tool events and bounds update frequency.
 			case <-ticker.C:
-				_ = s.stream(ctx, item, fmt.Sprintf("%s…（已等待 %d 秒）", phase, int(time.Since(started).Seconds())), false)
+				_ = s.stream(ctx, item, fmt.Sprintf("%s… (waited %d s)", phase, int(time.Since(started).Seconds())), false)
 			}
 		}
 	}()

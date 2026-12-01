@@ -33,12 +33,12 @@ const browserTouchInterval = time.Minute
 func (h *browserHandlers) browser(c *gin.Context) {
 	run, ok := h.repo.RunState(c.Param("id"))
 	if !ok {
-		c.JSON(404, gin.H{"error": "运行不存在"})
+		c.JSON(404, gin.H{"error": "run not found"})
 		return
 	}
 	user, ok := h.requestUser(c.Request, true)
 	if !ok {
-		c.JSON(401, gin.H{"error": "请先登录"})
+		c.JSON(401, gin.H{"error": "Please log in first"})
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256<<10)
@@ -47,7 +47,7 @@ func (h *browserHandlers) browser(c *gin.Context) {
 		return
 	}
 	if !browserReadOperations[req.Operation] && !h.canControl(c.Request, run, user.ID) {
-		c.JSON(403, gin.H{"error": "无权操作该任务的浏览器"})
+		c.JSON(403, gin.H{"error": "A browser that does not have permission to perform this task"})
 		return
 	}
 	if !browserReadOperations[req.Operation] {
@@ -83,7 +83,7 @@ func (h *browserHandlers) dispatch(ctx context.Context, run domain.Run, req doma
 	switch {
 	case h.engine.RunExecutionRunner(run) != "":
 		if h.runnerControls == nil {
-			return browserReason("执行端未连接"), ""
+			return browserReason("The execution side is not connected"), ""
 		}
 		request, requestErr := h.engine.BrowserWorkspaceRequest(run, &req)
 		if requestErr != nil {
@@ -96,12 +96,12 @@ func (h *browserHandlers) dispatch(ctx context.Context, run domain.Run, req doma
 		response = h.engine.HandleBrowserRequest(ctx, run, &req)
 	}
 	if err != nil {
-		return browserReason("浏览器所在执行端不可达：" + err.Error()), ""
+		return browserReason("The execution host for this browser is unreachable: " + err.Error()), ""
 	}
 	if len(response.Payload) == 0 {
 		reason := strings.TrimSpace(response.Error)
 		if reason == "" || strings.Contains(reason, "unsupported operation") || strings.Contains(reason, "not a directory") {
-			reason = "执行端版本过旧，暂不支持 Agent 浏览器"
+			reason = "The execution version is too old and does not support the Agent browser."
 		}
 		return browserReason(reason), ""
 	}

@@ -152,7 +152,7 @@ func TestConversationLifecycle(t *testing.T) {
 	if started.Task == nil || started.Task.RunID == "" || started.Issue.ID != linked.IssueID {
 		t.Fatalf("LOOPs must run on the linked requirement: %+v", started)
 	}
-	if desc := started.Issue.Description; !strings.HasPrefix(desc, "兑换流程从 4 步缩到 2 步") || strings.Count(desc, "## 输入产物") != 1 || !strings.Contains(desc, "需求说明 v2") {
+	if desc := started.Issue.Description; !strings.HasPrefix(desc, "兑换流程从 4 步缩到 2 步") || strings.Count(desc, "## Input artifacts") != 1 || !strings.Contains(desc, "需求说明 v2") {
 		t.Fatalf("inputs should be appended to the requirement once: %q", desc)
 	}
 	runID := started.Task.RunID

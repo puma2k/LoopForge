@@ -21,7 +21,7 @@ func TestSharedCodeBuddyModelsTrimsAndDeduplicatesInOrder(t *testing.T) {
 func TestSharedCodeBuddyModelsRejectsInvalidID(t *testing.T) {
 	for _, id := range []string{"-leading-dash", "bad id", "中文模型", strings.Repeat("a", 129)} {
 		got, err := sharedCodeBuddyModels([]string{"glm-5.1", id})
-		want := "模型 ID 格式不正确：" + strings.TrimSpace(id)
+		want := "Model ID format is incorrect:" + strings.TrimSpace(id)
 		if err == nil || err.Error() != want || got != nil {
 			t.Fatalf("id %q: models=%q err=%v, want %q", id, got, err, want)
 		}
@@ -30,7 +30,7 @@ func TestSharedCodeBuddyModelsRejectsInvalidID(t *testing.T) {
 
 func TestSharedCodeBuddyModelsRequiresAtLeastOne(t *testing.T) {
 	for _, raw := range [][]string{nil, {}, {"", "   "}} {
-		if _, err := sharedCodeBuddyModels(raw); err == nil || err.Error() != "请至少选择一个允许使用的模型" {
+		if _, err := sharedCodeBuddyModels(raw); err == nil || err.Error() != "Please select at least one allowed model" {
 			t.Fatalf("raw %q: err = %v", raw, err)
 		}
 	}
@@ -46,7 +46,7 @@ func TestSharedCodeBuddyModelsEnforcesUpperBound(t *testing.T) {
 		t.Fatalf("at limit (with duplicate): len=%d err=%v", len(got), err)
 	}
 	raw = append(raw, "one-too-many")
-	want := fmt.Sprintf("最多选择 %d 个模型", repo.MaxSharedCodeBuddyModels)
+	want := fmt.Sprintf("Maximum selection of %d models", repo.MaxSharedCodeBuddyModels)
 	if _, err := sharedCodeBuddyModels(raw); err == nil || err.Error() != want {
 		t.Fatalf("over limit: err = %v, want %q", err, want)
 	}
