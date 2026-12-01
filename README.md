@@ -122,7 +122,7 @@ New accounts join the **LoopForge demo project**, which includes a LOOP made onl
   | **Claude Code** | Personal key; a connected execution machine can use its local login | Installed from npm on first use, then cached |
   | **OpenCode · Kimi Code · Pi** | Personal key only | Installed from npm on first use, then cached |
   | **DeepSeek Harness** | Personal key only | In the Docker image |
-  | **Cursor CLI** | Personal key only | Provider installer on first chat use; not installed into LOOP sandboxes |
+  | **Cursor CLI** | Personal key (`CURSOR_API_KEY`) or `cursor-agent login` on a bound runner | Provider installer (`curl https://cursor.com/install -fsS \| bash`); bind via `#/runners` / `install.sh` so runners detect `~/.local/bin/cursor-agent` |
   | **Antigravity** | Personal key, or the connected execution machine owner's existing account login | Install the official CLI on the execution machine and in Docker images used for LOOP runs |
   | **ZCode** | Personal key only | Not bundled; install it on the service or execution machine PATH |
 

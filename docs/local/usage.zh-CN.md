@@ -13,6 +13,18 @@
 
 连接端点和可用操作见 [MCP API 参考](../api/README.md#公共能力发现与-mcp)。
 
+### 用 Cursor CLI 绑定平台执行机器
+
+若要让 LOOP 节点在平台绑定的机器上跑（而不只是本 Local 技能包），先安装 Cursor 官方 Agent CLI，再从 `#/runners` 绑定该机器：
+
+```bash
+curl https://cursor.com/install -fsS | bash
+cursor-agent login   # 或 export CURSOR_API_KEY=…
+cursor-agent --version
+```
+
+然后从 `#/runners` 复制一条**新的**绑定命令（令牌大约 10 分钟过期）并重新执行 `/runners/install.sh`。安装脚本会探测 `PATH` 上的 `cursor-agent`、`$HOME/.local/bin/cursor-agent`，以及确认为 Cursor 的 `agent` 别名。若 CLI 只装在 `~/.local/bin`，安装后需重启或重新绑定 systemd user / launchd 服务以便检测生效。完整步骤见 [Workers and runners](../deployment.md#workers-and-runners)。
+
 ## 快速开始
 
 需要 Node.js 20+ 和 Python 3.8+。把下文命令中的 `X.Y.Z` 替换成与你的 Agent 和 Edition 匹配的已发布版本。可用 `npm view loopforge-cli versions --json` 查看已发布版本。各版本支持的宿主以对应版本为准。

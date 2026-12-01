@@ -299,6 +299,27 @@ func TestDetectRuntimesReportsAgentCLIs(t *testing.T) {
 	t.Fatalf("opencode not detected: %+v", runtimes)
 }
 
+func TestDetectRuntimesReportsCursorFromLocalBin(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tool := filepath.Join(bin, "cursor-agent")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf '2026.11.13-eacade1\\n'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runtimes := DetectRuntimes(context.Background(), nil)
+	for _, rt := range runtimes {
+		if rt.Provider == "cursor" && rt.BinaryPath == tool && rt.Version == "2026.11.13-eacade1" && rt.Status == domain.RuntimeStatusOnline {
+			return
+		}
+	}
+	t.Fatalf("cursor not detected from ~/.local/bin: %+v", runtimes)
+}
+
 func TestDetectionProviderAndDaemonBasics(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -320,11 +341,15 @@ func TestDetectionProviderAndDaemonBasics(t *testing.T) {
 	if _, ok := providerBinaryPath([]domain.RunnerRuntime{{Provider: "x", Status: domain.RuntimeStatusDisabled}}, "x"); ok {
 		t.Fatal("disabled provider selected")
 	}
-	for _, provider := range []string{"claude-code", "codex", "codebuddy"} {
+	for _, provider := range []string{"claude-code", "codex", "codebuddy", "cursor"} {
 		argv, err := providerArgv(provider, "bin", "prompt", []string{"--x"})
 		if err != nil || argv[0] != "bin" || argv[len(argv)-1] != "prompt" {
 			t.Fatalf("%s argv=%v err=%v", provider, argv, err)
 		}
+	}
+	cursorArgv, err := providerArgv("cursor", "cursor-agent", "prompt", nil)
+	if err != nil || len(cursorArgv) < 5 || cursorArgv[1] != "-p" || cursorArgv[2] != "--output-format" || cursorArgv[3] != "stream-json" || cursorArgv[4] != "--force" {
+		t.Fatalf("cursor argv=%v err=%v", cursorArgv, err)
 	}
 	if _, err := providerArgv("other", "bin", "prompt", nil); err == nil {
 		t.Fatal("unknown provider accepted")

@@ -240,7 +240,18 @@ Use `-admin` only when granting platform administration. Running the command aga
 
 The upstream process roles remain `-role api`, `-role worker` and `-role all`. API and worker instances must share the MySQL database and configuration appropriate to their deployment. Set `AGENTFLOW_CONTROL_TOKEN`, `AGENTFLOW_CONTROL_URL` and `AGENTFLOW_WORKER_URL` when separating control and execution. Set `AGENTFLOW_PLATFORM_MCP_URL` to the actual platform URL reachable from execution containers.
 
-Personal runners are connected from the execution-machine page with a short-lived binding code. The installer is served at `/runners/install.sh`. `AGENTFLOW_RUNNER_BINARY` can point to binaries with `{os}` and `{arch}` substitutions. Container images bundle Linux/macOS amd64/arm64 runner and gate binaries. Native source installations can build on demand with Go.
+Personal runners are connected from the execution-machine page (`#/runners`) with a short-lived binding code (about 10 minutes). The installer is served at `/runners/install.sh` (same script as `/deploy/bind-cli.sh`). `AGENTFLOW_RUNNER_BINARY` can point to binaries with `{os}` and `{arch}` substitutions. Container images bundle Linux/macOS amd64/arm64 runner and gate binaries. Native source installations can build on demand with Go.
+
+#### Cursor CLI (`cursor-agent`) on a runner
+
+To bind a machine that runs LOOP nodes with Cursor CLI as a first-class Agent CLI (alongside Claude Code, Codex and CodeBuddy):
+
+1. Install the official Cursor CLI: `curl https://cursor.com/install -fsS | bash`. The binary is `cursor-agent` (typical path `~/.local/bin/cursor-agent`; the installer may also provide an `agent` alias that points at the same CLI).
+2. Authenticate on that machine with `cursor-agent login` (browser) and/or set `CURSOR_API_KEY` when using the platform/personal credential path. Confirm with `cursor-agent --version`.
+3. Open `#/runners`, generate a **fresh** binding token, and re-run the official install command (`curl …/runners/install.sh | bash -s -- --server … --token …`). Tokens expire in about 10 minutes.
+4. If Cursor was installed after the runner service started, or only under `~/.local/bin`, re-bind or restart the systemd user / launchd service so detection and PATH pick up the binary. The bind pre-check probes `cursor-agent` on `PATH`, `$HOME/.local/bin/cursor-agent`, and an `agent` alias only when that alias is actually Cursor CLI.
+
+After a successful bind, `#/runners` lists **Cursor CLI**, agents and SOP executor pickers can select `cli=cursor` (kind `cursor`), and headless runs use `cursor-agent -p --output-format stream-json --force` with the existing Cursor model catalog.
 
 SOP deliverables support up to 20 MiB per file. Runner 0.13.0 and later transfer
 declared files separately from the task completion report, so several files

@@ -13,6 +13,18 @@ Use CodeBuddy with a running LoopForge instance to access projects, LOOPs, and r
 
 See the [MCP API reference](../api/README.md#公共能力发现与-mcp) for the endpoint and available operations.
 
+### Bind a platform runner with Cursor CLI
+
+When you want LOOP nodes to run on a machine through the platform (not only this Local skill pack), install Cursor's official Agent CLI and bind that machine from `#/runners`:
+
+```bash
+curl https://cursor.com/install -fsS | bash
+cursor-agent login   # or export CURSOR_API_KEY=…
+cursor-agent --version
+```
+
+Then copy a **fresh** bind command from `#/runners` (tokens expire in about 10 minutes) and re-run `/runners/install.sh`. The installer looks for `cursor-agent` on `PATH`, `$HOME/.local/bin/cursor-agent`, and a Cursor `agent` alias. After install under `~/.local/bin`, restart or re-bind the systemd user / launchd service so detection sees it. Full steps: [Workers and runners](../deployment.md#workers-and-runners).
+
 ## Quick start
 
 Requires Node.js 20+ and Python 3.8+. Replace `X.Y.Z` in the commands below with the published version you use for your agent and edition. You can list published versions with `npm view loopforge-cli versions --json`. Host support depends on the version you install.

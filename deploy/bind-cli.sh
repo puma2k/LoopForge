@@ -548,14 +548,74 @@ resolve_server() {
 resolve_server
 
 # ---------- 0. Preflight local CLIs ----------
+# Mirror runner extraSearchPaths: a systemd/launchd or non-login shell may omit
+# ~/.local/bin even when Cursor/Codex live there.
+cli_probe_path() {
+  local name="$1" candidate
+  if candidate="$(command -v "$name" 2>/dev/null)" && [[ -n "$candidate" ]]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  candidate="${HOME}/.local/bin/${name}"
+  if [[ -x "$candidate" && -f "$candidate" ]]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  return 1
+}
+
+# Cursor installs as cursor-agent (often under ~/.local/bin). The installer may
+# also provide an `agent` alias; only treat that name as Cursor when the
+# resolved binary is cursor-agent or --version/--help text identifies Cursor.
+find_cursor_cli() {
+  local path resolved version help
+  if path="$(cli_probe_path cursor-agent)"; then
+    printf '%s\n' "$path"
+    return 0
+  fi
+  if ! path="$(command -v agent 2>/dev/null)" || [[ -z "$path" ]]; then
+    return 1
+  fi
+  resolved="$(readlink "$path" 2>/dev/null || true)"
+  if [[ -z "$resolved" ]]; then
+    resolved="$path"
+  elif [[ "$resolved" != /* ]]; then
+    resolved="$(cd "$(dirname "$path")" 2>/dev/null && pwd)/$resolved"
+  fi
+  case "${resolved##*/}" in
+    cursor-agent|cursor-agent.*)
+      printf '%s\n' "$path"
+      return 0
+      ;;
+  esac
+  version="$("$path" --version 2>/dev/null | head -1 || true)"
+  help="$("$path" --help 2>/dev/null | head -20 || true)"
+  if [[ "$version" == *[Cc]ursor* || "$help" == *[Cc]ursor* || "$help" == *cursor-agent* ]]; then
+    printf '%s\n' "$path"
+    return 0
+  fi
+  return 1
+}
+
+report_cli_found() {
+  local label="$1" path="$2" version
+  version="$("$path" --version 2>/dev/null | head -1 || echo version unknown)"
+  info "  Found ${label}: ${path}（${version}）"
+}
+
 info "Detecting local Agent CLIs..."
 for cli in claude codex codebuddy; do
-  if command -v "$cli" >/dev/null 2>&1; then
-    info "  Found $cli: $(command -v "$cli")（$("$cli" --version 2>/dev/null | head -1 || echo version unknown))"
+  if path="$(cli_probe_path "$cli")"; then
+    report_cli_found "$cli" "$path"
   else
     echo "[bind-cli] note: ${cli} not found; this CLI will not be bound (finish CLI login, then rerun this script)" >&2
   fi
 done
+if CURSOR_CLI_PATH="$(find_cursor_cli)"; then
+  report_cli_found "cursor-agent" "$CURSOR_CLI_PATH"
+else
+  echo "[bind-cli] note: cursor-agent not found; this CLI will not be bound (install with curl https://cursor.com/install -fsS | bash, run cursor-agent login or set CURSOR_API_KEY, then rerun this script)" >&2
+fi
 
 # ---------- 0.5 Agent browser ----------
 # Docker sandboxes ship a browser sidecar; local execution (runner/local/seatbelt) needs host Chromium.
@@ -978,7 +1038,14 @@ fi
 
 # Current user PATH: launchd/systemd service environments only have /usr/bin:/bin and
 # omit ~/.local/bin, Homebrew, nvm, and other CLI install dirs—pass PATH explicitly.
+# Ensure ~/.local/bin stays reachable when Cursor (or other CLIs) live only there.
 USER_PATH="${PATH}"
+if [[ -d "${HOME}/.local/bin" ]]; then
+  case ":${USER_PATH}:" in
+    *":${HOME}/.local/bin:"*) ;;
+    *) USER_PATH="${HOME}/.local/bin:${USER_PATH}" ;;
+  esac
+fi
 
 if [[ "$NO_START" == "1" ]]; then
   info "Install and config complete (--no-start, not started). Start manually:"

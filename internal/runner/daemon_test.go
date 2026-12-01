@@ -1139,6 +1139,8 @@ func TestProviderArgvTemplates(t *testing.T) {
 	}{
 		{"claude-code", "/bin/claude", nil, []string{"/bin/claude", "-p", "--output-format", "text"}, "do it"},
 		{"codex", "/bin/codex", nil, []string{"/bin/codex", "exec", "--skip-git-repo-check"}, "do it"},
+		{"cursor", "/bin/cursor-agent", nil, []string{"/bin/cursor-agent", "-p", "--output-format", "stream-json", "--force"}, "do it"},
+		{"cursor", "/home/u/.local/bin/cursor-agent", []string{"--model", "composer-1"}, []string{"/home/u/.local/bin/cursor-agent", "-p", "--output-format", "stream-json", "--force", "--model", "composer-1"}, "do it"},
 	}
 	for _, tc := range cases {
 		argv, err := providerArgv(tc.provider, tc.binary, tc.wantTail, tc.args)

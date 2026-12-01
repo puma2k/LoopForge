@@ -26,7 +26,7 @@ func TestAgentCLICommandChatRestrictions(t *testing.T) {
 		o    AgentCLICommandOptions
 		want []string
 	}{
-		{AgentCLICursor, AgentCLICommandOptions{}, []string{"--force", "--approve-mcps", "--model", "m1"}},
+		{AgentCLICursor, AgentCLICommandOptions{}, []string{"-p", "--output-format", "stream-json", "--force", "--approve-mcps", "--model", "m1"}},
 		{AgentCLIPi, AgentCLICommandOptions{SystemPromptFile: "/s.md"}, []string{"--exclude-tools", "bash,edit,write", "--tools", "read,codemode", "--append-system-prompt", "/s.md"}},
 		{AgentCLIDeepSeek, AgentCLICommandOptions{}, []string{"--permission-mode", "read-only"}},
 		{AgentCLIKimi, AgentCLICommandOptions{AgentFile: "/a.md"}, []string{"--agent-file", "/a.md"}},

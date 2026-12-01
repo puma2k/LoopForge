@@ -122,7 +122,8 @@ GitLab、Gitea、Gogs 等托管可[配置 Git SSH](docs/deployment.md#git-reposi
   | **Claude Code** | 个人 Key；已连接的执行机器可使用本机登录 | 首次使用时从 npm 安装并缓存 |
   | **OpenCode · Kimi Code · Pi** | 仅个人 Key | 首次使用时从 npm 安装并缓存 |
   | **DeepSeek Harness** | 仅个人 Key | Docker 镜像内置 |
-  | **Cursor CLI · Antigravity** | 仅个人 Key | 首次在对话中使用时通过厂商安装脚本安装；不会装进 LOOP 沙箱 |
+  | **Cursor CLI** | 个人 Key（`CURSOR_API_KEY`）或在已绑定执行机器上 `cursor-agent login` | 官方安装：`curl https://cursor.com/install -fsS \| bash`；在 `#/runners` 用 `install.sh` 绑定后，Runner 可发现 `~/.local/bin/cursor-agent` |
+  | **Antigravity** | 个人 Key，或复用已连接执行机器所有者的账号登录 | 在执行机器及 LOOP 所用 Docker 镜像中安装官方 CLI |
   | **ZCode** | 仅个人 Key | 未内置，需安装到服务或执行机器的 PATH 中 |
 
   Claude Code 之后的 7 种 Agent CLI 每次运行都在私有 HOME 目录里生成模型和 MCP 配置，因此始终使用需求责任人在个人设置中填写的 Key 和 Base URL，即使在已连接的执行机器上也一样。团队推广时，每位成员需要各自配置凭据。首次安装需要能访问 npm 或对应厂商；[原生部署](docs/deployment.md#workers-and-runners)需安装所选执行器的 CLI。

@@ -253,6 +253,11 @@ func providerArgv(provider, binary string, prompt string, extraArgs []string) ([
 		// Keep CodeBuddy unattended: bypass permission prompts and terminate
 		// option parsing before the positional prompt.
 		return append([]string{binary}, append(args, "-y", "--permission-mode", "bypassPermissions", "--setting-sources", "user", "--", prompt)...), nil
+	case "cursor":
+		// Headless Cursor Agent CLI: same core flags as AgentCLICommand /
+		// cursorStream (-p --output-format stream-json --force). Model/effort
+		// extras arrive through task.Args when the control plane supplies them.
+		return append([]string{binary}, append(append([]string{"-p", "--output-format", "stream-json", "--force"}, args...), prompt)...), nil
 	default:
 		return nil, fmt.Errorf("provider %q is not supported by this runner (%s/%s)", provider, goruntime.GOOS, goruntime.GOARCH)
 	}
