@@ -521,7 +521,7 @@ func normalizeDiscordNotifyEvents(raw []string) ([]string, string) {
 		case "":
 			continue
 		default:
-			return nil, "Discord 通知事件只支持 waiting / succeeded / failed"
+			return nil, "Discord notify events only support waiting / succeeded / failed"
 		}
 	}
 	// waiting/failed SOP reminders are derived from the run-scope succeeded
