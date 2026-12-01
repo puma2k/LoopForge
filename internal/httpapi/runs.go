@@ -284,7 +284,11 @@ func (h *runsHandlers) run(c *gin.Context) {
 			if rejectBlockedIssueRun(h.deps, c, id) {
 				return
 			}
-			respond(c, h.engine.Approve(id, req.NodeID, req.Context, decisionExpectation(req.NodeID, req.Expected)...))
+			err := h.engine.Approve(id, req.NodeID, req.Context, decisionExpectation(req.NodeID, req.Expected)...)
+			if err == nil {
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已确认通过，继续流程")
+			}
+			respond(c, err)
 		}
 	case "/api/runs/:id/reject":
 		var req domain.RejectRequest
@@ -292,7 +296,11 @@ func (h *runsHandlers) run(c *gin.Context) {
 			if rejectBlockedIssueRun(h.deps, c, id) {
 				return
 			}
-			respond(c, h.engine.Reject(id, req, decisionExpectation(req.NodeID, req.Expected)...))
+			err := h.engine.Reject(id, req, decisionExpectation(req.NodeID, req.Expected)...)
+			if err == nil {
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已退回上游")
+			}
+			respond(c, err)
 		}
 	case "/api/runs/:id/retry":
 		var req domain.HumanDecision
@@ -303,17 +311,29 @@ func (h *runsHandlers) run(c *gin.Context) {
 			if h.prepareRunActivationWorkspace(c, id) {
 				return
 			}
-			respond(c, h.engine.RetryContext(c.Request.Context(), id, req.NodeID, req.Reason, req.Context, decisionExpectation(req.NodeID, req.Expected)...))
+			err := h.engine.RetryContext(c.Request.Context(), id, req.NodeID, req.Reason, req.Context, decisionExpectation(req.NodeID, req.Expected)...)
+			if err == nil {
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已重试当前节点")
+			}
+			respond(c, err)
 		}
 	case "/api/runs/:id/decline-retry":
 		var req struct {
 			NodeID string `json:"nodeId"`
 		}
 		if decode(c, &req) {
-			respond(c, h.engine.DeclineRetry(id, req.NodeID))
+			err := h.engine.DeclineRetry(id, req.NodeID)
+			if err == nil {
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已选择不再重试")
+			}
+			respond(c, err)
 		}
 	case "/api/runs/:id/cancel":
-		respond(c, h.engine.Cancel(id))
+		err := h.engine.Cancel(id)
+		if err == nil {
+			h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, "", "平台已取消整次运行")
+		}
+		respond(c, err)
 	case "/api/runs/:id/pause":
 		respond(c, h.engine.Pause(id))
 	case "/api/runs/:id/resume":
@@ -325,7 +345,11 @@ func (h *runsHandlers) run(c *gin.Context) {
 			if h.prepareRunActivationWorkspace(c, id) {
 				return
 			}
-			respond(c, h.engine.ResumePausedContext(c.Request.Context(), id, req.Context))
+			err := h.engine.ResumePausedContext(c.Request.Context(), id, req.Context)
+			if err == nil {
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, "", "平台已继续运行")
+			}
+			respond(c, err)
 		}
 	case "/api/runs/:id/refresh-sop":
 		respond(c, h.engine.RefreshRunSOP(id))
@@ -335,7 +359,11 @@ func (h *runsHandlers) run(c *gin.Context) {
 			if rejectBlockedIssueRun(h.deps, c, id) {
 				return
 			}
-			respond(c, h.engine.Pass(id, req.NodeID, req.Context))
+			err := h.engine.Pass(id, req.NodeID, req.Context)
+			if err == nil {
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已手动通过节点")
+			}
+			respond(c, err)
 		}
 	default:
 		c.Status(http.StatusNotFound)

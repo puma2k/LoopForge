@@ -15,12 +15,22 @@ import (
 const (
 	DiscordInteractionPing               = 1
 	DiscordInteractionApplicationCommand = 2
+	DiscordInteractionMessageComponent   = 3
+	DiscordInteractionModalSubmit        = 5
 
 	DiscordResponsePong                   = 1
 	DiscordResponseChannelMessage         = 4
 	DiscordResponseDeferredChannelMessage = 5
 	DiscordResponseDeferredUpdateMessage  = 6
+	DiscordResponseUpdateMessage          = 7
+	DiscordResponseModal                  = 9
 	DiscordMessageFlagEphemeral           = 64
+
+	// DiscordModalNoteField is the text-input custom_id on the retry modal.
+	DiscordModalNoteField = "note"
+
+	discordCardCustomIDPrefix = "lf1:"
+	discordCardCustomIDMax    = 100
 
 	DiscordOpcodeDispatch       = 0
 	DiscordOpcodeHeartbeat      = 1
@@ -53,8 +63,15 @@ type DiscordInteraction struct {
 		User DiscordUser `json:"user"`
 		Nick string      `json:"nick"`
 	} `json:"member"`
-	User *DiscordUser        `json:"user"`
-	Data *DiscordCommandData `json:"data"`
+	User    *DiscordUser               `json:"user"`
+	Data    *DiscordCommandData        `json:"data"`
+	Message *DiscordInteractionMessage `json:"message"`
+}
+
+// DiscordInteractionMessage is the message a component interaction targets.
+type DiscordInteractionMessage struct {
+	ID        string `json:"id"`
+	ChannelID string `json:"channel_id"`
 }
 
 // DiscordUser is a Discord user object subset.
@@ -64,10 +81,14 @@ type DiscordUser struct {
 	Global   string `json:"global_name"`
 }
 
-// DiscordCommandData is application-command interaction data.
+// DiscordCommandData is application-command, component, or modal interaction data.
 type DiscordCommandData struct {
-	Name    string                 `json:"name"`
-	Options []DiscordCommandOption `json:"options"`
+	Name          string                  `json:"name"`
+	Options       []DiscordCommandOption  `json:"options"`
+	CustomID      string                  `json:"custom_id"`
+	ComponentType int                     `json:"component_type"`
+	Values        []string                `json:"values"`
+	Components    []DiscordModalComponent `json:"components"`
 }
 
 // DiscordCommandOption is one slash-command option.
@@ -75,6 +96,63 @@ type DiscordCommandOption struct {
 	Name  string `json:"name"`
 	Type  int    `json:"type"`
 	Value any    `json:"value"`
+}
+
+// DiscordModalComponent is a nested modal/action-row/text-input node.
+type DiscordModalComponent struct {
+	Type       int                     `json:"type"`
+	CustomID   string                  `json:"custom_id"`
+	Value      string                  `json:"value"`
+	Components []DiscordModalComponent `json:"components"`
+}
+
+// EncodeDiscordCardCustomID builds lf1:<action>:<deliveryID>, capped to 100 chars.
+func EncodeDiscordCardCustomID(action, deliveryID string) string {
+	action = strings.TrimSpace(action)
+	deliveryID = strings.TrimSpace(deliveryID)
+	prefix := discordCardCustomIDPrefix + action + ":"
+	if len(prefix) >= discordCardCustomIDMax {
+		return prefix[:discordCardCustomIDMax]
+	}
+	keep := discordCardCustomIDMax - len(prefix)
+	if len(deliveryID) > keep {
+		deliveryID = deliveryID[:keep]
+	}
+	return prefix + deliveryID
+}
+
+// ParseDiscordCardCustomID reads lf1:<action>:<deliveryID>.
+func ParseDiscordCardCustomID(customID string) (action, deliveryID string, ok bool) {
+	if !strings.HasPrefix(customID, discordCardCustomIDPrefix) {
+		return "", "", false
+	}
+	rest := strings.TrimPrefix(customID, discordCardCustomIDPrefix)
+	action, deliveryID, found := strings.Cut(rest, ":")
+	if !found || action == "" || deliveryID == "" {
+		return "", "", false
+	}
+	return action, deliveryID, true
+}
+
+// ParseDiscordModalNote extracts the note text input from a modal submit.
+func ParseDiscordModalNote(ix DiscordInteraction) string {
+	if ix.Data == nil {
+		return ""
+	}
+	_, value := discordModalFieldLookup(ix.Data.Components, DiscordModalNoteField)
+	return value
+}
+
+func discordModalFieldLookup(comps []DiscordModalComponent, field string) (bool, string) {
+	for _, c := range comps {
+		if c.CustomID == field {
+			return true, strings.TrimSpace(c.Value)
+		}
+		if ok, v := discordModalFieldLookup(c.Components, field); ok {
+			return true, v
+		}
+	}
+	return false, ""
 }
 
 // VerifyDiscordInteraction checks an Interactions HTTP request with Ed25519.

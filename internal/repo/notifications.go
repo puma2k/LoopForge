@@ -589,8 +589,39 @@ var originTemplates = map[string]string{
 	"waiting":       "### 需要人工处理\n需求：{{issue.title}}\nLOOP：{{workflow}}\n节点：{{node}}\n查看详情：{{url}}",
 	"question":      "### 节点需要补充信息\n需求：{{issue.title}}\nLOOP：{{workflow}}\n节点：{{node}}\n查看详情：{{url}}",
 	"failed":        "### 节点失败\n需求：{{issue.title}}\nLOOP：{{workflow}}\n节点：{{node}}\n原因：{{error}}\n查看详情：{{url}}",
-	"run.succeeded": "### LOOP 已完成\n需求：{{issue.title}}\nLOOP：{{workflow}}\n查看详情：{{url}}",
+	"run.succeeded": "### LOOP 已完成\n需求：{{issue.title}}\nLOOP：{{workflow}}\n{{result}}\n查看详情：{{url}}",
 	"run.failed":    "### LOOP 失败\n需求：{{issue.title}}\nLOOP：{{workflow}}\n原因：{{error}}\n查看详情：{{url}}",
+}
+
+// shortRunDeliveryLinks collects PR/MR URLs from node outputs for Discord/IM
+// succeeded updates. Empty when none are present.
+func shortRunDeliveryLinks(run domain.Run) string {
+	seen := map[string]struct{}{}
+	var urls []string
+	add := func(text string) {
+		for _, ref := range domain.ParseGongfengMRs(text) {
+			u := strings.TrimSpace(ref.URL)
+			if u == "" {
+				continue
+			}
+			if _, ok := seen[u]; ok {
+				continue
+			}
+			seen[u] = struct{}{}
+			urls = append(urls, u)
+		}
+	}
+	for _, nr := range run.Nodes {
+		if nr == nil {
+			continue
+		}
+		add(nr.Output)
+		add(nr.Error)
+	}
+	if len(urls) == 0 {
+		return ""
+	}
+	return "PR/MR：\n" + strings.Join(urls, "\n")
 }
 
 // enqueueOriginNotification sends the key events of a run started from a
@@ -632,10 +663,16 @@ func (r *NotificationsRepo) enqueueOriginNotification(tx *gorm.DB, run domain.Ru
 		return nil
 	}
 	target, targetType, targetName := origin.SenderID, "single", "发起人（单聊）"
-	if bot.ChannelKind() == domain.BotChannelWeCom {
+	switch bot.ChannelKind() {
+	case domain.BotChannelWeCom:
 		// WeCom conversations are addressed by their chat ID (the
 		// userid of a private chat) over the live connection.
 		target = origin.ChatID
+	case domain.BotChannelDiscord:
+		// Discord Push always needs a channel/thread id, never the user id.
+		if origin.ChatID != "" {
+			target = origin.ChatID
+		}
 	}
 	if origin.ChatType == "group" {
 		target, targetType, targetName = origin.ChatID, "group", "发起的群聊"
@@ -687,7 +724,11 @@ func (r *NotificationsRepo) enqueueOriginNotification(tx *gorm.DB, run domain.Ru
 		// Same Bot and receiver as the LOOP's node reminders: share the key.
 		key = fmt.Sprintf("run:%s:%d:%s", run.ID, seq, bot.ID)
 	}
-	content, source, renderErr := domain.RenderNotification(domain.NotificationBinding{BotID: bot.ID, Events: []string{trigger}, Template: template}, domain.NotificationContext{Values: values, SourceType: "run"})
+	result := ""
+	if kind == "run.succeeded" {
+		result = shortRunDeliveryLinks(run)
+	}
+	content, source, renderErr := domain.RenderNotification(domain.NotificationBinding{BotID: bot.ID, Events: []string{trigger}, Template: template}, domain.NotificationContext{Values: values, Result: result, SourceType: "run"})
 	if renderErr != nil {
 		return nil
 	}
@@ -841,7 +882,9 @@ func (r *NotificationsRepo) validateNotificationBindings(db *gorm.DB, projectID 
 		if err != nil || bot.ProjectID != projectID {
 			return fmt.Errorf("通知 Bot 不属于当前项目")
 		}
-		if bot.Target == nil {
+		// Discord approvals/origin threads do not require a trial-verified
+		// private-chat target; Feishu/DingTalk/WeCom still do.
+		if bot.Target == nil && bot.ChannelKind() != domain.BotChannelDiscord {
 			return fmt.Errorf("请先为通知 Bot 绑定接收会话")
 		}
 	}
@@ -902,6 +945,19 @@ func (r *NotificationsRepo) ChatWaitingDeliveries(botID, targetType, targetID st
 	var items []domain.NotificationDelivery
 	err := r.DB.Where("bot_id = ? AND event_type = ? AND node_id <> '' AND target_type = ? AND target_id = ? AND created_at >= ? AND status IN ?", botID, "waiting", targetType, targetID, since, []string{"pending", "sending", "sent"}).
 		Order("created_at, id").Limit(50).Find(&items).Error
+	return items, err
+}
+
+// RunNodeActionDeliveries lists sent waiting/failed action cards for a run
+// node that still have a platform message id (used to disable Discord buttons
+// after a web or IM decision).
+func (r *NotificationsRepo) RunNodeActionDeliveries(runID, nodeID string) ([]domain.NotificationDelivery, error) {
+	var items []domain.NotificationDelivery
+	q := r.DB.Where("run_id = ? AND event_type IN ? AND status = ? AND platform_message_id <> ''", runID, []string{"waiting", "failed"}, "sent")
+	if strings.TrimSpace(nodeID) != "" {
+		q = q.Where("node_id = ?", nodeID)
+	}
+	err := q.Order("created_at desc, id desc").Limit(20).Find(&items).Error
 	return items, err
 }
 

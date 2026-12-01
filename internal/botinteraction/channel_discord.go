@@ -417,6 +417,16 @@ func (c *discordConn) handleDispatch(event string, raw json.RawMessage) bool {
 }
 
 func (c *discordConn) registerCommands() {
+	ctx, cancel := context.WithTimeout(c.ctx, sendTimeout)
+	defer cancel()
+	if err := c.channel.RegisterCommands(ctx, c.bot, c.token); err != nil {
+		log.Printf("discord slash command register failed")
+	}
+}
+
+// RegisterCommands PUTs the slash-command set for an application (guild-scoped
+// when TenantExpected is set). Safe to call again on bot save.
+func (d *discordChannel) RegisterCommands(ctx context.Context, bot domain.NotificationBot, token string) error {
 	cmds := []map[string]any{
 		{
 			"name":        "task",
@@ -440,22 +450,25 @@ func (c *discordConn) registerCommands() {
 			},
 		},
 	}
-	appID := strings.TrimSpace(c.bot.BotID)
-	if appID == "" {
-		return
+	appID := strings.TrimSpace(bot.BotID)
+	token = strings.TrimSpace(token)
+	if appID == "" || token == "" {
+		return errors.New("missing discord application")
 	}
-	guild := strings.TrimSpace(c.bot.TenantExpected)
-	target := c.channel.apiBase() + "/applications/" + url.PathEscape(appID) + "/commands"
+	guild := strings.TrimSpace(bot.TenantExpected)
+	target := d.apiBase() + "/applications/" + url.PathEscape(appID) + "/commands"
 	if guild != "" {
-		target = c.channel.apiBase() + "/applications/" + url.PathEscape(appID) + "/guilds/" + url.PathEscape(guild) + "/commands"
+		target = d.apiBase() + "/applications/" + url.PathEscape(appID) + "/guilds/" + url.PathEscape(guild) + "/commands"
 	}
-	ctx, cancel := context.WithTimeout(c.ctx, sendTimeout)
-	defer cancel()
-	status, data, err := c.channel.doJSON(ctx, http.MethodPut, target, c.token, cmds)
-	if err != nil || status >= 300 {
-		log.Printf("discord slash command register failed status=%d", status)
-		_ = data
+	status, data, err := d.doJSON(ctx, http.MethodPut, target, token, cmds)
+	if err != nil {
+		return err
 	}
+	if status >= 300 {
+		return fmt.Errorf("discord register commands http %d", status)
+	}
+	_ = data
+	return nil
 }
 
 func (c *discordConn) handleInteraction(raw []byte) {
@@ -465,6 +478,10 @@ func (c *discordConn) handleInteraction(raw []byte) {
 	}
 	if ix.Type == DiscordInteractionPing {
 		_ = c.interactionCallback(ix, map[string]any{"type": DiscordResponsePong})
+		return
+	}
+	if ix.Type == DiscordInteractionMessageComponent || ix.Type == DiscordInteractionModalSubmit {
+		c.handleDiscordCardInteraction(ix)
 		return
 	}
 	if ix.Type != DiscordInteractionApplicationCommand {
@@ -520,6 +537,195 @@ func (c *discordConn) handleInteraction(raw []byte) {
 	case <-ackCtx.Done():
 		// Deferred already: storage may still finish; duplicates de-dupe by message id.
 	}
+}
+
+func discordEphemeral(content string) map[string]any {
+	return map[string]any{
+		"type": DiscordResponseChannelMessage,
+		"data": map[string]any{"content": content, "flags": DiscordMessageFlagEphemeral},
+	}
+}
+
+// handleDiscordCardInteraction answers MESSAGE_COMPONENT and MODAL_SUBMIT
+// for LoopForge approval cards (custom_id lf1:<action>:<deliveryID>).
+func (c *discordConn) handleDiscordCardInteraction(ix DiscordInteraction) {
+	senderID, _ := discordSender(ix)
+	now := time.Now().UTC()
+	if lim := c.channel.limiter; lim != nil && !lim.Allow(senderID, now) {
+		_ = c.interactionCallback(ix, discordEphemeral("操作过于频繁，请稍后再试。"))
+		return
+	}
+	if ok, reason := DiscordAllowed(ix.GuildID, ix.ChannelID, c.bot); !ok {
+		_ = c.interactionCallback(ix, discordEphemeral("此频道未授权使用该机器人。"))
+		log.Printf("discord inbound ignored reason=%s", reason)
+		return
+	}
+	if ix.Data == nil {
+		_ = c.interactionCallback(ix, discordEphemeral("这张卡片已失效，请到平台查看运行状态。"))
+		return
+	}
+	action, deliveryID, ok := ParseDiscordCardCustomID(ix.Data.CustomID)
+	if !ok || !pushCardKey(action) {
+		_ = c.interactionCallback(ix, discordEphemeral("这张卡片已失效，请到平台查看运行状态。"))
+		return
+	}
+	// Retry button opens a modal; enqueue only after the modal is submitted.
+	if ix.Type == DiscordInteractionMessageComponent && action == "retry" {
+		_ = c.interactionCallback(ix, map[string]any{
+			"type": DiscordResponseModal,
+			"data": DiscordRetryModal(deliveryID),
+		})
+		return
+	}
+	note := ""
+	if ix.Type == DiscordInteractionModalSubmit {
+		note = ParseDiscordModalNote(ix)
+		action = "retry"
+	}
+	if err := c.interactionCallback(ix, map[string]any{"type": DiscordResponseDeferredUpdateMessage}); err != nil {
+		log.Printf("discord card interaction ack failed")
+		return
+	}
+	ev, mapped := discordCardInbound(c.bot, ix, action, deliveryID, note)
+	if !mapped {
+		_ = c.followupEphemeral(ix, "这张卡片已失效，请到平台查看运行状态。")
+		return
+	}
+	ackCtx, cancel := context.WithTimeout(c.ctx, c.channel.ackTimeout)
+	defer cancel()
+	type result struct {
+		ack InboundAck
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		ack, err := c.sink(ackCtx, ev)
+		done <- result{ack, err}
+	}()
+	var ack InboundAck
+	var sinkErr error
+	select {
+	case r := <-done:
+		ack, sinkErr = r.ack, r.err
+	case <-ackCtx.Done():
+		sinkErr = ackCtx.Err()
+	}
+	c.applyDiscordCardAck(ix, ack, sinkErr)
+}
+
+func discordCardInbound(bot domain.NotificationBot, ix DiscordInteraction, action, deliveryID, note string) (InboundEvent, bool) {
+	senderID, senderName := discordSender(ix)
+	if ix.ID == "" || senderID == "" || ix.ChannelID == "" || ix.Token == "" || action == "" || deliveryID == "" {
+		return InboundEvent{}, false
+	}
+	appID := strings.TrimSpace(ix.AppID)
+	if appID == "" {
+		appID = bot.BotID
+	}
+	chatType := "single"
+	if ix.GuildID != "" {
+		chatType = "group"
+	}
+	runes := []rune(strings.TrimSpace(senderName))
+	if len(runes) > domain.BotSenderNameMaxRunes {
+		senderName = string(runes[:domain.BotSenderNameMaxRunes])
+	}
+	return InboundEvent{
+		Channel:    ChannelDiscord,
+		AppID:      appID,
+		TenantKey:  ix.GuildID,
+		EventID:    ix.ID,
+		MessageID:  "card:" + ix.ID,
+		SenderID:   senderID,
+		SenderName: senderName,
+		ChatID:     ix.ChannelID,
+		ChatType:   chatType,
+		MsgType:    "card_action",
+		Text:       note,
+		Mentioned:  true,
+		Action:     action,
+		DeliveryID: deliveryID,
+		CardChatID: ix.ChannelID,
+		Route: ReplyRoute{
+			RequestID: ix.ID,
+			MessageID: appID,
+			Webhook:   ix.Token,
+			ExpiresAt: time.Now().UTC().Add(discordInteractionTTL),
+		},
+	}, true
+}
+
+func (c *discordConn) applyDiscordCardAck(ix DiscordInteraction, ack InboundAck, err error) {
+	if err != nil {
+		_ = c.followupEphemeral(ix, "暂时无法处理，请稍后再点一次。")
+		return
+	}
+	if ack.Ignored != "" && ack.Toast != "" && ack.Card == nil {
+		_ = c.followupEphemeral(ix, ack.Toast)
+		return
+	}
+	if ack.Card != nil {
+		content := discordApprovalContent(ack.Card)
+		comps := discordCardComponents(ack.Card)
+		if comps == nil {
+			comps = []map[string]any{}
+		}
+		if patchErr := c.patchInteractionOriginal(ix, content, comps); patchErr != nil {
+			log.Printf("discord card update failed")
+		}
+		return
+	}
+	if ack.Toast != "" {
+		_ = c.followupEphemeral(ix, ack.Toast)
+	}
+}
+
+func (c *discordConn) patchInteractionOriginal(ix DiscordInteraction, content string, components []map[string]any) error {
+	appID := strings.TrimSpace(ix.AppID)
+	if appID == "" {
+		appID = strings.TrimSpace(c.bot.BotID)
+	}
+	if appID == "" || ix.Token == "" {
+		return errors.New("missing interaction")
+	}
+	body := map[string]any{"content": content, "components": components}
+	target := c.channel.apiBase() + "/webhooks/" + url.PathEscape(appID) + "/" + url.PathEscape(ix.Token) + "/messages/@original"
+	ctx, cancel := context.WithTimeout(c.ctx, sendTimeout)
+	defer cancel()
+	status, data, err := c.channel.doJSON(ctx, http.MethodPatch, target, c.token, body)
+	if err != nil {
+		return err
+	}
+	if status >= 300 {
+		return fmt.Errorf("discord patch original http %d", status)
+	}
+	_ = data
+	return nil
+}
+
+func (c *discordConn) followupEphemeral(ix DiscordInteraction, content string) error {
+	appID := strings.TrimSpace(ix.AppID)
+	if appID == "" {
+		appID = strings.TrimSpace(c.bot.BotID)
+	}
+	if appID == "" || ix.Token == "" {
+		return errors.New("missing interaction")
+	}
+	target := c.channel.apiBase() + "/webhooks/" + url.PathEscape(appID) + "/" + url.PathEscape(ix.Token)
+	ctx, cancel := context.WithTimeout(c.ctx, sendTimeout)
+	defer cancel()
+	status, data, err := c.channel.doJSON(ctx, http.MethodPost, target, c.token, map[string]any{
+		"content": content,
+		"flags":   DiscordMessageFlagEphemeral,
+	})
+	if err != nil {
+		return err
+	}
+	if status >= 300 {
+		return fmt.Errorf("discord followup http %d", status)
+	}
+	_ = data
+	return nil
 }
 
 // StartDiscordTaskThread posts a starter message in channelID and opens a
@@ -726,6 +932,7 @@ func (d *discordChannel) replyInteraction(ctx context.Context, bot domain.Notifi
 }
 
 // Push posts a proactive message to a channel or thread (ChatID).
+// When msg.Card is set, the first chunk carries Discord components.
 func (d *discordChannel) Push(ctx context.Context, bot domain.NotificationBot, cred Credential, msg OutboundMessage) SendResult {
 	token := strings.TrimSpace(cred.Secret)
 	chat := strings.TrimSpace(msg.ChatID)
@@ -735,14 +942,26 @@ func (d *discordChannel) Push(ctx context.Context, bot domain.NotificationBot, c
 	if token == "" {
 		return SendResult{Outcome: Rejected, Code: "credential_missing", SafeDetail: "Discord Bot Token 未配置"}
 	}
-	chunks := ChunkDiscordMessage(msg.Text, discordTextLimit())
+	text := msg.Text
+	var components []map[string]any
+	if msg.Card != nil {
+		if body := discordApprovalContent(msg.Card); body != "" {
+			text = body
+		}
+		components = discordCardComponents(msg.Card)
+	}
+	chunks := ChunkDiscordMessage(text, discordTextLimit())
 	if len(chunks) == 0 {
 		chunks = []string{"\u200b"}
 	}
 	var lastID string
-	for _, chunk := range chunks {
+	for i, chunk := range chunks {
+		payload := map[string]any{"content": chunk}
+		if i == 0 && components != nil {
+			payload["components"] = components
+		}
 		target := d.apiBase() + "/channels/" + url.PathEscape(chat) + "/messages"
-		status, data, err := d.doJSON(ctx, http.MethodPost, target, token, map[string]any{"content": chunk})
+		status, data, err := d.doJSON(ctx, http.MethodPost, target, token, payload)
 		if err != nil {
 			return classifyDiscordTransport(err, token)
 		}

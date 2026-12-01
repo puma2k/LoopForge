@@ -240,9 +240,10 @@ func (s *Service) acceptGroupCardAction(bot domain.NotificationBot, item domain.
 	return ack, nil
 }
 
-// clearCardContent drops the text of a card click; an answer keeps it.
+// clearCardContent drops the text of a card click; an answer or a Discord
+// retry-with-note modal keeps the submitted text as humanContext.
 func clearCardContent(item *domain.BotInteraction) {
-	if item.Action != "answer" {
+	if item.Action != "answer" && item.Action != "retry" {
 		item.Content, item.ContentLength = "", 0
 	}
 	item.Quote = ""
@@ -257,7 +258,7 @@ func cardActionStatus(who string, ev InboundEvent) string {
 }
 
 func pushCardActionLabel(key string) string {
-	if label := map[string]string{"answer": "提交答案", "approve": "通过", "retry": "重试", "reject": "返工", "pass": "手动通过", "resume": "继续", "decline": "不重试"}[key]; label != "" {
+	if label := map[string]string{"answer": "提交答案", "approve": "通过", "retry": "重试", "reject": "返工", "pass": "手动通过", "resume": "继续", "decline": "不重试", "cancel": "取消流程"}[key]; label != "" {
 		return label
 	}
 	return key

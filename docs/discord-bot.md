@@ -47,13 +47,39 @@ Luồng bước: ① Điền credentials → ② Xác nhận server (auto-lock k
 
 User chưa bind nhận hướng dẫn + URL **ephemeral** (không Markdown, không thread công khai).
 
-Runtime hiện tại chỉ xử lý **slash command** qua Gateway; không đăng ký Message Content / `MESSAGE_CREATE`.
+Runtime xử lý **slash command** và **interaction component/modal** qua Gateway; không đăng ký Message Content / `MESSAGE_CREATE`. **Không** cấu hình Interactions HTTP endpoint / ngrok — `interactions_endpoint_url` giữ trống; click nút được ack trên cùng WebSocket Gateway.
 
-## 4. SOP và `/task`
+## 4. Thẻ phê duyệt hai chiều (Gateway)
+
+Khi run vào `waiting` vì node `waiting_approval` (cổng human / phê duyệt / hard-failure đã opt-in), và project/SOP gắn Discord bot, LoopForge gửi tin nhắn kèm nút tới:
+
+1. kênh/thread trong `BotChatOrigin` của run (thread tiến độ `/task` nếu có), hoặc
+2. kênh/người nhận đã cấu hình trên bot.
+
+Nội dung gồm project, issue, node, lý do, `actionRequired`, tóm tắt ngắn và link `#/approvals` / run URL.
+
+| Nút | Hành động engine |
+| --- | --- |
+| ✅ Tiếp tục | `Approve` (tiếp tục downstream) |
+| 🔁 Thử lại kèm ghi chú | mở Discord **modal**; submit → `Retry` với ghi chú = `humanContext` |
+| ❌ Hủy chạy | `Cancel` |
+
+Ủy quyền: chỉ Discord user đã `/link` tới tài khoản LoopForge có quyền execute trên project. User khác nhận từ chối ephemeral. Click lần hai / đã quyết trên web là idempotent; tin Discord gốc được sửa (tắt nút, hiện người quyết). Quyết định trên `#/approvals` cũng PATCH cùng tin Discord.
+
+Run **succeeded** / **failed** gửi cập nhật ngắn cùng thread (succeeded kèm PR/MR URL khi có trong output node).
+
+Lưu / bind bot Discord: đăng ký lại slash commands (idempotent PUT) và upsert binding thông báo mặc định (`waiting` / `succeeded` / `failed`) lên SOP mặc định — chỉnh được trong UI bot; không nhân đôi khi lưu lại. `writeApproval=confirm` giữ nghĩa “người xác nhận”; **không** mặc định `auto`.
+
+### Hard failure → human (opt-in)
+
+- Node `onFailure: "human"`, hoặc SOP `hardFailureHuman: true` (node vẫn thắng nếu ghi rõ `fail` / `reject`): crash / hết `maxAttempts` → `waiting_approval` thay vì `failed`, xuất hiện ở `#/approvals` và thẻ Discord.
+- SOP không opt-in giữ hành vi cũ (`failed` / `reject`).
+
+## 5. SOP và `/task`
 
 `/task` dùng cùng semantics dispatch SOP như các kênh IM khác khi write policy là **自动执行**: tạo issue `kind=requirement` `source=local`, rồi `dispatchIssue` với `TriggerUserID` của user đã bind và `ChatOrigin` (ChatID = thread tiến độ nếu tạo được, còn map SOP vẫn theo **channel gốc**). Ở chế độ **网页确认**, `/task` chỉ tạo draft `issues_save` để xác nhận trên web. Ở **只读**, `/task` bị từ chối. Chi tiết điều khiển SOP xem [bot-sop-controls.md](bot-sop-controls.md).
 
-## 5. Troubleshooting
+## 6. Troubleshooting
 
 | Hiện tượng | Kiểm tra |
 | --- | --- |
@@ -66,6 +92,6 @@ Runtime hiện tại chỉ xử lý **slash command** qua Gateway; không đăng
 | Link bind hỏng | `AGENTFLOW_PUBLIC_URL` / địa chỉ công khai phải mở được từ Discord |
 | Token lộ trong log | Adapter Discord đã redact; không log raw token |
 
-## 6. Vì sao Gateway, không discordgo
+## 7. Vì sao Gateway, không discordgo
 
 Gateway Discord là WebSocket Identify/Heartbeat/Dispatch đơn giản. Repo đã phụ thuộc `gorilla/websocket` cho các kênh khác; adapter Discord tái sử dụng stack đó để tránh thêm dependency lớn (`discordgo`) và giữ kiểm soát redact / allowlist / rate-limit trong code nội bộ.

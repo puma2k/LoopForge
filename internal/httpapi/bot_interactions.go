@@ -279,11 +279,15 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 	}
 	expected := engine.NodeExpectation{NodeID: delivery.NodeID, Status: node.Status, Attempt: delivery.Attempt, ReworkCount: delivery.ReworkCount}
 	note := botChannelName(bot) + "操作，平台账号：" + user.LoginName + "，发送者：" + h.botSenderNote(bot, item)
+	humanNote := strings.TrimSpace(item.Content)
+	if humanNote == "" {
+		humanNote = note
+	}
 	switch item.Action {
 	case "approve":
 		err = h.engine.Approve(delivery.RunID, delivery.NodeID, note, expected)
 	case "retry":
-		err = h.engine.Retry(delivery.RunID, delivery.NodeID, note, note, expected)
+		err = h.engine.Retry(delivery.RunID, delivery.NodeID, note, humanNote, expected)
 	case "pass":
 		err = h.engine.Pass(delivery.RunID, delivery.NodeID, note, expected)
 	case "decline":
@@ -292,16 +296,19 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 		err = h.engine.ResumePaused(delivery.RunID, note, expected)
 	case "reject":
 		err = h.engine.Reject(delivery.RunID, domain.RejectRequest{NodeID: delivery.NodeID, Reason: note}, expected)
+	case "cancel":
+		err = h.engine.Cancel(delivery.RunID)
 	default:
 		return "此按钮已处理，请查看最新消息。", nil
 	}
 	if err != nil {
 		return "操作未完成，请在平台查看当前运行状态。", nil
 	}
-	done := fmt.Sprintf("「%s」操作已完成：%s。", delivery.SourceName, map[string]string{"approve": "确认通过，继续流程", "retry": "重试当前节点", "pass": "手动通过节点", "decline": "不再重试", "resume": "继续运行", "reject": "退回上游"}[item.Action])
+	done := fmt.Sprintf("「%s」操作已完成：%s。", delivery.SourceName, map[string]string{"approve": "确认通过，继续流程", "retry": "重试当前节点", "pass": "手动通过节点", "decline": "不再重试", "resume": "继续运行", "reject": "退回上游", "cancel": "取消整次运行"}[item.Action])
 	if conv.ChatType == "group" {
 		done += "操作人：" + botinteraction.DisplayName(user) + "。"
 	}
+	h.disableDiscordApprovalCards(ctx, bot, delivery, done)
 	return done, nil
 }
 

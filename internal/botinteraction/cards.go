@@ -29,7 +29,7 @@ func ActionsForDelivery(store *repo.Store, item domain.NotificationDelivery) []m
 	actions := []map[string]any{}
 	button := func(text, key string) {
 		style := 1
-		if key == "pass" || key == "decline" || key == "reject" || (key == "retry" && node.Status == "waiting_approval") {
+		if key == "pass" || key == "decline" || key == "reject" || key == "cancel" || (key == "retry" && node.Status == "waiting_approval") {
 			style = 4
 		}
 		actions = append(actions, map[string]any{"text": text, "key": key, "style": style})
@@ -55,6 +55,7 @@ func ActionsForDelivery(store *repo.Store, item domain.NotificationDelivery) []m
 			if n, ok := snapshotNode(run, item.NodeID); ok && n.RejectTo != "" {
 				button("退回", "reject")
 			}
+			button("取消流程", "cancel")
 		}
 	case "failed":
 		button("重试", "retry")
@@ -192,7 +193,7 @@ func (s *Service) NotificationCardTask(bot domain.NotificationBot, item domain.B
 	return delivery, ErrCardExpired
 }
 func actionLabel(action string) string {
-	return map[string]string{"approve": "通过并继续", "retry": "重试节点", "pass": "手动通过"}[strings.TrimSpace(action)]
+	return map[string]string{"approve": "通过并继续", "retry": "重试节点", "pass": "手动通过", "cancel": "取消流程"}[strings.TrimSpace(action)]
 }
 
 // Card text fields are plain text. Keep the reason visible above context rows,
@@ -352,9 +353,9 @@ func (s *socket) updateActionCard(ctx context.Context, item domain.BotInteractio
 // Keep every available operation visible. Three-column cards need short
 // labels; the card's context row explicitly identifies the rework target.
 func notificationCardActions(actions []map[string]any) ([]map[string]any, map[string]any) {
-	labels := map[string]string{"answer": "提交答案", "approve": "通过并继续", "retry": "重新执行", "reject": "返工", "pass": "手动通过", "resume": "继续运行", "decline": "不再重试"}
+	labels := map[string]string{"answer": "提交答案", "approve": "通过并继续", "retry": "重新执行", "reject": "返工", "pass": "手动通过", "resume": "继续运行", "decline": "不再重试", "cancel": "取消流程"}
 	if len(actions) > 2 {
-		labels = map[string]string{"answer": "提交答案", "approve": "通过", "retry": "重试", "reject": "返工", "pass": "放行", "resume": "继续", "decline": "不重试"}
+		labels = map[string]string{"answer": "提交答案", "approve": "通过", "retry": "重试", "reject": "返工", "pass": "放行", "resume": "继续", "decline": "不重试", "cancel": "取消"}
 	}
 	buttons := []map[string]any{}
 	for _, action := range actions {
