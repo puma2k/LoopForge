@@ -1300,7 +1300,7 @@ export default function QuickAccessWizard({
                 item.id === `${sopId}-${targetProject.id}` ||
                 item.name === (activeWorkflow?.name || "Generic Backend Delivery LOOP") ||
                 item.name === "通用后端交付 LOOP" ||
-                item.name === "Backend Delivery LOOP")),
+                item.name === "Backend Delivery LOOP"),
           );
         if (existingProjectSop) {
           provisionedWorkflow = existingProjectSop;
