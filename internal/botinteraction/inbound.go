@@ -223,7 +223,13 @@ func (s *Service) acceptGroupCardAction(bot domain.NotificationBot, item domain.
 		return InboundAck{Ignored: "not_member", Toast: refusal}, nil
 	}
 	clearCardContent(&item)
-	item.ReplyRoute = ev.Route.MessageID
+	// Feishu card clicks store open_message_id for threaded replies.
+	// Discord/DingTalk already sealed the interaction token into ReplyRoute
+	// in accept(); overwriting with Route.MessageID would replace that
+	// sealed webhook (Discord: Application ID) and break worker Reply.
+	if !credcrypt.IsSealed(item.ReplyRoute) {
+		item.ReplyRoute = ev.Route.MessageID
+	}
 	if item.ReplyRoute == "" {
 		item.SendRoute = repo.BotSendRoutePushChat
 	}

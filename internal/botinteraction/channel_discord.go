@@ -954,10 +954,12 @@ func (d *discordChannel) Push(ctx context.Context, bot domain.NotificationBot, c
 	if len(chunks) == 0 {
 		chunks = []string{"\u200b"}
 	}
-	var lastID string
+	// Components live on chunk 0; web sync PATCH must target that message.
+	var componentMsgID, lastID string
 	for i, chunk := range chunks {
 		payload := map[string]any{"content": chunk}
-		if i == 0 && components != nil {
+		withComponents := i == 0 && components != nil
+		if withComponents {
 			payload["components"] = components
 		}
 		target := d.apiBase() + "/channels/" + url.PathEscape(chat) + "/messages"
@@ -973,9 +975,16 @@ func (d *discordChannel) Push(ctx context.Context, bot domain.NotificationBot, c
 		}
 		if json.Unmarshal(data, &sent) == nil {
 			lastID = sent.ID
+			if withComponents || (i == 0 && componentMsgID == "") {
+				componentMsgID = sent.ID
+			}
 		}
 	}
-	return SendResult{Outcome: Delivered, PlatformMessageID: truncate(lastID, 191)}
+	platformID := componentMsgID
+	if platformID == "" {
+		platformID = lastID
+	}
+	return SendResult{Outcome: Delivered, PlatformMessageID: truncate(platformID, 191)}
 }
 
 func classifyDiscordTransport(err error, token string) SendResult {

@@ -113,8 +113,13 @@ func TestDiscordPushIncludesCardComponents(t *testing.T) {
 		json.NewDecoder(r.Body).Decode(&payload)
 		mu.Lock()
 		bodies = append(bodies, payload)
+		n := len(bodies)
 		mu.Unlock()
-		json.NewEncoder(w).Encode(map[string]any{"id": "msg-card"})
+		id := "msg-card"
+		if n > 1 {
+			id = "msg-tail"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"id": id})
 	}))
 	t.Cleanup(srv.Close)
 	ch := newDiscordChannel()
@@ -146,6 +151,39 @@ func TestDiscordPushIncludesCardComponents(t *testing.T) {
 	comps, _ := bodies[0]["components"].([]any)
 	if len(comps) != 1 {
 		t.Fatalf("components = %#v", bodies[0]["components"])
+	}
+}
+
+func TestDiscordPushPlatformMessageIDUsesComponentChunk(t *testing.T) {
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		id := "msg-first"
+		if n > 1 {
+			id = "msg-last"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"id": id})
+	}))
+	t.Cleanup(srv.Close)
+	ch := newDiscordChannel()
+	ch.api = srv.URL
+	long := strings.Repeat("字", 1900) + "\n" + strings.Repeat("续", 100)
+	card := &PushCard{
+		DeliveryID: "d-long",
+		Tag:        "待人工确认",
+		Title:      long,
+		Reason:     "确认",
+		Actions:    []PushCardAction{{Key: "approve"}},
+	}
+	res := ch.Push(context.Background(), domain.NotificationBot{BotID: "app"}, Credential{Secret: "tok"}, OutboundMessage{
+		ChatID: "ch-1",
+		Card:   card,
+	})
+	if res.Outcome != Delivered || res.PlatformMessageID != "msg-first" {
+		t.Fatalf("want component chunk id, got %+v (posts=%d)", res, n)
+	}
+	if n < 2 {
+		t.Fatalf("expected multi-chunk push, posts=%d", n)
 	}
 }
 

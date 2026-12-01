@@ -524,13 +524,23 @@ func normalizeDiscordNotifyEvents(raw []string) ([]string, string) {
 			return nil, "Discord 通知事件只支持 waiting / succeeded / failed"
 		}
 	}
+	// waiting/failed SOP reminders are derived from the run-scope succeeded
+	// binding; keep succeeded whenever either reminder event is selected.
+	if _, ok := seen["succeeded"]; !ok {
+		if _, waiting := seen["waiting"]; waiting {
+			out = append([]string{"succeeded"}, out...)
+		} else if _, failed := seen["failed"]; failed {
+			out = append([]string{"succeeded"}, out...)
+		}
+	}
 	return out, ""
 }
 
 // ensureDiscordDefaultBinding upserts a run-scope succeeded binding on the
-// bot's default SOP. Waiting/failed reminders are derived via
-// NodeReminderBindings when succeeded is selected. Re-saving does not
-// duplicate the binding.
+// bot's default SOP when a verified Target is set. Waiting/failed reminders
+// are derived via NodeReminderBindings from that binding. Without a Target,
+// enqueueNotification cannot deliver SOP cards (origin /task still works),
+// so no phantom binding is written. Re-saving does not duplicate the binding.
 func (h *notificationHandlers) ensureDiscordDefaultBinding(bot domain.NotificationBot) {
 	wfID := strings.TrimSpace(bot.DefaultWorkflowID)
 	if wfID == "" || h == nil || h.repo == nil {
@@ -547,12 +557,14 @@ func (h *notificationHandlers) ensureDiscordDefaultBinding(bot domain.Notificati
 			break
 		}
 	}
+	// SOP binding needs a push Target; without one only origin chats deliver.
+	wantBinding := wantSucceeded && bot.Target != nil
 	wf, ok := h.repo.Workflow(wfID)
 	if !ok || wf.ProjectID != bot.ProjectID || wf.Shared || wf.Generic {
 		return
 	}
 	changed := false
-	if wantSucceeded {
+	if wantBinding {
 		found := false
 		for i := range wf.Notifications {
 			if wf.Notifications[i].BotID == bot.ID {
