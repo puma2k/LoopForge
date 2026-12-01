@@ -586,7 +586,7 @@ esac
         self.assertIn('ALTER TABLE run_logs', sql)
         self.assertIn('INSERT IGNORE', sql)
         self.assertNotIn('DROP TABLE IF EXISTS dockerfiles', sql)
-        # The 「发起 MR」 node of the code delivery LOOPs is replayed too, instead
+        # The Open MR node of the code delivery LOOPs is replayed too, instead
         # of waiting for an operator to run migration 033 by hand.
         self.assertIn('JSON_ARRAY_APPEND', sql)
         self.assertIn('git credential fill', sql)

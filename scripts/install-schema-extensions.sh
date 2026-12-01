@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bring the Compose database up to what this release reads but gorm
 # AutoMigrate cannot create: the generated columns from migration 001, the
-# INSERT IGNORE starter catalog, the 「发起 MR」 node of the built-in code delivery
+# INSERT IGNORE starter catalog, the Open MR node of the built-in code delivery
 # LOOPs from migration 033, the MR roles' Git credential instructions from
 # migration 038, and the built-in LOOP terminology from migration 043.
 # The installer and `./start.sh pull` replay these steps
