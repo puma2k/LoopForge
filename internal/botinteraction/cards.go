@@ -29,7 +29,7 @@ func ActionsForDelivery(store *repo.Store, item domain.NotificationDelivery) []m
 	actions := []map[string]any{}
 	button := func(text, key string) {
 		style := 1
-		if key == "pass" || key == "decline" || key == "reject" || (key == "retry" && node.Status == "waiting_approval") {
+		if key == "pass" || key == "decline" || key == "reject" || key == "cancel" || (key == "retry" && node.Status == "waiting_approval") {
 			style = 4
 		}
 		actions = append(actions, map[string]any{"text": text, "key": key, "style": style})
@@ -55,6 +55,7 @@ func ActionsForDelivery(store *repo.Store, item domain.NotificationDelivery) []m
 			if n, ok := snapshotNode(run, item.NodeID); ok && n.RejectTo != "" {
 				button("Rework", "reject")
 			}
+			button("取消流程", "cancel")
 		}
 	case "failed":
 		button("Retry", "retry")
@@ -208,7 +209,7 @@ func (s *Service) NotificationCardTask(bot domain.NotificationBot, item domain.B
 	return delivery, ErrCardExpired
 }
 func actionLabel(action string) string {
-	return map[string]string{"approve": "Approve and continue", "retry": "Retry node", "pass": "Pass manually"}[strings.TrimSpace(action)]
+	return map[string]string{"approve": "Approve and continue", "retry": "Retry node", "pass": "Pass manually", "cancel": "Cancel run"}[strings.TrimSpace(action)]
 }
 
 // Card text fields are plain text. Keep the reason visible above context rows,
@@ -388,9 +389,9 @@ func (s *socket) updateActionCard(ctx context.Context, item domain.BotInteractio
 // Keep every available operation visible. Three-column cards need short
 // labels; the card's context row explicitly identifies the rework target.
 func notificationCardActions(actions []map[string]any) ([]map[string]any, map[string]any) {
-	labels := map[string]string{"answer": "Submit answer", "approve": "Approve and continue", "retry": "Rerun", "reject": "Rework", "pass": "Pass manually", "resume": "Continue run", "decline": "Do not retry"}
+	labels := map[string]string{"answer": "Submit answer", "approve": "Approve and continue", "retry": "Rerun", "reject": "Rework", "pass": "Pass manually", "resume": "Continue run", "decline": "Do not retry", "cancel": "Cancel run"}
 	if len(actions) > 2 {
-		labels = map[string]string{"answer": "Submit answer", "approve": "Approve", "retry": "Retry", "reject": "Rework", "pass": "Pass", "resume": "Continue", "decline": "Do not retry"}
+		labels = map[string]string{"answer": "Submit answer", "approve": "Approve", "retry": "Retry", "reject": "Rework", "pass": "Pass", "resume": "Continue", "decline": "Do not retry", "cancel": "Cancel"}
 	}
 	buttons := []map[string]any{}
 	for _, action := range actions {

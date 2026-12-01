@@ -77,6 +77,10 @@ type NotificationBot struct {
 	DefaultWorkflowID string `json:"defaultWorkflowId,omitempty"`
 	// ChannelWorkflowIDs maps Discord channel ID → SOP workflow ID.
 	ChannelWorkflowIDs map[string]string `json:"channelWorkflowIds,omitempty"`
+	// NotifyEvents is the Discord default notification event set shown in
+	// bot settings (waiting / succeeded / failed). Empty means the platform
+	// default of all three when auto-binding the default SOP.
+	NotifyEvents []string `json:"notifyEvents,omitempty"`
 	// SecretHint is an API-only masked token hint (••••abcd); never store the real token.
 	SecretHint string `json:"secretHint,omitempty"`
 }

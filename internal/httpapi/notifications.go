@@ -5,13 +5,16 @@ import (
 	"agentflow/internal/domain"
 	"agentflow/internal/notification"
 	"agentflow/internal/repo"
+	"context"
 	"errors"
 	"fmt"
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
+	"log"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type notificationHandlers struct {
@@ -148,6 +151,8 @@ func (h *notificationHandlers) save(c *gin.Context, old *domain.NotificationBot)
 		DefaultWorkflowID *string `json:"defaultWorkflowId"`
 		// Discord: per-channel SOP mapping (channelId → workflowId).
 		ChannelWorkflowIDs map[string]string `json:"channelWorkflowIds"`
+		// Discord: default notification events (waiting/succeeded/failed).
+		NotifyEvents *[]string `json:"notifyEvents"`
 		// PendingTargetAction decides what happens to queued Feishu/DingTalk
 		// notifications of the previous target: "cancel" or "migrate".
 		PendingTargetAction string `json:"pendingTargetAction"`
@@ -246,7 +251,7 @@ func (h *notificationHandlers) save(c *gin.Context, old *domain.NotificationBot)
 		}
 	}
 	if channel == domain.BotChannelDiscord {
-		if errMsg, code := applyDiscordBotSave(&bot, old, req.TenantKey, req.PublicKey, req.AllowedChannelIDs, req.DefaultWorkflowID, req.ChannelWorkflowIDs); errMsg != "" {
+		if errMsg, code := applyDiscordBotSave(&bot, old, req.TenantKey, req.PublicKey, req.AllowedChannelIDs, req.DefaultWorkflowID, req.ChannelWorkflowIDs, req.NotifyEvents); errMsg != "" {
 			body := gin.H{"error": errMsg}
 			if code != "" {
 				body["code"] = code
@@ -407,6 +412,10 @@ func (h *notificationHandlers) save(c *gin.Context, old *domain.NotificationBot)
 		respond(c, err)
 		return
 	}
+	if stored.ChannelKind() == domain.BotChannelDiscord {
+		h.ensureDiscordDefaultBinding(stored)
+		h.reregisterDiscordCommands(c.Request.Context(), stored, req.Secret)
+	}
 	c.JSON(200, stored)
 }
 
@@ -417,7 +426,7 @@ func botChannelOpen(channel string) bool {
 
 // applyDiscordBotSave validates Discord-specific fields and writes them onto bot.
 // TenantExpected is set from TenantKey (Guild ID), matching DingTalk's CorpId flow.
-func applyDiscordBotSave(bot *domain.NotificationBot, old *domain.NotificationBot, tenantKey, publicKey *string, allowedChannels *[]string, defaultWorkflowID *string, channelWorkflowIDs map[string]string) (errMsg, code string) {
+func applyDiscordBotSave(bot *domain.NotificationBot, old *domain.NotificationBot, tenantKey, publicKey *string, allowedChannels *[]string, defaultWorkflowID *string, channelWorkflowIDs map[string]string, notifyEvents *[]string) (errMsg, code string) {
 	guild := ""
 	if tenantKey != nil {
 		guild = strings.TrimSpace(*tenantKey)
@@ -485,7 +494,140 @@ func applyDiscordBotSave(bot *domain.NotificationBot, old *domain.NotificationBo
 		}
 		bot.ChannelWorkflowIDs = out
 	}
+	if notifyEvents != nil {
+		out, errMsg := normalizeDiscordNotifyEvents(*notifyEvents)
+		if errMsg != "" {
+			return errMsg, ""
+		}
+		bot.NotifyEvents = out
+	} else if old == nil && len(bot.NotifyEvents) == 0 {
+		bot.NotifyEvents = []string{"waiting", "succeeded", "failed"}
+	}
 	return "", ""
+}
+
+func normalizeDiscordNotifyEvents(raw []string) ([]string, string) {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, 3)
+	for _, e := range raw {
+		e = strings.ToLower(strings.TrimSpace(e))
+		switch e {
+		case "waiting", "succeeded", "failed":
+			if _, ok := seen[e]; ok {
+				continue
+			}
+			seen[e] = struct{}{}
+			out = append(out, e)
+		case "":
+			continue
+		default:
+			return nil, "Discord 通知事件只支持 waiting / succeeded / failed"
+		}
+	}
+	// waiting/failed SOP reminders are derived from the run-scope succeeded
+	// binding; keep succeeded whenever either reminder event is selected.
+	if _, ok := seen["succeeded"]; !ok {
+		if _, waiting := seen["waiting"]; waiting {
+			out = append([]string{"succeeded"}, out...)
+		} else if _, failed := seen["failed"]; failed {
+			out = append([]string{"succeeded"}, out...)
+		}
+	}
+	return out, ""
+}
+
+// ensureDiscordDefaultBinding upserts a run-scope succeeded binding on the
+// bot's default SOP when a verified Target is set. Waiting/failed reminders
+// are derived via NodeReminderBindings from that binding. Without a Target,
+// enqueueNotification cannot deliver SOP cards (origin /task still works),
+// so no phantom binding is written. Re-saving does not duplicate the binding.
+func (h *notificationHandlers) ensureDiscordDefaultBinding(bot domain.NotificationBot) {
+	wfID := strings.TrimSpace(bot.DefaultWorkflowID)
+	if wfID == "" || h == nil || h.repo == nil {
+		return
+	}
+	events := bot.NotifyEvents
+	if len(events) == 0 {
+		events = []string{"waiting", "succeeded", "failed"}
+	}
+	wantSucceeded := false
+	for _, e := range events {
+		if e == "succeeded" {
+			wantSucceeded = true
+			break
+		}
+	}
+	// SOP binding needs a push Target; without one only origin chats deliver.
+	wantBinding := wantSucceeded && bot.Target != nil
+	wf, ok := h.repo.Workflow(wfID)
+	if !ok || wf.ProjectID != bot.ProjectID || wf.Shared || wf.Generic {
+		return
+	}
+	changed := false
+	if wantBinding {
+		found := false
+		for i := range wf.Notifications {
+			if wf.Notifications[i].BotID == bot.ID {
+				found = true
+				if wf.Notifications[i].Scope != "run" || len(wf.Notifications[i].Events) != 1 || wf.Notifications[i].Events[0] != "succeeded" {
+					wf.Notifications[i] = domain.NotificationBinding{BotID: bot.ID, Scope: "run", Events: []string{"succeeded"}}
+					changed = true
+				}
+				break
+			}
+		}
+		if !found {
+			if len(wf.Notifications) == 0 {
+				wf.Notifications = []domain.NotificationBinding{{BotID: bot.ID, Scope: "run", Events: []string{"succeeded"}}}
+				changed = true
+			} else if wf.Notifications[0].BotID == bot.ID {
+				wf.Notifications[0] = domain.NotificationBinding{BotID: bot.ID, Scope: "run", Events: []string{"succeeded"}}
+				changed = true
+			}
+			// Another bot already owns the single LOOP notification slot; leave it.
+		}
+	} else {
+		kept := wf.Notifications[:0]
+		for _, b := range wf.Notifications {
+			if b.BotID == bot.ID {
+				changed = true
+				continue
+			}
+			kept = append(kept, b)
+		}
+		wf.Notifications = kept
+	}
+	if !changed {
+		return
+	}
+	if err := h.repo.PutWorkflow(wf); err != nil {
+		log.Printf("discord default notification binding upsert failed: %v", err)
+	}
+}
+
+func (h *notificationHandlers) reregisterDiscordCommands(ctx context.Context, bot domain.NotificationBot, postedSecret string) {
+	if h == nil || h.repo == nil || h.service == nil || h.service.Interactions == nil {
+		return
+	}
+	secret := strings.TrimSpace(postedSecret)
+	if secret == "" {
+		var err error
+		secret, err = h.repo.BotCredential(bot.ID)
+		if err != nil || secret == "" {
+			return
+		}
+	}
+	ch, err := h.service.Interactions.Channel(bot)
+	if err != nil {
+		return
+	}
+	reg, ok := ch.(interface {
+		RegisterCommands(context.Context, domain.NotificationBot, string) error
+	})
+	if !ok {
+		return
+	}
+	_ = reg.RegisterCommands(ctx, bot, secret)
 }
 
 func discordPublicKeyHex(s string) bool {

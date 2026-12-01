@@ -279,11 +279,15 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 	}
 	expected := engine.NodeExpectation{NodeID: delivery.NodeID, Status: node.Status, Attempt: delivery.Attempt, ReworkCount: delivery.ReworkCount}
 	note := botChannelName(bot) + " action; platform account: " + user.LoginName + "; sender: " + h.botSenderNote(bot, item)
+	humanNote := strings.TrimSpace(item.Content)
+	if humanNote == "" {
+		humanNote = note
+	}
 	switch item.Action {
 	case "approve":
 		err = h.engine.Approve(delivery.RunID, delivery.NodeID, note, expected)
 	case "retry":
-		err = h.engine.Retry(delivery.RunID, delivery.NodeID, note, note, expected)
+		err = h.engine.Retry(delivery.RunID, delivery.NodeID, note, humanNote, expected)
 	case "pass":
 		err = h.engine.Pass(delivery.RunID, delivery.NodeID, note, expected)
 	case "decline":
@@ -292,16 +296,19 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 		err = h.engine.ResumePaused(delivery.RunID, note, expected)
 	case "reject":
 		err = h.engine.Reject(delivery.RunID, domain.RejectRequest{NodeID: delivery.NodeID, Reason: note}, expected)
+	case "cancel":
+		err = h.engine.Cancel(delivery.RunID)
 	default:
 		return "This button was already handled; check the latest message.", nil
 	}
 	if err != nil {
 		return "The operation did not complete; check the current run status on the platform.", nil
 	}
-	done := fmt.Sprintf("\"%s\" action completed: %s.", delivery.SourceName, map[string]string{"approve": "approved; continue the flow", "retry": "retry the current node", "pass": "pass the node manually", "decline": "do not retry", "resume": "resume the run", "reject": "rework upstream"}[item.Action])
+	done := fmt.Sprintf("\"%s\" action completed: %s.", delivery.SourceName, map[string]string{"approve": "approved; continue the flow", "retry": "retry the current node", "pass": "pass the node manually", "decline": "do not retry", "resume": "resume the run", "reject": "rework upstream", "cancel": "cancel the whole run"}[item.Action])
 	if conv.ChatType == "group" {
 		done += " Operator: " + botinteraction.DisplayName(user) + "."
 	}
+	h.disableDiscordApprovalCards(ctx, bot, delivery, done)
 	return done, nil
 }
 

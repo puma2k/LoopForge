@@ -81,7 +81,7 @@ type PushCardAction struct {
 
 // PushCardKeys are the action keys a card button may carry.
 // "answer" submits the card's answer input (Feishu node questions).
-var PushCardKeys = []string{"approve", "retry", "reject", "pass", "resume", "decline", "answer"}
+var PushCardKeys = []string{"approve", "retry", "reject", "pass", "resume", "decline", "answer", "cancel"}
 
 // PushCardAnswerField is the name of the answer input of a node question
 // card.

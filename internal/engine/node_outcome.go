@@ -80,6 +80,14 @@ func (e *Engine) nodeFailedAt(runID string, node domain.WorkflowNode, attempt, g
 			nr.Activity = "Rework budget exhausted; awaiting human decision"
 			nr.Error = fmt.Sprintf("Upstream node %s has no rework attempts left (MaxReworks=%d); cannot reject again. Awaiting human decision (approve = accept current result and continue downstream). Agent reason: %s", node.RejectTo, max(1, node.MaxReworks), err.Error())
 			e.event(r, node.ID, "gate.waiting", "Rework budget exhausted; awaiting human decision: "+err.Error())
+		} else if !configurationFailure && hardFailureRoutesToHuman(node, r.WorkflowSnapshot) {
+			// Opt-in: node onFailure=human, or SOP HardFailureHuman when the
+			// node did not explicitly choose fail/reject. Crash and exhausted
+			// maxAttempts then open the same waiting gate as other human paths.
+			nr.Status = "waiting_approval"
+			nr.Activity = "Execution failed; awaiting human decision"
+			nr.Error = err.Error()
+			e.event(r, node.ID, "gate.waiting", "Hard failure routed to human: "+err.Error())
 		} else {
 			nr.Status = "failed"
 			e.event(r, node.ID, "node.failed", err.Error())
@@ -193,6 +201,19 @@ func forbidClosedGongfengIssue(st *repo.Store, r domain.Run) error {
 
 func nodeRejects(node domain.WorkflowNode) bool {
 	return node.RejectTo != "" && (node.OnFailure == "" || node.OnFailure == "reject")
+}
+
+// hardFailureRoutesToHuman reports whether a crash / exhausted-attempts failure
+// should park as waiting_approval. Explicit node onFailure fail|reject wins
+// over the SOP HardFailureHuman flag.
+func hardFailureRoutesToHuman(node domain.WorkflowNode, wf domain.WorkflowDefinition) bool {
+	switch strings.ToLower(strings.TrimSpace(node.OnFailure)) {
+	case "human":
+		return true
+	case "fail", "reject":
+		return false
+	}
+	return wf.HardFailureHuman
 }
 
 func allowRejectOnFailure(node domain.WorkflowNode, err error, gateRejected bool) bool {
