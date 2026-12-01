@@ -25,6 +25,8 @@ function botStatusLabel(status){return ({pending:'等待发送',sending:'发送�
 function filteredBotSessions(items,query){const text=String(query||'').trim().toLocaleLowerCase();return(items||[]).filter(chat=>!text||String(chat.name||'').toLocaleLowerCase().includes(text))}
 function canCreateBot(){if(!state.authRequired||!state.currentUser||isPlatformAdmin())return true;const user=Number(state.currentUser.id),project=currentProject();return Number(project?.ownerId)===user||(project?.members||[]).some(m=>Number(m.userId)===user&&m.role!=='viewer')}
 function canManageBot(bot){
+ // Shared Discord bots from another project are usable here but not managed (matches backend managed()).
+ if(bot?.id&&bot?.projectId&&state.projectFilter&&bot.projectId!==state.projectFilter)return false;
  if(!state.authRequired||!state.currentUser||isPlatformAdmin())return true;
  const user=Number(state.currentUser.id),project=currentProject();
  return Number(bot?.ownerId)===user||Number(project?.ownerId)===user||(project?.members||[]).some(m=>Number(m.userId)===user&&m.role==='maintainer');

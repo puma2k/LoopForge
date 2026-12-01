@@ -63,19 +63,8 @@ func (s *Service) discordPushTargets(bot domain.NotificationBot) ([]domain.BotCh
 		if err != nil {
 			return nil, err
 		}
-		allow := map[string]struct{}{}
-		for _, id := range bot.AllowedChannelIDs {
-			id = strings.TrimSpace(id)
-			if id != "" {
-				allow[id] = struct{}{}
-			}
-		}
+		// AllowedChannelIDs only limits slash/inbound handling — never Sessions Target listing.
 		for _, ch := range channels {
-			if len(allow) > 0 {
-				if _, ok := allow[ch.ID]; !ok {
-					continue
-				}
-			}
 			name := "#" + ch.Name
 			item := domain.BotChat{ID: ch.ID, Name: name, Type: "group"}
 			if bot.Target != nil && bot.Target.ID == ch.ID && bot.Target.VerifiedAt != nil {
@@ -99,7 +88,8 @@ func (s *Service) discordPushTargets(bot domain.NotificationBot) ([]domain.BotCh
 		}
 		out = append(out, m)
 	}
-	if bot.Target != nil && bot.Target.Type == "single" && bot.Target.VerifiedAt != nil {
+	// Re-surface a verified Target (guild channel or DM) if missing from the live list.
+	if bot.Target != nil && bot.Target.VerifiedAt != nil {
 		found := false
 		for _, t := range out {
 			if t.ID == bot.Target.ID {
@@ -379,10 +369,8 @@ func (s *Service) checkDeliveryTarget(bot domain.NotificationBot, item domain.No
 			if bot.TenantState != domain.BotTenantLocked {
 				return domain.BotUserBinding{}, errors.New("enterprise is not confirmed yet")
 			}
+			// Verified guild/DM Target (group or single) is enough for LOOP deliveries.
 			if bot.Target != nil && bot.Target.ID == item.TargetID && bot.Target.VerifiedAt != nil {
-				return domain.BotUserBinding{}, nil
-			}
-			if item.TargetType == "group" && bot.Target != nil && bot.Target.ID == item.TargetID && bot.Target.VerifiedAt != nil {
 				return domain.BotUserBinding{}, nil
 			}
 			return domain.BotUserBinding{}, ErrPushTargetUnverified

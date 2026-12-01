@@ -161,6 +161,46 @@ func TestDiscordRejectsUserIDAsChannelTarget(t *testing.T) {
 	}
 }
 
+func TestDiscordSessionsListsAllGuildChannelsDespiteAllowlist(t *testing.T) {
+	svc, _, bot := discordPushFixture(t)
+	bot.AllowedChannelIDs = []string{"ch-news"}
+	if err := svc.Store.SaveNotificationBot(bot, ""); err != nil {
+		t.Fatal(err)
+	}
+	bot, _ = svc.Store.NotificationBot(bot.ID)
+	targets, err := svc.Sessions(context.Background(), bot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, tg := range targets {
+		ids[tg.ID] = true
+	}
+	if !ids["ch-general"] || !ids["ch-news"] {
+		t.Fatalf("Sessions must list all locked-guild text channels, ignore AllowedChannelIDs: %+v", targets)
+	}
+	// Verified group Target outside the live API list is still re-surfaced.
+	now := time.Now().UTC()
+	bot.Target = &domain.BotChat{ID: "ch-archived", Name: "#archived", Type: "group", VerifiedAt: &now}
+	if err := svc.Store.SaveNotificationBot(bot, ""); err != nil {
+		t.Fatal(err)
+	}
+	bot, _ = svc.Store.NotificationBot(bot.ID)
+	targets, err = svc.Sessions(context.Background(), bot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundArchived := false
+	for _, tg := range targets {
+		if tg.ID == "ch-archived" {
+			foundArchived = true
+		}
+	}
+	if !foundArchived {
+		t.Fatalf("verified group Target missing from Sessions: %+v", targets)
+	}
+}
+
 func TestDiscordBoundUserOpensDMChannelTarget(t *testing.T) {
 	svc, fake, bot := discordPushFixture(t)
 	target, err := svc.VerifyPushTarget(context.Background(), bot, "member-im")
