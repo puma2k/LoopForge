@@ -499,7 +499,7 @@ function refreshApprovalBatchUI(){
   const all=document.querySelector('#approvalBatch [data-ap-select-all]');
   if(all)all.checked=selectable.length>0&&chosen.length===selectable.length;
   const count=document.querySelector('#approvalBatch [data-ap-batch-count]');
-  if(count)count.textContent=`已选 ${chosen.length} 条`;
+  if(count)count.textContent=lfT(`已选 ${chosen.length} 条`,`${chosen.length} selected`,`Đã chọn ${chosen.length} mục`);
   document.querySelectorAll('#approvalBatch [data-ap-batch-approve],#approvalBatch [data-ap-batch-reject]').forEach(b=>{b.disabled=!chosen.length});
 }
 async function batchApproveApprovals(){
@@ -536,7 +536,7 @@ async function batchRejectApprovals(){
   await renderApprovals(false);
   if(state.drawerOpen&&state.issueDetailData?.issue)openIssueDetail(state.issueDetailData.issue.id,'sop');
   const skipped=items.length-withTarget.length;
-  toast(`已退回 ${rejected.length} 条${skipped?`，跳过 ${skipped} 条（无返工目标）`:''}${failed.length?`，${failed.length} 条失败：${failed.slice(0,3).join('；')}`:''}`,failed.length?'err':'ok');
+  toast(lfT(`已退回 ${rejected.length} 条${skipped?`，跳过 ${skipped} 条（无返工目标）`:''}${failed.length?`，${failed.length} 条失败：${failed.slice(0,3).join('；')}`:''}`,`Sent back ${rejected.length}${skipped?`, skipped ${skipped} (no rework target)`:''}${failed.length?`, ${failed.length} failed: ${failed.slice(0,3).join('; ')}`:''}`,`Đã trả lại ${rejected.length} mục${skipped?`, bỏ qua ${skipped} mục (không có đích làm lại)`:''}${failed.length?`, ${failed.length} mục thất bại: ${failed.slice(0,3).join('; ')}`:''}`),failed.length?'err':'ok');
 }
 function bindApprovalBatch(){
   const host=$('#approvalBatch');if(!host)return;
@@ -567,7 +567,9 @@ function approvalCardHTML(r){
   const sideButton=issue?`<button class="button ghost small" data-open-issue="${escapeHTML(issue.id)}">打开需求</button>`:`<button class="button ghost small" data-open-logs="${escapeHTML(r.id)}">${alignRun?'查看对齐详情':'排查日志'}</button>`;
   const more=canDecideRun(r)?`<div class="ap-more"><button type="button" class="ap-more-toggle" data-ap-more title="更多操作" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">${huiIcon('more-horizontal')}</button><div class="ap-more-menu" role="menu" hidden><button type="button" class="ap-menu-item danger" role="menuitem" data-cancel-run="${escapeHTML(r.id)}">${huiIcon('close')}<span>取消流程</span></button></div></div>`:'';
   const decision=r.pauseRequested?(canDecideRun(r)?pausedRunPanelHTML(r):humanDecisionPanelHTML(r.id,nodeId,r.nodes?.[nodeId],node,r.workflowSnapshot?.nodes||[],r)):humanDecisionPanelHTML(r.id,nodeId,r.nodes?.[nodeId],node,r.workflowSnapshot?.nodes||[],r);
-  return `<div class="ap-card${approvalSelectable(r)&&approvalSelection().has(approvalKey(r.id,waitingNodeId(r)))?' is-selected':''}"><div class="ap-card-head">${approvalSelectBoxHTML(r)}<div class="ap-main"><div class="ap-head"><b>${escapeHTML(title)}</b>${approvalStatusBadgeHTML(r.pauseRequested)}</div><div class="ap-meta">${keyHTML}${sep}${r.pauseRequested?'暂停于':'卡在'}「${escapeHTML(node?.name||nodeId||'确认')}」${sep}${waitingForText(r,nodeId)}</div></div><div class="ap-side">${sideButton}${!r.pauseRequested?refreshRunSOPButtonHTML(r):''}${more}</div></div>${decision?`<div class="ap-body">${decision}</div>`:''}</div>`;
+  const nodeName=escapeHTML(node?.name||nodeId||'确认');
+  const stuck=r.pauseRequested?lfT(`暂停于「${nodeName}」`,`Paused at “${nodeName}”`,`Tạm dừng tại “${nodeName}”`):lfT(`卡在「${nodeName}」`,`Stuck at “${nodeName}”`,`Bị kẹt tại “${nodeName}”`);
+  return `<div class="ap-card${approvalSelectable(r)&&approvalSelection().has(approvalKey(r.id,waitingNodeId(r)))?' is-selected':''}"><div class="ap-card-head">${approvalSelectBoxHTML(r)}<div class="ap-main"><div class="ap-head"><b>${escapeHTML(title)}</b>${approvalStatusBadgeHTML(r.pauseRequested)}</div><div class="ap-meta">${keyHTML}${sep}${stuck}${sep}${waitingForText(r,nodeId)}</div></div><div class="ap-side">${sideButton}${!r.pauseRequested?refreshRunSOPButtonHTML(r):''}${more}</div></div>${decision?`<div class="ap-body">${decision}</div>`:''}</div>`;
 }
 function closeApprovalMoreMenus(except){
   document.querySelectorAll('#approvalsView .ap-more.is-open').forEach(more=>{

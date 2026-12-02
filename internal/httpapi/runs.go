@@ -308,7 +308,7 @@ func (h *runsHandlers) run(c *gin.Context) {
 			}
 			err := h.engine.Approve(id, req.NodeID, req.Context, decisionExpectation(req.NodeID, req.Expected)...)
 			if err == nil {
-				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已确认通过，继续流程")
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "Approved on the platform; continuing the flow.")
 			}
 			respond(c, err)
 		}
@@ -320,7 +320,7 @@ func (h *runsHandlers) run(c *gin.Context) {
 			}
 			err := h.engine.Reject(id, req, decisionExpectation(req.NodeID, req.Expected)...)
 			if err == nil {
-				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已退回上游")
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "Sent back upstream for rework on the platform.")
 			}
 			respond(c, err)
 		}
@@ -335,7 +335,7 @@ func (h *runsHandlers) run(c *gin.Context) {
 			}
 			err := h.engine.RetryContext(c.Request.Context(), id, req.NodeID, req.Reason, req.Context, decisionExpectation(req.NodeID, req.Expected)...)
 			if err == nil {
-				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已重试当前节点")
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "Retrying the current node from the platform.")
 			}
 			respond(c, err)
 		}
@@ -346,14 +346,14 @@ func (h *runsHandlers) run(c *gin.Context) {
 		if decode(c, &req) {
 			err := h.engine.DeclineRetry(id, req.NodeID)
 			if err == nil {
-				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已选择不再重试")
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "Platform chose not to retry.")
 			}
 			respond(c, err)
 		}
 	case "/api/runs/:id/cancel":
 		err := h.engine.Cancel(id)
 		if err == nil {
-			h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, "", "平台已取消整次运行")
+			h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, "", "Platform cancelled the whole run.")
 		}
 		respond(c, err)
 	case "/api/runs/:id/pause":
@@ -369,7 +369,7 @@ func (h *runsHandlers) run(c *gin.Context) {
 			}
 			err := h.engine.ResumePausedContext(c.Request.Context(), id, req.Context)
 			if err == nil {
-				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, "", "平台已继续运行")
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, "", "Platform resumed the run.")
 			}
 			respond(c, err)
 		}
@@ -383,7 +383,7 @@ func (h *runsHandlers) run(c *gin.Context) {
 			}
 			err := h.engine.Pass(id, req.NodeID, req.Context)
 			if err == nil {
-				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "平台已手动通过节点")
+				h.syncDiscordApprovalAfterWeb(c.Request.Context(), id, req.NodeID, "Platform passed the node manually.")
 			}
 			respond(c, err)
 		}

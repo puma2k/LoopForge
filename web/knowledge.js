@@ -258,7 +258,7 @@ function kbRenderScope(seg,host){
     const n=Number(src.doc_count)||0;
     const [label,tone]=KB_SOURCE_STATUS[src.status]||[src.status||'-','warn'];
     const share=ready?`<span class="kb-share" aria-hidden="true"><i style="width:${max?(n/max*100).toFixed(1):0}%"></i></span>`:kbBadge(escapeHTML(label),tone);
-    return kbRow(kbText(`<span class="mono" title="${escapeHTML(src.name||src.id)}">${escapeHTML(src.id)}</span>`),share+kbValue(ready?`${n} 篇`:'—','kb-source-num')+kbSwitch(on,src.id,{disabled:!own||ro,attrs:`data-kb-source="${escapeHTML(src.id)}"`}));
+    return kbRow(kbText(`<span class="mono" title="${escapeHTML(src.name||src.id)}">${escapeHTML(src.id)}</span>`),share+kbValue(ready?lfT(`${n} 篇`,`${n} ${n===1?'article':'articles'}`,`${n} bài`):'—','kb-source-num')+kbSwitch(on,src.id,{disabled:!own||ro,attrs:`data-kb-source="${escapeHTML(src.id)}"`}));
   }).join('')}`;
   const persist=async next=>{
     host.querySelectorAll('.kb-switch').forEach(x=>x.disabled=true);

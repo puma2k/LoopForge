@@ -237,7 +237,9 @@
           'scm.showOutgoingChanges': 'auto',
           'scm.showChangesSummary': false,
           'scm.repositories.visible': 10,
-          'agentflow.repositories': repositories
+          'agentflow.repositories': repositories,
+          // Extension-host UI language (see getLang in the workspace extension).
+          'agentflow.language': document.documentElement.dataset.lang === 'en' ? 'en' : 'vi'
         },
         productConfiguration: {
           nameShort: 'LoopForge VS Code',

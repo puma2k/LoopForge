@@ -1,6 +1,9 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>网页预览</title></head>
+<html><head><meta charset="utf-8"><title>Page preview</title></head>
 <body><script>
+  // The strict sandbox CSP (opaque origin, inline scripts only) forbids loading
+  // /boot.js and /i18n.js here, so the shell title follows the browser language.
+  if (/^vi\b/i.test(navigator.language || '')) document.title = 'Xem trước trang';
   // This document has its own CSP and an opaque sandbox origin. Generated code
   // can run here without granting inline scripts access to the platform page.
   window.addEventListener('message', function receive(event) {

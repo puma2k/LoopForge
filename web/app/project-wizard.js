@@ -124,7 +124,7 @@ async function projectWizardRemoveRepo(repoId){
   const w=projectWizard,project=projectWizardProject(),repo=projectWizardRepos().find(r=>r.id===repoId);
   if(!w||w.saving||!project||!repo)return false;
   const name=repo.name||repo.gongfengProjectId||repo.id,isDefault=project.defaultRepositoryId===repo.id;
-  const confirmed=await afConfirm({title:'移除仓库',message:`确定移除仓库「${name}」吗？${isDefault?'\n\n这是当前的默认仓库，移除后会把剩余的第一个仓库设为默认。':''}`,danger:true,confirmText:'移除',cancelText:'取消'});
+  const confirmed=await afConfirm({title:'移除仓库',message:lfT(`确定移除仓库「${name}」吗？`,`Remove repository “${name}?`, `Xác nhận gỡ kho “${name}”?`)+(isDefault?lfT('\n\n这是当前的默认仓库，移除后会把剩余的第一个仓库设为默认。','\n\nThis is the current default repository; after removal the first remaining one becomes default.','\n\nĐây là kho mặc định hiện tại; sau khi gỡ, kho còn lại đầu tiên sẽ thành mặc định.'):''),danger:true,confirmText:'移除',cancelText:'取消'});
   if(!confirmed||projectWizard!==w)return false;
   let notice=`已移除仓库「${name}」`,tone='ok';
   const ok=await projectWizardRequest(async()=>{
@@ -276,7 +276,7 @@ function projectWizardReposHTML(w){
   return projectWizardHeadHTML(w,'代码仓库','Agent 执行 LOOP 时会克隆这些仓库并在工作分支上提交。第一个仓库会自动设为默认。')
     +`<div class="pw-pane"><p class="pw-note is-ok">✓ 项目「${escapeHTML(project.name||'')}」已创建。仓库添加后立即生效，也可以先跳过。</p>${pwCard('绑定代码仓库','粘贴仓库地址，自动识别名称',pwPill(repos.length?`已绑定 ${repos.length} 个`:'未绑定',repos.length?'ok':''),body)}</div>`;
 }
-function projectWizardPeoplePill(d){const count=projectPeopleIds(d).length;return pwPill(`${count} 位`,count>1?'ok':'',' data-pw-people-pill')}
+function projectWizardPeoplePill(d){const count=projectPeopleIds(d).length;return pwPill(lfT(`${count} 位`,`${count} ${count===1?'person':'people'}`,`${count} người`),count>1?'ok':'',' data-pw-people-pill')}
 function projectWizardMembersHTML(w){
   const d=w.draft,owner=userById(d.ownerId);
   const rows=(d.members||[]).map((m,i)=>`<div class="member-row pw-member" data-pw-member="${i}"><span class="member-avatar">${userAvatarHTML(userById(m.userId),48)}</span><span class="pw-member-kind">成员</span>${userCombobox(`member-${i}`,m.userId,'请选择项目成员')}<button type="button" class="pw-member-rm" data-pw-member-remove="${i}" title="移除成员" aria-label="移除成员">${pwIcon('x',14)}</button></div>`).join('');

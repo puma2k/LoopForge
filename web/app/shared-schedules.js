@@ -267,13 +267,13 @@ async function openSharedScheduleVersions(id,editing){
     rememberSharedScheduleVersions(versions);
     const paint=selected=>{
       const v=versions.find(v=>v.version===selected)||versions[0];
-      host.innerHTML=`<p class="modal-hint">${escapeHTML(v.sourceProjectName||v.sourceProjectId)}</p><label class="shared-schedule-version-select">发布版本<select class="select" aria-label="发布版本">${versions.map(item=>`<option value="${item.version}" ${item.version===v.version?'selected':''}>v${item.version}${item===versions[0]?' · 最新':''}</option>`).join('')}</select></label><p>${escapeHTML(v.changeNote||'暂无版本说明')}</p><div class="shared-schedule-diff"><section><b>${escapeHTML(v.name)} · v${v.version}</b><pre>${escapeHTML(v.prompt)}</pre><small>${escapeHTML(sharedScheduleParameterSummary(v))}</small><p class="schedule-field-hint">${escapeHTML(sharedScheduleReferenceSummary(v))}</p></section></div>`;
+      host.innerHTML=`<p class="modal-hint">${escapeHTML(v.sourceProjectName||v.sourceProjectId)}</p><label class="shared-schedule-version-select">发布版本<select class="select" aria-label="发布版本">${versions.map(item=>`<option value="${item.version}" ${item.version===v.version?'selected':''}>v${item.version}${item===versions[0]?lfT(' · 最新',' · latest',' · mới nhất'):''}</option>`).join('')}</select></label><p>${escapeHTML(v.changeNote||'暂无版本说明')}</p><div class="shared-schedule-diff"><section><b>${escapeHTML(v.name)} · v${v.version}</b><pre>${escapeHTML(v.prompt)}</pre><small>${escapeHTML(sharedScheduleParameterSummary(v))}</small><p class="schedule-field-hint">${escapeHTML(sharedScheduleReferenceSummary(v))}</p></section></div>`;
       host.querySelector('select').onchange=e=>paint(Number(e.target.value));
     };
     paint(versions[0].version);
   }catch(err){if(request===sharedScheduleVersionRequest)host.textContent=`读取失败：${err.message}`}
 }
-function sharedScheduleParameterSummary(v){return (v.parameters||[]).map(p=>`${p.label} (${p.name}, ${p.type}${p.required?', 必填':''}${p.default?`, 默认 ${p.default}`:''})`).join('；')||'无业务参数'}
+function sharedScheduleParameterSummary(v){return (v.parameters||[]).map(p=>lfT(`${p.label} (${p.name}, ${p.type}${p.required?', 必填':''}${p.default?`, 默认 ${p.default}`:''})`,`${p.label} (${p.name}, ${p.type}${p.required?', required':''}${p.default?`, default ${p.default}`:''})`,`${p.label} (${p.name}, ${p.type}${p.required?', bắt buộc':''}${p.default?`, mặc định ${p.default}`:''})`)).join(lfT('；','; ','; '))||'无业务参数'}
 function sharedScheduleReferenceSummary(v){return (v.references||[]).length?`随版本共享的引用资产：${v.references.map(ref=>`${ref.name||ref.id} (${ref.type})`).join('、')}`:'此版本没有引用资产'}
 function bindSharedScheduleUI(){
   $$('[data-ai-schedule-tab]').forEach(b=>b.onclick=()=>selectAIScheduleTab(b.dataset.aiScheduleTab));

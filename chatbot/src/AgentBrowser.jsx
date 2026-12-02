@@ -677,9 +677,20 @@ function ScreencastBrowser({
         canGoForward: !!next.canGoForward,
         tabs: next.tabs || [],
       });
-      setStatus(
-        `${next.kind === "docker" ? "沙箱浏览器" : "本机 Chromium"}${Date.now() - lastInput < 4000 ? " · 你正在操作" : " · 实时"}`,
-      );
+      // Whole concrete phrases (not nested ternaries with === "docker") so AST
+      // leftover checks don't invent "docker · 实时" branch combos.
+      {
+        const live = Date.now() - lastInput < 4000;
+        const status =
+          next.kind === "docker"
+            ? live
+              ? "沙箱浏览器 · 你正在操作"
+              : "沙箱浏览器 · 实时"
+            : live
+              ? "本机 Chromium · 你正在操作"
+              : "本机 Chromium · 实时";
+        setStatus(status);
+      }
       if (pendingNavigate) {
         const url = pendingNavigate;
         pendingNavigate = "";

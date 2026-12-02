@@ -2,7 +2,10 @@
 // or Vietnamese mode this layer rewrites text nodes and a few attributes as
 // they appear, using the zh→locale dictionary in i18n-en.js / i18n-vi.js.
 (() => {
-  const root = document.documentElement;
+  // Close over document: jsdom MutationObserver callbacks leave the VM global
+  // scope, so a bare `document` lookup can be undefined there.
+  const doc = document;
+  const root = doc.documentElement;
   const lang = root.dataset.lang === 'en' ? 'en' : 'vi';
   window.lfLang = () => lang;
   window.lfSetLang = next => {
@@ -10,7 +13,7 @@
     const current = root.dataset.lang === 'en' ? 'en' : 'vi';
     if (value === current || root.classList.contains('lang-leaving')) return;
     try { localStorage.setItem('loopforge.lang', value); } catch { /* A blocked store keeps the previous language after reload. */ }
-    const groups = [...document.querySelectorAll('.lang-switch')];
+    const groups = [...doc.querySelectorAll('.lang-switch')];
     for (const group of groups) {
       group.querySelectorAll('[data-lang-value]').forEach(btn => {
         const on = btn.dataset.langValue === value;
@@ -41,7 +44,7 @@
 
   function bindLangSwitch() {
     const current = root.dataset.lang === 'en' ? 'en' : 'vi';
-    document.querySelectorAll('.lang-switch').forEach(group => {
+    doc.querySelectorAll('.lang-switch').forEach(group => {
       group.querySelectorAll('[data-lang-value]').forEach(btn => {
         const on = btn.dataset.langValue === current;
         btn.classList.toggle('active', on);
@@ -70,7 +73,7 @@
   function finishLangEnter() {
     if (!root.classList.contains('lang-enter')) return;
     try { sessionStorage.removeItem('loopforge.lang.motion'); } catch { /* The flag only skips the splash on the next load. */ }
-    const shell = document.querySelector('.app-shell, .login-card');
+    const shell = doc.querySelector('.app-shell, .login-card');
     const clear = () => root.classList.remove('lang-enter', 'lang-shown');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       root.classList.add('lang-shown');
@@ -85,7 +88,7 @@
     bindLangSwitch();
     finishLangEnter();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startLangMotion, { once: true });
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', startLangMotion, { once: true });
   else startLangMotion();
 
   // HAN detects source text that still needs translation (Han + CJK punctuation).
@@ -311,55 +314,105 @@
   function skippedHard(el) {
     return !el || (SKIP.has(el.tagName) && el.tagName !== 'PRE' && el.tagName !== 'CODE' && el.tagName !== 'TEXTAREA');
   }
+  // closest() stops at the shadow boundary; climb through hosts so skip rules
+  // still apply when UI chrome lives inside an open shadow root.
+  function closestAcrossShadow(el, selector) {
+    let node = el;
+    while (node) {
+      if (node.nodeType === 1 && node.matches && node.matches(selector)) return node;
+      if (node.nodeType === 1 && node.closest) {
+        const hit = node.closest(selector);
+        if (hit) return hit;
+      }
+      const root = node.getRootNode && node.getRootNode();
+      if (root && root.nodeType === 11 && root.host) {
+        node = root.host;
+        continue;
+      }
+      break;
+    }
+    return null;
+  }
   function inPreOrCode(el) {
     if (!el) return false;
     if (el.tagName === 'PRE' || el.tagName === 'CODE') return true;
-    return !!(el.closest && el.closest('pre, code'));
+    return !!closestAcrossShadow(el, 'pre, code');
   }
   function translateText(node) {
     const parent = node.parentElement;
     if (!parent) return;
     // Editors / logs / contenteditable: leave text alone.
-    if (parent.closest && parent.closest('[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) return;
+    if (closestAcrossShadow(parent, '[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) return;
     // PRE/CODE and markdown-body: whole-string hits only (UI chrome like 生成中… /
     // revision hint / hidden preview aria is handled via attrs). Avoid fragment
     // rewrites inside code or user markdown.
-    if (inPreOrCode(parent) || (parent.closest && parent.closest('.markdown-body'))) {
+    if (inPreOrCode(parent) || closestAcrossShadow(parent, '.markdown-body')) {
       const next = translateExact(node.nodeValue);
       if (next !== node.nodeValue) node.nodeValue = next;
       return;
     }
     if (skippedHard(parent)) return;
-    const next = parent.closest(DATA_SEL) ? translateExact(node.nodeValue) : translate(node.nodeValue);
+    const next = closestAcrossShadow(parent, DATA_SEL) ? translateExact(node.nodeValue) : translate(node.nodeValue);
     if (next !== node.nodeValue) node.nodeValue = next;
   }
   function translateAttrs(el) {
-    if (!el || (el.closest && el.closest(SKIP_ATTR_SEL))) return;
+    if (!el || closestAcrossShadow(el, SKIP_ATTR_SEL)) return;
     for (const name of ATTRS) {
       const value = el.getAttribute && el.getAttribute(name);
       if (value && HAN.test(value)) {
-        const next = el.closest && el.closest(DATA_SEL) ? translateExact(value) : translate(value);
+        const next = closestAcrossShadow(el, DATA_SEL) ? translateExact(value) : translate(value);
         if (next !== value) el.setAttribute(name, next);
       }
     }
     if (el.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(el.type) && HAN.test(el.value)) el.value = translate(el.value);
   }
+  // CSS overlays in chat-codex.css read content:attr(data-title). Stamp Chinese
+  // source titles so ATTRS / translateAttrs can localize them (hosts may be
+  // legacy or injected without setting data-title themselves).
+  function stampCssOverlayTitle(el) {
+    if (!el || el.nodeType !== 1 || !el.classList) return;
+    if (el.classList.contains('collab-image-thumb') && !el.getAttribute('data-title')) {
+      el.setAttribute('data-title', '图片无法加载');
+    }
+    if (el.classList.contains('ai-compose-box') && !el.getAttribute('data-title')) {
+      el.setAttribute('data-title', '松开即可上传图片或文件');
+    }
+  }
+  function stampCssOverlayTitles(root) {
+    if (!root) return;
+    stampCssOverlayTitle(root);
+    if (!root.querySelectorAll) return;
+    root.querySelectorAll('.collab-image-thumb:not([data-title]), .ai-compose-box:not([data-title])').forEach(stampCssOverlayTitle);
+  }
   function walk(node) {
+    if (!node) return;
     if (node.nodeType === 3) return translateText(node);
+    // ShadowRoot / DocumentFragment (nodeType 11): TreeWalker needs an Element
+    // root, so walk each child. lfI18nObserve relies on this for closed roots
+    // and already-populated open roots.
+    if (node.nodeType === 11) {
+      stampCssOverlayTitles(node);
+      for (const child of Array.from(node.childNodes || [])) walk(child);
+      return;
+    }
     if (node.nodeType !== 1) return;
+    stampCssOverlayTitles(node);
     translateAttrs(node);
-    if (node.closest && node.closest('[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) return;
+    if (closestAcrossShadow(node, '[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) return;
     if (SKIP.has(node.tagName) && node.tagName !== 'PRE' && node.tagName !== 'CODE') return;
-    const tw = document.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    // Open shadow roots are invisible to TreeWalker; walk them explicitly.
+    if (node.shadowRoot) walkShadowRoot(node.shadowRoot);
+    const tw = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
       acceptNode: n => {
         if (n.nodeType !== 1) return NodeFilter.FILTER_ACCEPT;
-        if (n.closest && n.closest('[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) {
+        if (closestAcrossShadow(n, '[data-i18n-skip],.monaco-editor,.xterm,.log-line,.run-log,[contenteditable="true"]')) {
           return NodeFilter.FILTER_REJECT;
         }
         if (SKIP.has(n.tagName) && n.tagName !== 'PRE' && n.tagName !== 'CODE') {
           if (n.tagName === 'TEXTAREA') translateAttrs(n);
           return NodeFilter.FILTER_REJECT;
         }
+        if (n.shadowRoot) walkShadowRoot(n.shadowRoot);
         translateAttrs(n);
         return NodeFilter.FILTER_ACCEPT;
       },
@@ -370,9 +423,26 @@
       else translateAttrs(n);
     }
   }
+  const OBSERVE_OPTS = {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS};
+  const observedRoots = new WeakSet();
+  function walkShadowRoot(root) {
+    if (!root || observedRoots.has(root)) {
+      if (root) walk(root);
+      return;
+    }
+    observedRoots.add(root);
+    walk(root);
+    observer.observe(root, OBSERVE_OPTS);
+  }
+  /** Explicit opt-in for hosts that attach closed roots or mount late. */
+  window.lfI18nObserve = root => {
+    if (!root) return;
+    if (root.nodeType === 11) walkShadowRoot(root);
+    else walk(root);
+  };
   function translateTitle() {
-    const next = translate(document.title);
-    if (next !== document.title) document.title = next;
+    const next = translate(doc.title);
+    if (next !== doc.title) doc.title = next;
   }
 
   const observer = new MutationObserver(records => {
@@ -400,7 +470,7 @@
         if (doc.body) walk(doc.body);
         if (doc.title && HAN.test(doc.title)) doc.title = translate(doc.title);
         if (!doc.defaultView.lfTranslate && doc.body) {
-          observer.observe(doc.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
+          observer.observe(doc.body, OBSERVE_OPTS);
         }
         iframe.dataset.lfI18nBound = '1';
       } catch (_) { /* cross-origin preview frames stay untouched */ }
@@ -411,16 +481,38 @@
       if (doc && (doc.readyState === 'complete' || doc.body)) run();
     } catch (_) { /* ignore */ }
   }
+  function collectShadowRoots(root, out = []) {
+    if (!root || !root.querySelectorAll) return out;
+    const nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
+    for (const el of nodes) {
+      if (el.shadowRoot) {
+        out.push(el.shadowRoot);
+        collectShadowRoots(el.shadowRoot, out);
+      }
+    }
+    return out;
+  }
+  // Install before any component mounts (i18n.js loads first via boot).
+  // Only open roots are reachable; closed roots need lfI18nObserve.
+  const nativeAttachShadow = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function attachShadowPatched(init) {
+    const shadow = nativeAttachShadow.call(this, init);
+    if (init && init.mode === 'open') {
+      try { walkShadowRoot(shadow); } catch (_) { /* observer may not exist yet during early boot */ }
+    }
+    return shadow;
+  };
   function start() {
-    walk(document.body);
+    walk(doc.body);
+    for (const root of collectShadowRoots(doc)) walkShadowRoot(root);
     translateTitle();
-    observer.observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
-    document.querySelectorAll('iframe').forEach(bindFrame);
-    const title = document.querySelector('title');
+    observer.observe(doc.body, OBSERVE_OPTS);
+    doc.querySelectorAll('iframe').forEach(bindFrame);
+    const title = doc.querySelector('title');
     if (title) new MutationObserver(translateTitle).observe(title, {childList: true, characterData: true, subtree: true});
   }
-  if (document.body) start();
-  else document.addEventListener('DOMContentLoaded', start, {once: true});
+  if (doc.body) start();
+  else doc.addEventListener('DOMContentLoaded', start, {once: true});
 
   const nativeConfirm = window.confirm.bind(window);
   const nativeAlert = window.alert.bind(window);

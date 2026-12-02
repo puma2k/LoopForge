@@ -1923,7 +1923,7 @@ export default function App() {
                     `运行 ${item.runId} 的「${item.nodeName}」节点${item.kind === "failed" ? "失败了" : "在等待人工确认"}，帮我分析具体卡在哪里、原因是什么、需要谁做什么。`,
                   );
                   document
-                    .querySelector('textarea[aria-label="消息"]')
+                    .querySelector("textarea[data-chat-composer-input]")
                     ?.focus();
                 }}
               />
@@ -2127,6 +2127,7 @@ export default function App() {
                     }}
                     textareaProps={{
                       "aria-label": "消息",
+                      "data-chat-composer-input": "",
                       rows: 2,
                       placeholder: chat.activeId ? "告诉我接下来想做点什么" : "聊聊你的想法，或交给我一件事",
                       onInput: (e) => {

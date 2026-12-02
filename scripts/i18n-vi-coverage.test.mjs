@@ -18,6 +18,7 @@ import {
   extractFromHtml,
   extractJoinSimulations,
   extractJsxText,
+  detectLfTAliases,
   extractQuotedStrings,
   findMissing,
   isFullyTranslated,
@@ -34,6 +35,18 @@ import {
   EVOLUTION_GO_FIXTURES,
   STANDALONE_I18N_PAGES,
   findUnwiredStandalonePages,
+  findUnwiredChatbotPreviewPages,
+  assertI18nShadowHook,
+  inventoryAttachShadow,
+  findClosedShadowWithoutObserve,
+  findCssHanContent,
+  findCssHanViolations,
+  decodeCssEscapes,
+  findGoHanViolations,
+  extractGoHanLiterals,
+  GO_HAN_ALLOWLIST,
+  parseCheckSelection,
+  CHECK_NAMES,
 } from "./i18n-vi-coverage.mjs";
 
 describe("stripComments", () => {
@@ -68,6 +81,25 @@ describe("extractQuotedStrings", () => {
       false,
       "console.log should be skipped",
     );
+  });
+
+  it("skips first args of lfT and thin t() wrappers (locale SOURCE keys)", () => {
+    const src = `
+      const t = (zh, en, vi) => (typeof window !== "undefined" && typeof window.lfT === "function" ? window.lfT(zh, en, vi) : zh);
+      const title = t("把工作台首页打磨得更顺手", "Polish", "Hoàn thiện");
+      const bare = "仍可见中文标签";
+      throw new Error(lfT("终端连接失败", "fail", "lỗi"));
+      const summary = lfT("%s 个文件待上传", "%s files", "%s tệp").replace("%s", n);
+    `;
+    const aliases = detectLfTAliases(src);
+    assert.ok(aliases.has("lfT"));
+    assert.ok(aliases.has("t"), "thin wrapper alias");
+    const texts = new Set(extractDisplayStrings(src).map((p) => p.text));
+    assert.ok(texts.has("仍可见中文标签"));
+    assert.equal(texts.has("把工作台首页打磨得更顺手"), false);
+    assert.equal(texts.has("终端连接失败"), false);
+    assert.equal(texts.has("%s 个文件待上传"), false);
+    assert.equal(texts.has("个文件待上传"), false);
   });
 });
 
@@ -999,5 +1031,165 @@ describe("Round 5: han-run fixture + Go evolution chrome", () => {
     assert.ok(texts.has("版本"), [...texts]);
     assert.ok(texts.has("构建"), [...texts]);
     assert.ok(texts.has("使用访问令牌"), [...texts]);
+  });
+});
+
+describe("parseCheckSelection --only/--skip", () => {
+  it("defaults to all checks", () => {
+    assert.deepEqual(parseCheckSelection([]), [...CHECK_NAMES]);
+  });
+
+  it("honors --only and --skip", () => {
+    assert.deepEqual(parseCheckSelection(["--only=shadow,css"]), ["shadow", "css"]);
+    assert.deepEqual(
+      parseCheckSelection(["--skip=ast,strings"]),
+      CHECK_NAMES.filter((n) => n !== "ast" && n !== "strings"),
+    );
+  });
+});
+
+describe("shadow hook + closed-root inventory", () => {
+  it("passes when web/i18n.js patches attachShadow and exposes lfI18nObserve", () => {
+    assert.deepEqual(assertI18nShadowHook(), []);
+  });
+
+  it("fails when the hook is missing (must-fail fixture)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vi-shadow-"));
+    try {
+      mkdirSync(join(dir, "web"), { recursive: true });
+      writeFileSync(join(dir, "web", "i18n.js"), "window.lfTranslate = s => s;\n");
+      const bad = assertI18nShadowHook(dir);
+      assert.ok(bad.some((m) => /attachShadow/.test(m)));
+      assert.ok(bad.some((m) => /lfI18nObserve/.test(m)));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("flags closed attachShadow without nearby lfI18nObserve", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vi-closed-"));
+    try {
+      mkdirSync(join(dir, "web"), { recursive: true });
+      mkdirSync(join(dir, "chatbot", "src"), { recursive: true });
+      writeFileSync(
+        join(dir, "web", "i18n.js"),
+        `Element.prototype.attachShadow = function(){}; window.lfI18nObserve = () => {};\n`,
+      );
+      writeFileSync(
+        join(dir, "web", "bad.js"),
+        `host.attachShadow({ mode: "closed" });\n`,
+      );
+      writeFileSync(
+        join(dir, "web", "good.js"),
+        `const r = host.attachShadow({ mode: "closed" }); window.lfI18nObserve(r);\n`,
+      );
+      writeFileSync(
+        join(dir, "chatbot", "src", "open.js"),
+        `host.attachShadow({ mode: "open" });\n`,
+      );
+      assert.equal(findClosedShadowWithoutObserve(dir).length, 1);
+      assert.equal(findClosedShadowWithoutObserve(dir)[0].file, "web/bad.js");
+      assert.ok(inventoryAttachShadow(dir).some((s) => !s.closed));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("css Han content:", () => {
+  it("passes on empty/attr/var content without Han", () => {
+    const src = `
+      .a::before { content: ""; }
+      .b::after { content: attr(data-title); }
+      .c::before { content: var(--mark); }
+      /* content: "中文注释"; */
+    `;
+    assert.deepEqual(findCssHanContent(src, { file: "x.css" }), []);
+  });
+
+  it("fails on raw Han and CSS unicode escapes", () => {
+    const src = `
+      .a::before { content: "中文"; }
+      .b::after { content: "\\4E2D\\6587"; }
+    `;
+    const hits = findCssHanContent(src, { file: "x.css" });
+    assert.equal(hits.length, 2, JSON.stringify(hits));
+    assert.equal(decodeCssEscapes("\\4E2D"), "中");
+  });
+
+  it("repo CSS scan is clean", () => {
+    assert.deepEqual(findCssHanViolations(), []);
+  });
+});
+
+describe("go Han allowlist", () => {
+  it("exports GO_HAN_ALLOWLIST with reasoned entries", () => {
+    assert.ok(GO_HAN_ALLOWLIST.length > 0);
+    assert.ok(GO_HAN_ALLOWLIST.every((e) => e.file && e.reason));
+  });
+
+  it("allowlisted clarify matchers are not violations", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vi-go-ok-"));
+    try {
+      mkdirSync(join(dir, "internal", "httpapi"), { recursive: true });
+      writeFileSync(
+        join(dir, "internal", "httpapi", "bot_clarify.go"),
+        `package httpapi\nvar x = "结束澄清"\n`,
+      );
+      assert.deepEqual(findGoHanViolations(dir), []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails on new user-visible Chinese outside the allowlist", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vi-go-bad-"));
+    try {
+      mkdirSync(join(dir, "internal", "httpapi"), { recursive: true });
+      writeFileSync(
+        join(dir, "internal", "httpapi", "runs.go"),
+        `package httpapi\nconst msg = "运行已完成，请查看详情"\n`,
+      );
+      const hits = findGoHanViolations(dir);
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0].file, "internal/httpapi/runs.go");
+      assert.match(hits[0].text, /运行已完成/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("extractGoHanLiterals finds string/raw/rune Han", () => {
+    const src = `
+      // "注释中文"
+      var a = "可见中文"
+      var b = \`原始中文\`
+      var c = '字'
+    `;
+    const texts = extractGoHanLiterals(src).map((x) => x.text);
+    assert.deepEqual(new Set(texts), new Set(["可见中文", "原始中文", "字"]));
+  });
+});
+
+describe("chatbot preview wiring exception", () => {
+  it("allows CSP preview without i18n when title is locale-aware and non-Han", () => {
+    assert.deepEqual(findUnwiredChatbotPreviewPages(), []);
+  });
+
+  it("fails when a preview mentions i18n without loading it and has Han title", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vi-prev-"));
+    try {
+      mkdirSync(join(dir, "chatbot", "public"), { recursive: true });
+      writeFileSync(
+        join(dir, "chatbot", "public", "preview.html"),
+        `<!doctype html><html><head><title>页面预览</title></head>
+         <body><!-- needs i18n.js --><script>/* boot.js */</script></body></html>`,
+      );
+      const bad = findUnwiredChatbotPreviewPages(dir);
+      assert.equal(bad.length, 1);
+      assert.ok(bad[0].missing.includes("i18n.js"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

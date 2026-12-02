@@ -48,8 +48,8 @@ function skillhubCardState(item,skills){
 }
 function skillhubCount(n){
   n=Number(n)||0;
-  if(n>=1e8)return `${+(n/1e8).toFixed(1)} 亿`;
-  if(n>=1e4)return `${+(n/1e4).toFixed(1)} 万`;
+  if(n>=1e8)return lfT(`${+(n/1e8).toFixed(1)} 亿`,`${+(n/1e6).toFixed(0)}M`,`${+(n/1e6).toFixed(0)} triệu`);
+  if(n>=1e4)return lfT(`${+(n/1e4).toFixed(1)} 万`,`${+(n/1e3).toFixed(n>=1e5?0:1)}K`,`${+(n/1e3).toFixed(n>=1e5?0:1)} nghìn`);
   return String(n);
 }
 function skillhubDate(ms){
@@ -441,7 +441,7 @@ function renderSkillhubModal(){
   const list=m.versions||[];
   const versions=list.length?list:(m.version?[{version:m.version}]:[]);
   const latest=m.latest||list[0]?.version||'';
-  const opts=versions.map(v=>`<option value="${escapeHTML(v.version)}"${v.version===m.version?' selected':''}>v${escapeHTML(v.version)}${v.version===latest?' · 最新':''}${m.mode==='update'&&v.version===m.installed?' · 当前':''}</option>`).join('');
+  const opts=versions.map(v=>{const ver=escapeHTML(v.version);const tags=[v.version===latest?lfT(' · 最新',' · latest',' · mới nhất'):'',m.mode==='update'&&v.version===m.installed?lfT(' · 当前',' · current',' · hiện tại'):''].join('');return `<option value="${ver}"${v.version===m.version?' selected':''}>v${ver}${tags}</option>`}).join('');
   const project=skillhubProjectName(state.projectFilter);
   const name=m.mode==='install'?(m.item.name||m.slug):(m.skill.name||m.skill.id);
   const changelog=list.find(v=>v.version===m.version)?.changelog;

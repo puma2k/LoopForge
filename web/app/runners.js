@@ -485,7 +485,7 @@ function toggleRunnerRuntime(runnerId,provider,enabled){
 async function runnerRuntimeRequest(runnerId,provider,status){
   try{
     await api('/api/runners/runtimes',{method:'PUT',body:JSON.stringify({runnerId,provider,status})});
-    toast(`${runnerCLILabels[provider]||provider} 已${status==='online'?'启用':'停用'}`,'ok');refreshRunners(true);
+    {const cliName=runnerCLILabels[provider]||provider,on=status==='online';toast(lfT(`${cliName} 已${on?'启用':'停用'}`,`${cliName} ${on?'enabled':'disabled'}`,`${cliName} đã ${on?'bật':'tắt'}`),'ok')}refreshRunners(true);
   }catch(err){toast(err.message);refreshRunners(true)}
 }
 async function setRunnerRuntimeAuth(runnerId,provider,authMode){

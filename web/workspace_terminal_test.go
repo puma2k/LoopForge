@@ -13,7 +13,7 @@ func TestWorkspaceTerminalSerializesAndPreservesFailures(t *testing.T) {
 	script := `
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const source=fs.readFileSync('extensions/agentflow-workspace/extension.js','utf8');
-const fn=source.slice(source.indexOf('function registerWorkspaceTerminal('),source.indexOf('\nfunction activate('));
+const fn=source.slice(source.indexOf('function getLang('),source.indexOf('function origin('))+source.slice(source.indexOf('function registerWorkspaceTerminal('),source.indexOf('\nfunction activate('));
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function harness(respond){
  let callback,pty;const writes=[],exits=[],errors=[],calls=[],timers=[];

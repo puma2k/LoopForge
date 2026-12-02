@@ -164,7 +164,7 @@ function evoStoryProblemEvidenceHTML(m,p){
   const expanded=evoStorySourceExampleHTML(issues,m.sourceKind);
   return `<section class="evo-story-section evo-story-signal-section">
     <div class="evo-story-signals">${cards.join('')||`<article class="evo-story-signal">
-      <h3>${evoReviewIcon('alert')}关联问题 <b>${issues.length} 类</b></h3>
+      <h3>${evoReviewIcon('alert')}关联问题 <b>${lfT(`${issues.length} 类`,`${issues.length} ${issues.length===1?'kind':'kinds'}`,`${issues.length} loại`)}</b></h3>
       <button type="button" class="kb-btn quiet small" data-evo-open-sources aria-controls="evoSourceDetails">查看记录 ${evoReviewIcon('arrow-right')}</button>
     </article>`}</div>
     <div id="evoStorySourceExample" class="evo-story-source-example"${expanded?'':' hidden'}>${expanded}</div>

@@ -289,7 +289,7 @@ function setReqTarget(target){
 }
 function updateReqCharCount(){
   const count=$('#reqCharCount'),len=($('#chatInput')?.value||'').length;
-  if(count)count.textContent=len?`${len} 字`:'';
+  if(count)count.textContent=len?lfT(`${len} 字`,`${len} ${len===1?'character':'characters'}`,`${len} ký tự`):'';
 }
 function onReqDescriptionInput(){
   updateReqCharCount();

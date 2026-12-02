@@ -371,6 +371,25 @@ const groupNouns = {
   浏览: "浏览网页",
   查看: "查看文件",
 };
+// Whole `%s` templates (already dictionary keys) keep the frame translatable
+// while each part is translated on its own; without the i18n layer (tests,
+// standalone builds) the Chinese text is returned unchanged.
+const translateText = (zh) =>
+  typeof window !== "undefined" && typeof window.lfTranslate === "function"
+    ? window.lfTranslate(zh)
+    : zh;
+const joinParts = (parts) =>
+  parts
+    .map(translateText)
+    .join(
+      typeof window !== "undefined" && typeof window.lfTranslate === "function"
+        ? ", "
+        : "、",
+    );
+const fillTemplate = (template, ...values) => {
+  let index = 0;
+  return translateText(template).replace(/%s/g, () => values[index++] ?? "");
+};
 export function activityGroupSummary(steps = [], { active = false } = {}) {
   const parts = [];
   for (const step of steps) {
@@ -381,8 +400,10 @@ export function activityGroupSummary(steps = [], { active = false } = {}) {
   }
   if (!parts.length) return active ? "正在思考" : "已思考";
   const text =
-    parts.length > 3 ? `${parts.slice(0, 3).join("、")}等` : parts.join("、");
-  return active ? `正在${text}` : `已${text}`;
+    parts.length > 3
+      ? fillTemplate("%s等", joinParts(parts.slice(0, 3)))
+      : joinParts(parts);
+  return fillTemplate(active ? "正在%s" : "已%s", text);
 }
 // The icon of the most frequent kind in a group.
 export function activityGroupKind(steps = []) {
@@ -490,22 +511,61 @@ export function activityFace(step) {
   );
   if (platform) {
     const [, type, action] = platform;
-    const noun = {
-      workflows: "LOOP",
-      agents: "角色",
-      issues: "需求",
-      runs: "运行",
-      repositories: "仓库",
-      rules: "规则",
-      skills: "技能",
-    }[type];
-    const verb = {
-      list: ["查看", `${noun}${type === "workflows" ? " " : ""}列表`],
-      get: ["读取", noun],
-      save: ["保存", noun],
-      clone: ["复制", noun],
-      publish: ["发布", noun],
-    }[action];
+    // Whole concrete Chinese phrases (already keyed in VI/EN dicts) so coverage
+    // and AST leftover checks never see `正在查看%s列表` / `正在查看7列表`.
+    const platformLabels = {
+      workflows: {
+        list: { busy: "正在查看 LOOP 列表", done: "已查看 LOOP 列表" },
+        get: { busy: "正在读取LOOP", done: "已读取LOOP" },
+        save: { busy: "正在保存LOOP", done: "已保存LOOP" },
+        clone: { busy: "正在复制LOOP", done: "已复制LOOP" },
+        publish: { busy: "正在发布LOOP", done: "已发布LOOP" },
+      },
+      agents: {
+        list: { busy: "正在查看角色列表", done: "已查看角色列表" },
+        get: { busy: "正在读取角色", done: "已读取角色" },
+        save: { busy: "正在保存角色", done: "已保存角色" },
+        clone: { busy: "正在复制角色", done: "已复制角色" },
+        publish: { busy: "正在发布角色", done: "已发布角色" },
+      },
+      issues: {
+        list: { busy: "正在查看需求列表", done: "已查看需求列表" },
+        get: { busy: "正在读取需求", done: "已读取需求" },
+        save: { busy: "正在保存需求", done: "已保存需求" },
+        clone: { busy: "正在复制需求", done: "已复制需求" },
+        publish: { busy: "正在发布需求", done: "已发布需求" },
+      },
+      runs: {
+        list: { busy: "正在查看运行列表", done: "已查看运行列表" },
+        get: { busy: "正在读取运行", done: "已读取运行" },
+        save: { busy: "正在保存运行", done: "已保存运行" },
+        clone: { busy: "正在复制运行", done: "已复制运行" },
+        publish: { busy: "正在发布运行", done: "已发布运行" },
+      },
+      repositories: {
+        list: { busy: "正在查看仓库列表", done: "已查看仓库列表" },
+        get: { busy: "正在读取仓库", done: "已读取仓库" },
+        save: { busy: "正在保存仓库", done: "已保存仓库" },
+        clone: { busy: "正在复制仓库", done: "已复制仓库" },
+        publish: { busy: "正在发布仓库", done: "已发布仓库" },
+      },
+      rules: {
+        list: { busy: "正在查看规则列表", done: "已查看规则列表" },
+        get: { busy: "正在读取规则", done: "已读取规则" },
+        save: { busy: "正在保存规则", done: "已保存规则" },
+        clone: { busy: "正在复制规则", done: "已复制规则" },
+        publish: { busy: "正在发布规则", done: "已发布规则" },
+      },
+      skills: {
+        list: { busy: "正在查看技能列表", done: "已查看技能列表" },
+        get: { busy: "正在读取技能", done: "已读取技能" },
+        save: { busy: "正在保存技能", done: "已保存技能" },
+        clone: { busy: "正在复制技能", done: "已复制技能" },
+        publish: { busy: "正在发布技能", done: "已发布技能" },
+      },
+    };
+    const labels = platformLabels[type]?.[action];
+    if (!labels) return { kind: "tool", busy: "正在调用工具", done: "已调用工具" };
     return {
       kind:
         type === "workflows"
@@ -517,8 +577,8 @@ export function activityFace(step) {
               : action === "list"
                 ? "search"
                 : "tool",
-      busy: `正在${verb[0]}${type === "workflows" ? " " : ""}${verb[1]}`,
-      done: `已${verb[0]}${type === "workflows" ? " " : ""}${verb[1]}`,
+      busy: labels.busy,
+      done: labels.done,
     };
   }
   if (/bash|shell|command|terminal|^exec/.test(name))

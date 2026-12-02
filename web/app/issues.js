@@ -895,7 +895,7 @@ function afRerunFromNode(run,nodeId){
   if(!node){toast('这个节点现在不能从这里重跑');return Promise.resolve(null)}
   return afOpenDialog(()=>{
     $('#confirmTitle').textContent='从这里重跑';
-    $('#confirmMessage').textContent=`从「${node.name}」及其下游重跑，上游已完成的步骤会保留。${run.workspaceCleanedAt&&!String(run.workspaceCleanedAt).startsWith('0001-')?'工作区已回收：优先恢复已有快照；没有快照时重新准备仓库和已归档的上游产物，未保存的历史文件无法恢复。':''}`;
+    $('#confirmMessage').textContent=lfT(`从「${node.name}」及其下游重跑，上游已完成的步骤会保留。`,`Rerun from “${node.name}” and its downstream; completed upstream steps are kept.`,`Chạy lại từ “${node.name}” và các bước hạ nguồn; các bước thượng nguồn đã hoàn thành sẽ được giữ.`)+(run.workspaceCleanedAt&&!String(run.workspaceCleanedAt).startsWith('0001-')?lfT('工作区已回收：优先恢复已有快照；没有快照时重新准备仓库和已归档的上游产物，未保存的历史文件无法恢复。','Workspace was reclaimed: restore an existing snapshot first; without one, repos and archived upstream artifacts are prepared again and unsaved history cannot be recovered.','Bàn làm việc đã thu hồi: ưu tiên khôi phục snapshot có sẵn; nếu không có thì chuẩn bị lại kho và sản phẩm thượng nguồn đã lưu trữ — tệp lịch sử chưa lưu không khôi phục được.'):'');
     fields.hidden=false;
     context.value='';
     const allowsContext=runNodeAllowsContext(node);

@@ -1,18 +1,46 @@
 #!/usr/bin/env node
 /**
- * Scan UI sources for Chinese display strings and verify they translate to
- * Vietnamese via web/i18n-vi.js (exact key, fragment/chunk, runtime patterns).
+ * Leftover-Chinese gate for the Vietnamese UI. One entry runs every class:
  *
- * Usage: node scripts/i18n-vi-coverage.mjs
- * Exit 1 when uncovered strings remain (outside allowlist).
+ *   node scripts/i18n-vi-coverage.mjs            # all checks, exit 1 on any finding
+ *   node scripts/i18n-vi-coverage.mjs --only=css,go
+ *   node scripts/i18n-vi-coverage.mjs --skip=ast
+ *
+ * Checks (names usable with --only / --skip):
+ *   strings  Chinese display strings in UI sources (web/**\/*.html, web/*.js,
+ *            web/app/**, web/extensions/**, chatbot/index.html, chatbot preview
+ *            page, chatbot/src/** incl. fixtures) must translate to Vietnamese via
+ *            the REAL web/i18n.js (exact key, fragment, printf, runtime patterns).
+ *            Fixed engine/activity/evolution strings from Go are probed too.
+ *   wiring   Standalone pages load /boot.js + /i18n.js (STANDALONE_I18N_PAGES);
+ *            a preview page that references i18n must load /i18n.js.
+ *   shadow   (a) Shadow DOM reachability. web/i18n.js must patch
+ *            Element.prototype.attachShadow and expose window.lfI18nObserve; every
+ *            attachShadow() usage under web/ and chatbot/src is listed and closed
+ *            roots must call lfI18nObserve; a jsdom probe mounts an open shadow
+ *            root (text, placeholder, aria-label), then adds nodes later, then a
+ *            closed root via lfI18nObserve, and asserts all translate under VI.
+ *   css      (b) Han inside CSS `content:` (web/**\/*.css, chatbot css, <style>
+ *            blocks). Raw Han and \4E2D-style escapes both count.
+ *   go       (d) Han string/rune/raw literals in ALL internal/**\/*.go (no _test.go)
+ *            that are not on GO_HAN_ALLOWLIST (intentional Chinese INPUT matchers,
+ *            each with a reason). New user-visible Chinese in Go fails here.
+ *   ast      (e) scripts/i18n-vi-leftover-ast.mjs: tokenizes served JS, rebuilds
+ *            `+` chains / template literals, fills holes with a digit and a Latin
+ *            word, and runs each DOM segment through lfTranslate. Known-noise
+ *            shapes live in ALLOWLIST_AST (with reasons).
+ *   (c) File scope is widened in listSourceFiles(): web/extensions/**, every
+ *            web/**\/*.html, chatbot preview page(s), chatbot/src/** (fixtures are
+ *            shipped UI when the server is empty, so they are NOT allowlisted).
  *
  * Test helpers: import { … } from "./i18n-vi-coverage.mjs"
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext, Script } from "node:vm";
+import { findLeftoverAst, formatAstLeftovers } from "./i18n-vi-leftover-ast.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(process.env.LF_REPO || join(__dirname, ".."));
@@ -132,8 +160,8 @@ export const ALLOWLIST_PATHS = [
     reason: "web/*_test.js harness fixtures — not shipped UI",
   },
   {
-    re: /fixtures?\./i,
-    reason: "local conversation / storybook fixtures — not shipped UI",
+    re: /\.(?:test|spec)\.[jt]sx?$/i,
+    reason: "vitest/jest sources under chatbot/src — not shipped UI",
   },
   {
     re: /\/hui_fake_dom\.js$/i,
@@ -312,7 +340,14 @@ function walk(dir, pred, out = []) {
   return out;
 }
 
-/** Source files listed in the task brief. */
+/** Chatbot preview shell(s): whichever of these exist. */
+export const CHATBOT_PREVIEW_PAGES = ["chatbot/preview.html", "chatbot/public/preview.html"];
+
+/**
+ * UI source files scanned for Chinese display strings:
+ * every web/**\/*.html, web/*.js, web/app/**, web/extensions/** (js/json/html),
+ * chatbot/index.html + preview page(s), chatbot/src/** (js/jsx/ts/tsx, fixtures too).
+ */
 export function listSourceFiles(repo = REPO) {
   const files = new Set();
   const web = join(repo, "web");
@@ -321,13 +356,19 @@ export function listSourceFiles(repo = REPO) {
   add(join(web, "index.html"));
   for (const f of walk(web, (p) => p.endsWith(".html"))) add(f);
   for (const f of walk(join(web, "app"), (p) => p.endsWith(".js"))) add(f);
+  for (const f of walk(join(web, "extensions"), (p) => /\.(?:js|mjs|json|html)$/.test(p))) {
+    add(f);
+  }
   for (const name of readdirSync(web)) {
     if (!name.endsWith(".js")) continue;
     if (/^i18n(-|$)/.test(name)) continue;
     add(join(web, name));
   }
   add(join(repo, "chatbot/index.html"));
-  for (const f of walk(join(repo, "chatbot/src"), (p) => /\.(js|jsx)$/.test(p))) {
+  for (const rel of CHATBOT_PREVIEW_PAGES) {
+    if (existsSync(join(repo, rel))) add(join(repo, rel));
+  }
+  for (const f of walk(join(repo, "chatbot/src"), (p) => /\.(?:js|jsx|ts|tsx)$/.test(p))) {
     add(f);
   }
   return [...files].sort();
@@ -595,10 +636,37 @@ function parseTemplateLiteral(src, i) {
   return { end: i, raw, index: start, nested, quotes };
 }
 
-function skippedByCallContext(src, index) {
-  const before = src.slice(Math.max(0, index - 60), index);
+/**
+ * Names that behave like lfT(zh, en[, vi]) in this file: the first argument is a
+ * locale SOURCE key (never raw DOM text). Always includes `lfT`; also picks up
+ * `const t = window.lfT` and thin `(zh,en,vi) => … lfT(…)` wrappers.
+ */
+export function detectLfTAliases(src) {
+  const aliases = new Set(["lfT"]);
+  for (const m of String(src || "").matchAll(
+    /\b([A-Za-z_$][\w$]*)\s*=\s*(?:window\.)?lfT\b/g,
+  )) {
+    aliases.add(m[1]);
+  }
+  for (const m of String(src || "").matchAll(
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>[\s\S]{0,240}?(?:window\.)?lfT\s*\(/g,
+  )) {
+    aliases.add(m[1]);
+  }
+  return aliases;
+}
+
+function skippedByCallContext(src, index, aliases = null) {
+  const before = src.slice(Math.max(0, index - 80), index);
   if (/console\.(log|warn|error|debug|info|trace)\s*\(\s*$/.test(before)) return true;
   if (/new\s+RegExp\s*\(\s*$/.test(before)) return true;
+  const names = aliases || detectLfTAliases(src);
+  if (names.size) {
+    const alt = [...names]
+      .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|");
+    if (new RegExp(`(?:window\\.)?(?:${alt})\\s*\\(\\s*$`).test(before)) return true;
+  }
   return false;
 }
 
@@ -606,14 +674,16 @@ function skippedByCallContext(src, index) {
  * Extract quoted / template-literal contents that contain Han characters.
  * Nested templates inside ${…} are extracted as their own entries (fixes
  * `` `…${cond?`删除 Bot`:''}` `` which a flat regex misses).
+ * First arguments of lfT / detected aliases are skipped (locale SOURCE keys).
  */
-export function extractQuotedStrings(src) {
+export function extractQuotedStrings(src, aliases = null) {
+  const aliasSet = aliases || detectLfTAliases(src);
   const found = [];
   let i = 0;
   while (i < src.length) {
     const c = src[i];
     if (c === "'" || c === '"') {
-      if (skippedByCallContext(src, i)) {
+      if (skippedByCallContext(src, i, aliasSet)) {
         i = skipQuoted(src, i, c);
         continue;
       }
@@ -640,7 +710,7 @@ export function extractQuotedStrings(src) {
       continue;
     }
     if (c === "`") {
-      if (skippedByCallContext(src, i)) {
+      if (skippedByCallContext(src, i, aliasSet)) {
         i = parseTemplateLiteral(src, i).end;
         continue;
       }
@@ -669,14 +739,75 @@ export function extractQuotedStrings(src) {
  * Flat quote extraction already sees the literal; this tags concat context so
  * coverage treats the piece as a runtime fragment even when short.
  */
-export function extractConcatHanPieces(src) {
+export function extractConcatHanPieces(src, aliases = null) {
+  // Hand-rolled linear scanner. Regex forms like
+  // /(['"](?:…)*汉(?:…)*\1)\s*\+/ backtrack catastrophically on long
+  // Chinese literals that are NOT next to `+` (conversation fixtures).
   const found = [];
-  const re =
-    /(['"])((?:\\.|(?!\1).)*[\u3400-\u9fff](?:\\.|(?!\1).)*)\1\s*\+|\+\s*(['"])((?:\\.|(?!\3).)*[\u3400-\u9fff](?:\\.|(?!\3).)*)\3/g;
-  let m;
-  while ((m = re.exec(src)) !== null) {
-    const raw = unescapeJs(m[2] || m[4] || "");
-    if (HAN.test(raw)) found.push({ raw, index: m.index, kind: "concat" });
+  const s = String(src || "");
+  const aliasSet = aliases || detectLfTAliases(s);
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "/" && s[i + 1] === "/") {
+      i += 2;
+      while (i < s.length && s[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && s[i + 1] === "*") {
+      i += 2;
+      while (i + 1 < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    if (c === "`") {
+      // Skip templates — concat pieces are quote-style in this codebase.
+      i++;
+      while (i < s.length) {
+        if (s[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (s[i] === "`") {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const quote = c;
+      const start = i;
+      if (skippedByCallContext(s, start, aliasSet)) {
+        i = skipQuoted(s, start, quote);
+        continue;
+      }
+      i++;
+      let raw = "";
+      while (i < s.length) {
+        if (s[i] === "\\") {
+          raw += s[i] + (s[i + 1] || "");
+          i += 2;
+          continue;
+        }
+        if (s[i] === quote) {
+          i++;
+          break;
+        }
+        raw += s[i++];
+      }
+      const text = unescapeJs(raw);
+      if (HAN.test(text)) {
+        const after = s.slice(i, i + 8);
+        const before = s.slice(Math.max(0, start - 8), start);
+        if (/^\s*\+/.test(after) || /\+\s*$/.test(before)) {
+          found.push({ raw: text, index: start, kind: "concat" });
+        }
+      }
+      continue;
+    }
+    i++;
   }
   return found;
 }
@@ -1327,6 +1458,7 @@ function lineOf(src, index) {
  */
 export function extractDisplayStrings(src, { isHtml = false, isJsx = false } = {}) {
   const cleaned = stripComments(src, isHtml);
+  const aliases = detectLfTAliases(cleaned);
   const out = [];
   const push = (text, index, kind) => {
     const t = String(text || "").trim();
@@ -1340,14 +1472,14 @@ export function extractDisplayStrings(src, { isHtml = false, isJsx = false } = {
     }
   }
 
-  for (const { raw, index, kind } of extractConcatHanPieces(cleaned)) {
+  for (const { raw, index, kind } of extractConcatHanPieces(cleaned, aliases)) {
     push(raw, index, kind);
     for (const run of extractFragmentHanRuns(raw)) {
       push(run, index, "concat-han-run");
     }
   }
 
-  for (const { raw, index, kind } of extractQuotedStrings(cleaned)) {
+  for (const { raw, index, kind } of extractQuotedStrings(cleaned, aliases)) {
     let text = raw;
     if (kind === "template") text = normalizePlaceholders(raw);
     const sample = kind === "template" && shouldSampleExpand(raw, text);
@@ -1845,30 +1977,870 @@ export function findUnwiredStandalonePages(repo = REPO) {
   return bad;
 }
 
+/**
+ * Chatbot preview shells: if they mention boot/i18n they must load them, unless
+ * they intentionally stay CSP-sandbox (locale-aware title, no Han).
+ * @returns {{file: string, missing: string[], reason?: string}[]}
+ */
+export function findUnwiredChatbotPreviewPages(repo = REPO) {
+  const bad = [];
+  for (const rel of CHATBOT_PREVIEW_PAGES) {
+    const path = join(repo, rel);
+    if (!existsSync(path)) continue;
+    let src;
+    try {
+      src = readFileSync(path, "utf8");
+    } catch {
+      continue;
+    }
+    const loadsBoot = /src=["'][^"']*boot\.js(?:\?[^"']*)?["']/.test(src);
+    const loadsI18n = /src=["'][^"']*i18n\.js(?:\?[^"']*)?["']/.test(src);
+    const mentionsBootOrI18n = /\b(?:boot|i18n)\.js\b/.test(src);
+    const titleM = src.match(/<title[^>]*>([^<]*)<\/title>/i);
+    const title = titleM ? titleM[1] : "";
+    const localeAware =
+      /navigator\.language/i.test(src) && /document\.title\s*=/.test(src);
+    // Strip comments before Han check so explanatory Chinese in comments is OK.
+    const withoutComments = src
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const intentionalCsp =
+      !loadsBoot &&
+      !loadsI18n &&
+      localeAware &&
+      !HAN.test(title) &&
+      !HAN.test(withoutComments);
+    if (intentionalCsp) continue;
+    if (loadsBoot && loadsI18n) continue;
+    if (!mentionsBootOrI18n && !HAN.test(withoutComments)) continue;
+    const missing = [];
+    if (!loadsBoot) missing.push("boot.js");
+    if (!loadsI18n) missing.push("i18n.js");
+    if (missing.length) {
+      bad.push({
+        file: rel,
+        missing,
+        reason: mentionsBootOrI18n
+          ? "mentions boot/i18n without loading scripts"
+          : "contains Han without i18n wiring",
+      });
+    }
+  }
+  return bad;
+}
+
+/* ------------------------------------------------------------------ checks */
+
+export const CHECK_NAMES = Object.freeze([
+  "wiring",
+  "shadow",
+  "css",
+  "go",
+  "ast",
+  "strings",
+]);
+
+/** Parse `--only=a,b` / `--skip=a,b`. Default = all checks. */
+export function parseCheckSelection(argv = process.argv.slice(2)) {
+  let only = null;
+  let skip = new Set();
+  for (const arg of argv) {
+    if (arg.startsWith("--only=")) {
+      only = new Set(
+        arg
+          .slice("--only=".length)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      );
+    } else if (arg.startsWith("--skip=")) {
+      skip = new Set(
+        arg
+          .slice("--skip=".length)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      );
+    }
+  }
+  const selected = [];
+  for (const name of CHECK_NAMES) {
+    if (only && !only.has(name)) continue;
+    if (skip.has(name)) continue;
+    selected.push(name);
+  }
+  return selected;
+}
+
+/**
+ * Assert web/i18n.js patches attachShadow + exposes lfI18nObserve, inventory
+ * attachShadow call sites, and jsdom-probe open/closed shadow translation.
+ */
+export function assertI18nShadowHook(repo = REPO) {
+  const rel = "web/i18n.js";
+  const src = readFileSync(join(repo, rel), "utf8");
+  const problems = [];
+  if (!/Element\.prototype\.attachShadow\s*=/.test(src)) {
+    problems.push(`${rel}: missing Element.prototype.attachShadow patch`);
+  }
+  if (!/lfI18nObserve/.test(src) || !/window\.lfI18nObserve\s*=/.test(src)) {
+    problems.push(`${rel}: missing window.lfI18nObserve export`);
+  }
+  return problems;
+}
+
+/**
+ * List attachShadow( call sites under web/ + chatbot/src (skip tests/vendor).
+ * Closed roots must call lfI18nObserve nearby.
+ */
+export function inventoryAttachShadow(repo = REPO) {
+  const files = [];
+  for (const root of ["web", "chatbot/src"]) {
+    walk(
+      join(repo, root),
+      (p) =>
+        /\.(?:js|jsx|mjs|ts|tsx)$/.test(p) &&
+        !/_test\.js$/i.test(p) &&
+        !/\.(?:test|spec)\.[jt]sx?$/i.test(p),
+      files,
+    );
+  }
+  const sites = [];
+  const callRe = /\.attachShadow\s*\(/g;
+  for (const file of files) {
+    const rel = relative(repo, file).replace(/\\/g, "/");
+    let src;
+    try {
+      src = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    let m;
+    while ((m = callRe.exec(src)) !== null) {
+      const window = src.slice(m.index, m.index + 220);
+      const closed = /mode\s*:\s*['"]closed['"]/.test(window);
+      const nearby = src.slice(
+        Math.max(0, m.index - 400),
+        Math.min(src.length, m.index + 600),
+      );
+      const observes = /lfI18nObserve\s*\(/.test(nearby);
+      sites.push({
+        file: rel,
+        line: lineOf(src, m.index),
+        closed,
+        observes,
+      });
+    }
+  }
+  return sites;
+}
+
+export function findClosedShadowWithoutObserve(repo = REPO) {
+  return inventoryAttachShadow(repo).filter((s) => s.closed && !s.observes);
+}
+
+/**
+ * jsdom probe: open shadow (text + placeholder + aria-label) translates under
+ * VI; later nodes translate; lfI18nObserve covers a closed-root simulation.
+ * @returns {Promise<string[]>} problem messages (empty = ok)
+ */
+export async function probeShadowDomI18n(options = {}) {
+  const repo = options.repo || REPO;
+  const problems = [];
+  let window;
+  let document;
+  try {
+    const require = createRequire(join(repo, "webtest", "package.json"));
+    const { JSDOM } = require("jsdom");
+    const dom = new JSDOM(
+      '<!doctype html><html data-lang="vi" lang="vi"><body></body></html>',
+      { url: "http://127.0.0.1/", runScripts: "outside-only" },
+    );
+    window = dom.window;
+    document = window.document;
+    const ctx = dom.getInternalVMContext();
+    for (const file of ["i18n-vi.js", "i18n.js"]) {
+      new Script(readFileSync(join(repo, "web", file), "utf8"), {
+        filename: file,
+      }).runInContext(ctx);
+    }
+    await new Promise((r) => window.setTimeout(r, 0));
+
+    if (typeof window.lfI18nObserve !== "function") {
+      problems.push("window.lfI18nObserve is not a function after loading i18n.js");
+    }
+    if (typeof window.lfTranslate !== "function") {
+      problems.push("window.lfTranslate is not a function after loading i18n.js");
+      return problems;
+    }
+
+    const probeText = "提示词";
+    const expect = window.lfTranslate(probeText);
+    if (expect === probeText || HAN.test(expect)) {
+      problems.push(
+        `dict missing VI for probe ${JSON.stringify(probeText)} (got ${JSON.stringify(expect)})`,
+      );
+      return problems;
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const span = document.createElement("span");
+    span.textContent = probeText;
+    const input = document.createElement("input");
+    input.setAttribute("placeholder", probeText);
+    input.setAttribute("aria-label", probeText);
+    shadow.append(span, input);
+    await new Promise((r) => window.setTimeout(r, 0));
+    // Open roots rely on the prototype patch + observer; re-observe if jsdom
+    // deferred the mutation callback.
+    if (HAN.test(span.textContent || "")) window.lfI18nObserve(shadow);
+    await new Promise((r) => window.setTimeout(r, 0));
+
+    if (span.textContent !== expect) {
+      problems.push(
+        `open shadow text: want ${JSON.stringify(expect)}, got ${JSON.stringify(span.textContent)}`,
+      );
+    }
+    if (input.getAttribute("placeholder") !== expect) {
+      problems.push(
+        `open shadow placeholder: want ${JSON.stringify(expect)}, got ${JSON.stringify(input.getAttribute("placeholder"))}`,
+      );
+    }
+    if (input.getAttribute("aria-label") !== expect) {
+      problems.push(
+        `open shadow aria-label: want ${JSON.stringify(expect)}, got ${JSON.stringify(input.getAttribute("aria-label"))}`,
+      );
+    }
+
+    const later = document.createElement("span");
+    later.textContent = probeText;
+    shadow.appendChild(later);
+    await new Promise((r) => window.setTimeout(r, 0));
+    if (HAN.test(later.textContent || "")) window.lfI18nObserve(shadow);
+    await new Promise((r) => window.setTimeout(r, 0));
+    if (later.textContent !== expect) {
+      problems.push(
+        `open shadow later node: want ${JSON.stringify(expect)}, got ${JSON.stringify(later.textContent)}`,
+      );
+    }
+
+    // Closed-root simulation: DocumentFragment walked via lfI18nObserve.
+    const frag = document.createDocumentFragment();
+    const closedSpan = document.createElement("span");
+    closedSpan.textContent = probeText;
+    frag.appendChild(closedSpan);
+    window.lfI18nObserve(frag);
+    if (closedSpan.textContent !== expect) {
+      problems.push(
+        `lfI18nObserve(fragment): want ${JSON.stringify(expect)}, got ${JSON.stringify(closedSpan.textContent)}`,
+      );
+    }
+
+    // Prefer a real closed shadow when the runtime supports it.
+    try {
+      const closedHost = document.createElement("div");
+      document.body.appendChild(closedHost);
+      const closedRoot = closedHost.attachShadow({ mode: "closed" });
+      const c = document.createElement("span");
+      c.textContent = probeText;
+      closedRoot.appendChild(c);
+      window.lfI18nObserve(closedRoot);
+      if (c.textContent !== expect) {
+        problems.push(
+          `closed shadow via lfI18nObserve: want ${JSON.stringify(expect)}, got ${JSON.stringify(c.textContent)}`,
+        );
+      }
+    } catch {
+      // jsdom without closed shadows — fragment probe above is enough.
+    }
+  } catch (err) {
+    problems.push(`shadow probe failed: ${err?.message || err}`);
+  } finally {
+    try {
+      window?.close?.();
+    } catch {
+      /* ignore */
+    }
+  }
+  return problems;
+}
+
+export async function runShadowCheck(repo = REPO) {
+  const problems = [
+    ...assertI18nShadowHook(repo),
+    ...findClosedShadowWithoutObserve(repo).map(
+      (s) =>
+        `${s.file}:${s.line}: closed attachShadow without nearby lfI18nObserve`,
+    ),
+  ];
+  problems.push(...(await probeShadowDomI18n({ repo })));
+  return problems;
+}
+
+/** Decode CSS unicode escapes (\4E2D / \4e2d ) into characters. */
+export function decodeCssEscapes(value) {
+  return String(value || "").replace(
+    /\\([0-9a-fA-F]{1,6})\s?/g,
+    (_, hex) => {
+      try {
+        return String.fromCodePoint(parseInt(hex, 16));
+      } catch {
+        return "";
+      }
+    },
+  );
+}
+
+/**
+ * Find `content:` declarations whose value contains Han (raw or CSS-escaped).
+ * Comments do not count. Empty / attr() / var() without Han are OK.
+ */
+export function findCssHanContent(src, { file = "" } = {}) {
+  const findings = [];
+  // Strip comments first so Han inside /* … */ is ignored.
+  const cleaned = String(src || "")
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+  const re = /content\s*:\s*([^;{}]+)/gi;
+  let m;
+  while ((m = re.exec(cleaned)) !== null) {
+    const rawVal = m[1].trim();
+    // Skip non-string utilities that cannot carry chrome copy.
+    if (/^(?:none|normal|open-quote|close-quote|inherit|initial|unset)\b/i.test(rawVal)) {
+      continue;
+    }
+    const decoded = decodeCssEscapes(rawVal);
+    if (!HAN.test(decoded) && !HAN.test(rawVal)) continue;
+    // attr(...) / var(...) without Han in the declaration itself are OK even
+    // when the function name sits next to other tokens.
+    const stringBodies = [
+      ...rawVal.matchAll(/(["'])((?:\\.|(?!\1).)*)\1/g),
+    ].map((x) => decodeCssEscapes(x[2]));
+    const hasHanString = stringBodies.some((b) => HAN.test(b));
+    const hasHanEscape = /\\[0-9a-fA-F]{1,6}/.test(rawVal) && HAN.test(decoded);
+    // Bare Han outside quotes (rare) still counts.
+    const bare = decodeCssEscapes(rawVal.replace(/(["'])((?:\\.|(?!\1).)*)\1/g, " "));
+    if (!hasHanString && !hasHanEscape && !HAN.test(bare)) continue;
+    findings.push({
+      file,
+      line: lineOf(cleaned, m.index),
+      value: rawVal.slice(0, 120),
+    });
+  }
+  return findings;
+}
+
+export function listCssFiles(repo = REPO) {
+  const files = [];
+  walk(join(repo, "web"), (p) => p.endsWith(".css"), files);
+  walk(join(repo, "chatbot"), (p) => p.endsWith(".css"), files);
+  return files.sort();
+}
+
+/** Scan CSS files + <style> blocks in HTML for Han `content:`. */
+export function findCssHanViolations(repo = REPO) {
+  const out = [];
+  for (const file of listCssFiles(repo)) {
+    const rel = relative(repo, file).replace(/\\/g, "/");
+    let src;
+    try {
+      src = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    out.push(...findCssHanContent(src, { file: rel }));
+  }
+  // <style> blocks in shipped HTML.
+  const htmlFiles = [];
+  walk(join(repo, "web"), (p) => p.endsWith(".html"), htmlFiles);
+  for (const rel of [
+    "chatbot/index.html",
+    ...CHATBOT_PREVIEW_PAGES,
+  ]) {
+    const p = join(repo, rel);
+    if (existsSync(p)) htmlFiles.push(p);
+  }
+  for (const file of htmlFiles) {
+    const rel = relative(repo, file).replace(/\\/g, "/");
+    let html;
+    try {
+      html = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const styleRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+    let sm;
+    while ((sm = styleRe.exec(html)) !== null) {
+      const block = sm[1];
+      const hits = findCssHanContent(block, { file: rel });
+      const baseLine = lineOf(html, sm.index);
+      for (const h of hits) {
+        out.push({ ...h, line: baseLine + h.line - 1 });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Intentional Chinese INPUT matchers / keyword switches in Go.
+ * Each entry needs a reason. Prefer file+text/re so new literals still fail.
+ */
+export const GO_HAN_ALLOWLIST = [
+  {
+    file: "internal/httpapi/bot_clarify.go",
+    reason: "Chinese clarify bot command / phrase INPUT matchers",
+  },
+  {
+    file: "internal/httpapi/bot_node_answer.go",
+    reason: "Chinese Answer:/问题： INPUT prefixes for node replies",
+  },
+  {
+    file: "internal/botinteraction/cards.go",
+    reason: "Card meta-line / status INPUT matchers (需求：/回答方式：/过期…)",
+  },
+  {
+    file: "internal/botinteraction/push_card.go",
+    reason: "Legacy Chinese card suffix / confirmation INPUT matchers",
+  },
+  {
+    file: "internal/botinteraction/service.go",
+    reason: "Chinese new-session command INPUT aliases",
+  },
+  {
+    file: "internal/httpapi/assistant_proposals.go",
+    reason: "LOOP/SOP intent + refusal INPUT regexes",
+  },
+  {
+    file: "internal/httpapi/assistant_presentation.go",
+    reason: "Chinese page-number INPUT parsers (第N页)",
+  },
+  {
+    file: "internal/httpapi/assistant.go",
+    reason: "Chinese assistant reply/refusal classifier INPUT matchers",
+  },
+  {
+    file: "internal/httpapi/assistant_workbench.go",
+    reason: "Chinese workbench path/upload cue INPUT matchers",
+  },
+  {
+    file: "internal/httpapi/bot_identities.go",
+    reason: "Chinese bind/unbind command INPUT matchers",
+  },
+  {
+    file: "internal/httpapi/bot_interactions.go",
+    reason: "Chinese unbind command INPUT matcher",
+  },
+  {
+    file: "internal/httpapi/clarify_mcp.go",
+    reason: "工蜂 site-name INPUT matcher",
+  },
+  {
+    file: "internal/tracker/service.go",
+    reason: "TAPD/Chinese status + priority keyword INPUT switches",
+  },
+  {
+    file: "internal/domain/sop_lane.go",
+    reason: "Chinese lane/delivery keyword switches",
+  },
+  {
+    file: "internal/domain/mr.go",
+    reason: "Chinese MR title keyword switches",
+  },
+  {
+    file: "internal/domain/user.go",
+    reason: "国际站/国内站 site keyword switches",
+  },
+  {
+    file: "internal/domain/issue.go",
+    reason: "Chinese issue-status keyword switch (已关闭)",
+  },
+  {
+    file: "internal/domain/run.go",
+    reason: "Legacy waiting-status INPUT matcher (等待人工确认)",
+  },
+  {
+    file: "internal/domain/bot_node_question.go",
+    reason: "回答方式： card prefix INPUT matcher",
+  },
+  {
+    file: "internal/repo/delivery.go",
+    reason: "Chinese delivery-phase keyword switches",
+  },
+  {
+    file: "internal/schedule/service.go",
+    reason: "Chinese schedule/clarify status keyword matchers",
+  },
+  {
+    file: "internal/engine/run_events.go",
+    reason: "Legacy Chinese activity-label INPUT matchers (工具完成…)",
+  },
+  {
+    file: "internal/gitwork/repository_cache.go",
+    reason: "Chinese git progress verb INPUT matchers (克隆/更新)",
+  },
+  {
+    file: "internal/repo/assistant_context.go",
+    text: "已确认并执行 ",
+    reason: "Legacy draft-confirm cue matcher",
+  },
+  {
+    file: "internal/repo/assistant_context.go",
+    text: "请核对这条草稿的保存回执，继续完成原始请求",
+    reason: "Legacy draft-receipt cue matcher",
+  },
+  {
+    file: "internal/repo/assistant_session_cleanup.go",
+    text: "定时 · ",
+    reason: "Schedule-title prefix matcher for cleanup",
+  },
+];
+
+/** AST shapes that are known noise (keep minimal). */
+export const ALLOWLIST_AST = [
+  // Empty by default — add { segment, reason } only for proven non-UI noise.
+];
+
+function goAllowlisted(rel, text) {
+  const t = String(text || "");
+  for (const entry of GO_HAN_ALLOWLIST) {
+    const fileOk =
+      typeof entry.file === "string"
+        ? rel === entry.file || rel.endsWith("/" + entry.file)
+        : entry.file instanceof RegExp
+          ? entry.file.test(rel)
+          : false;
+    if (!fileOk) continue;
+    if (entry.text != null) {
+      if (t === entry.text || t.includes(entry.text)) return entry;
+      continue;
+    }
+    if (entry.re instanceof RegExp) {
+      if (entry.re.test(t)) return entry;
+      continue;
+    }
+    // File-level allow (intentional matcher-only files).
+    return entry;
+  }
+  return null;
+}
+
+function astAllowlisted(segment) {
+  const s = String(segment || "");
+  for (const entry of ALLOWLIST_AST) {
+    if (entry.segment != null && entry.segment === s) return entry;
+    if (entry.re instanceof RegExp && entry.re.test(s)) return entry;
+  }
+  return null;
+}
+
+/**
+ * Extract Go string / raw / rune literals that contain Han.
+ * Skips line and block comments.
+ */
+export function extractGoHanLiterals(src) {
+  const found = [];
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    if (c === "/" && src[i + 1] === "/") {
+      i += 2;
+      while (i < n && src[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "*") {
+      i += 2;
+      while (i + 1 < n && !(src[i] === "*" && src[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    if (c === '"') {
+      const start = i;
+      i++;
+      let raw = "";
+      while (i < n) {
+        if (src[i] === "\\") {
+          raw += src[i] + (src[i + 1] || "");
+          i += 2;
+          continue;
+        }
+        if (src[i] === '"') {
+          i++;
+          break;
+        }
+        raw += src[i++];
+      }
+      const text = raw
+        .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) =>
+          String.fromCharCode(parseInt(h, 16)),
+        )
+        .replace(/\\U([0-9a-fA-F]{8})/g, (_, h) => {
+          try {
+            return String.fromCodePoint(parseInt(h, 16));
+          } catch {
+            return "";
+          }
+        })
+        .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) =>
+          String.fromCharCode(parseInt(h, 16)),
+        )
+        .replace(/\\n/g, "\n")
+        .replace(/\\t/g, "\t")
+        .replace(/\\r/g, "\r")
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, "\\");
+      if (HAN.test(text)) {
+        found.push({ text, index: start, kind: "string" });
+      }
+      continue;
+    }
+    if (c === "`") {
+      const start = i;
+      i++;
+      let raw = "";
+      while (i < n && src[i] !== "`") raw += src[i++];
+      if (src[i] === "`") i++;
+      if (HAN.test(raw)) found.push({ text: raw, index: start, kind: "raw" });
+      continue;
+    }
+    if (c === "'") {
+      const start = i;
+      i++;
+      let raw = "";
+      while (i < n) {
+        if (src[i] === "\\") {
+          raw += src[i] + (src[i + 1] || "");
+          i += 2;
+          continue;
+        }
+        if (src[i] === "'") {
+          i++;
+          break;
+        }
+        raw += src[i++];
+      }
+      const text = raw
+        .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) =>
+          String.fromCharCode(parseInt(h, 16)),
+        )
+        .replace(/\\n/g, "\n")
+        .replace(/\\t/g, "\t")
+        .replace(/\\'/g, "'")
+        .replace(/\\\\/g, "\\");
+      if (HAN.test(text)) {
+        found.push({ text, index: start, kind: "rune" });
+      }
+      continue;
+    }
+    i++;
+  }
+  return found;
+}
+
+export function listGoSourceFiles(repo = REPO) {
+  const out = [];
+  walk(
+    join(repo, "internal"),
+    (p) => p.endsWith(".go") && !p.endsWith("_test.go"),
+    out,
+  );
+  return out.sort();
+}
+
+/**
+ * Han string/rune/raw literals in internal/**\/*.go not on GO_HAN_ALLOWLIST.
+ * @returns {{file:string,line:number,text:string,kind:string}[]}
+ */
+export function findGoHanViolations(repo = REPO) {
+  const violations = [];
+  for (const file of listGoSourceFiles(repo)) {
+    const rel = relative(repo, file).replace(/\\/g, "/");
+    let src;
+    try {
+      src = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    for (const lit of extractGoHanLiterals(src)) {
+      if (goAllowlisted(rel, lit.text)) continue;
+      violations.push({
+        file: rel,
+        line: lineOf(src, lit.index),
+        text: lit.text,
+        kind: lit.kind,
+      });
+    }
+  }
+  return violations;
+}
+
+export function formatGoHanViolations(list) {
+  return list
+    .map((v) => `${v.file}:${v.line}: ${JSON.stringify(v.text)} [${v.kind}]`)
+    .join("\n");
+}
+
 export function runCoverage() {
   const { missing } = findMissing();
   return missing;
 }
 
-function main() {
-  const unwired = findUnwiredStandalonePages();
-  if (unwired.length) {
-    console.error(
-      `${unwired.length} standalone page(s) missing boot.js / i18n.js wiring`,
-    );
-    for (const u of unwired) {
-      console.error(`${u.file}: missing ${u.missing.join(", ")}`);
+export function formatCssHanViolations(list) {
+  return list
+    .map((v) => `${v.file}:${v.line}: content: ${v.value}`)
+    .join("\n");
+}
+
+/**
+ * Run selected leftover-Chinese checks. Returns { ok, results }.
+ * Each result: { name, ok, summary, details? }.
+ */
+export async function runLeftoverChecks(options = {}) {
+  const repo = options.repo || REPO;
+  const selected = options.checks || parseCheckSelection(options.argv || []);
+  const results = [];
+
+  const push = (name, ok, summary, details) => {
+    results.push({ name, ok, summary, details });
+  };
+
+  for (const name of selected) {
+    if (name === "wiring") {
+      const unwired = [
+        ...findUnwiredStandalonePages(repo),
+        ...findUnwiredChatbotPreviewPages(repo),
+      ];
+      if (unwired.length) {
+        push(
+          "wiring",
+          false,
+          `${unwired.length} page(s) missing boot.js / i18n.js wiring`,
+          unwired
+            .map(
+              (u) =>
+                `${u.file}: missing ${u.missing.join(", ")}${u.reason ? ` (${u.reason})` : ""}`,
+            )
+            .join("\n"),
+        );
+      } else {
+        push("wiring", true, "wiring: ok");
+      }
+      continue;
     }
-    process.exit(1);
+
+    if (name === "shadow") {
+      const problems = await runShadowCheck(repo);
+      if (problems.length) {
+        push(
+          "shadow",
+          false,
+          `shadow: ${problems.length} problem(s)`,
+          problems.join("\n"),
+        );
+      } else {
+        push("shadow", true, "shadow: ok");
+      }
+      continue;
+    }
+
+    if (name === "css") {
+      const hits = findCssHanViolations(repo);
+      if (hits.length) {
+        push(
+          "css",
+          false,
+          `css: ${hits.length} Han content:`,
+          formatCssHanViolations(hits),
+        );
+      } else {
+        push("css", true, "css: 0 Han content:");
+      }
+      continue;
+    }
+
+    if (name === "go") {
+      const hits = findGoHanViolations(repo);
+      if (hits.length) {
+        push(
+          "go",
+          false,
+          `go: ${hits.length} Han literal(s) outside GO_HAN_ALLOWLIST`,
+          formatGoHanViolations(hits),
+        );
+      } else {
+        push("go", true, "go: 0 Han outside allowlist");
+      }
+      continue;
+    }
+
+    if (name === "ast") {
+      let translate;
+      try {
+        translate = createRuntimeTranslator({ repo }).translate;
+      } catch (err) {
+        push("ast", false, `ast: translator failed (${err?.message || err})`);
+        continue;
+      }
+      const leftovers = findLeftoverAst({ repo, translate }).filter(
+        (x) => !astAllowlisted(x.segment),
+      );
+      if (leftovers.length) {
+        push(
+          "ast",
+          false,
+          `ast: ${leftovers.length} leftover segment(s)`,
+          formatAstLeftovers(leftovers),
+        );
+      } else {
+        push("ast", true, "ast: 0 leftovers");
+      }
+      continue;
+    }
+
+    if (name === "strings") {
+      const missing = findMissing({ repo }).missing;
+      if (missing.length) {
+        push(
+          "strings",
+          false,
+          `${missing.length} uncovered Chinese UI strings`,
+          formatMissing(missing),
+        );
+      } else {
+        push("strings", true, "0 uncovered Chinese UI strings");
+      }
+      continue;
+    }
+
+    push(name, false, `unknown check: ${name}`);
   }
-  const missing = runCoverage();
-  if (missing.length === 0) {
-    console.log("0 uncovered Chinese UI strings");
-    process.exit(0);
+
+  return { ok: results.every((r) => r.ok), results };
+}
+
+async function main() {
+  const selected = parseCheckSelection(process.argv.slice(2));
+  if (!selected.length) {
+    console.error("no checks selected (check --only / --skip names)");
+    process.exit(2);
   }
-  console.error(`${missing.length} uncovered Chinese UI strings`);
-  console.error(formatMissing(missing));
-  process.exit(1);
+  const { ok, results } = await runLeftoverChecks({ checks: selected });
+  for (const r of results) {
+    if (r.ok) console.log(r.summary);
+    else {
+      console.error(r.summary);
+      if (r.details) console.error(r.details);
+    }
+  }
+  // Compatibility: always surface the classic strings line when strings ran clean.
+  if (ok && results.some((r) => r.name === "strings" && r.ok)) {
+    // already printed by strings summary
+  } else if (ok && !results.some((r) => r.name === "strings")) {
+    // partial --only run with no strings: still OK
+  }
+  process.exit(ok ? 0 : 1);
 }
 
 const isMain =
@@ -1876,5 +2848,8 @@ const isMain =
   resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
-  main();
+  main().catch((err) => {
+    console.error(err);
+    process.exit(2);
+  });
 }

@@ -635,7 +635,8 @@ async function deleteProjectAdmin(projectId){
 async function deleteProjectRepository(repoId){
   const repo=(state.data.repositories||[]).find(r=>r.id===repoId);if(!repo)return;
   const project=(state.data.projects||[]).find(p=>p.id===repo.projectId),isDefault=project?.defaultRepositoryId===repo.id;
-  const ok=await afConfirm({title:'删除关联仓库',message:`确定删除仓库「${repo.name||repo.gongfengProjectId||repo.id}」吗？已在执行中的 LOOP 不受影响，该操作不可恢复。${isDefault?'\n\n这是当前的默认仓库，删除后默认仓库将变为「暂未绑定」。':''}`,danger:true,confirmText:'确定删除'});
+  const repoLabel=repo.name||repo.gongfengProjectId||repo.id;
+  const ok=await afConfirm({title:'删除关联仓库',message:lfT(`确定删除仓库「${repoLabel}」吗？已在执行中的 LOOP 不受影响，该操作不可恢复。`,`Delete repository “${repoLabel}? Running LOOPs are unaffected; this cannot be undone.`, `Xác nhận xóa kho “${repoLabel}”? LOOP đang thực thi không bị ảnh hưởng; thao tác này không thể hoàn tác.`)+(isDefault?lfT('\n\n这是当前的默认仓库，删除后默认仓库将变为「暂未绑定」。','\n\nThis is the current default repository; after deletion the default becomes “Unbound”.','\n\nĐây là kho mặc định hiện tại; sau khi xóa, mặc định sẽ thành “Chưa gắn”.'):''),danger:true,confirmText:'确定删除'});
   if(!ok)return;
   try{
     captureProjectAdminForm();

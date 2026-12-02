@@ -230,7 +230,7 @@ function evoChangeState(p){
   if(!p)return {label:'修改状态待读取',tone:'',note:'打开详情查看关联修改'};
   if(p.status==='rolled_back'||p.watch?.status==='rolled_back')return {label:'已回滚',tone:'',note:'此修改已撤回，不代表当前正文'};
   if(p.status==='released')return {label:p.releasedVersion?`已发布 v${p.releasedVersion}`:'已发布',tone:p.watch?.status==='degraded'?'err':'ok',note:p.watch?.status==='degraded'?'发布后表现变差，建议检查':p.watch?.status==='watching'?'正在观察后续运行':'当前是否仍生效请看版本'};
-  if(p.status==='canary')return {label:p.canary?.status==='passed'?'试用通过 · 待全量':'小范围试用中',tone:'warn',note:`${p.canary?.percent||'?'}% 新运行使用修改稿，尚未全量`};
+  if(p.status==='canary')return {label:p.canary?.status==='passed'?'试用通过 · 待全量':'小范围试用中',tone:'warn',note:lfT(`${p.canary?.percent||'?'}% 新运行使用修改稿，尚未全量`,`${p.canary?.percent||'?'}% of new runs use the revision; not fully rolled out yet`,`${p.canary?.percent||'?'}% lần chạy mới dùng bản sửa, chưa phát hành toàn bộ`)};
   if(p.status==='pending')return {label:'待你确认',tone:'warn',note:'修改稿未发布；先看修改与验证结果'};
   if(p.status==='validating')return {label:'验证中',tone:'info',note:`历史运行 ${p.summary?.finished||0}/${p.summary?.total||0} · 尚未发布`};
   if(p.status==='drafting')return {label:'正在生成修改',tone:'info',note:'正在改写正文，尚未发布'};
@@ -580,7 +580,7 @@ function evoFindingStats(r){
   const {f,c}=r,t=f.triage;
   const stats=`<div><b>${c.count||0}</b><small>本类出现次数</small></div><div><b>${c.runs||0}</b><small>本类受影响运行</small></div>`;
   if(!t)return `<div class="evo-finding-stats">${stats}<p>旧版诊断，请重新诊断以补全记录与统计。</p></div>`;
-  return `<div class="evo-finding-stats">${stats}<div><b>${evoPct(t.probWorse)}</b><small>所属资产比平均差的概率</small></div><details class="evo-how"><summary>资产问题率 ${evoPct(t.rate)} · 项目平均 ${evoPct(t.baselineRate)} · 怎么算的</summary><p>这是该资产所有问题的综合判定，不是当前报错的独立概率。${escapeHTML(t.reason||'')}。Beta-Binomial 先验强度为 10 次运行，旧运行每 7 天权重减半，返工按半次计。</p><p>当前版本 ${t.runs} 次运行；90% 区间 ${evoPct(t.rateLow)}–${evoPct(t.rateHigh)}。${t.staleRuns?`另有 ${t.staleRuns} 次运行用的是旧版本，没有计入。`:''}</p></details></div>`;
+  return `<div class="evo-finding-stats">${stats}<div><b>${evoPct(t.probWorse)}</b><small>所属资产比平均差的概率</small></div><details class="evo-how"><summary>资产问题率 ${evoPct(t.rate)} · 项目平均 ${evoPct(t.baselineRate)} · 怎么算的</summary><p>这是该资产所有问题的综合判定，不是当前报错的独立概率。${escapeHTML(t.reason||'')}。Beta-Binomial 先验强度为 10 次运行，旧运行每 7 天权重减半，返工按半次计。</p><p>${lfT(`当前版本 ${t.runs} 次运行；90% 区间 ${evoPct(t.rateLow)}–${evoPct(t.rateHigh)}。`,`Current version ${t.runs} runs; 90% interval ${evoPct(t.rateLow)}–${evoPct(t.rateHigh)}.`,`Phiên bản hiện tại ${t.runs} lần chạy; khoảng 90% ${evoPct(t.rateLow)}–${evoPct(t.rateHigh)}.`)}${t.staleRuns?lfT(`另有 ${t.staleRuns} 次运行用的是旧版本，没有计入。`,`Another ${t.staleRuns} runs used an older version and are not counted.`,`Còn ${t.staleRuns} lần chạy dùng phiên bản cũ nên không được tính.`):''}</p></details></div>`;
 }
 function evoMountDetail(title,openerKey,row=null){
   evoCloseFinding(false);if(evoDrawerOwned())evoDrawerClose();
@@ -1290,7 +1290,7 @@ async function evoDiagnose(btn){
   try{
     const res=await api('/api/evolution/diagnose',{method:'POST',body:JSON.stringify({projectId:pid})});
     const fix=(res.findings||[]).filter(f=>f.triage?.verdict==='fix').length;
-    toast(`诊断完成：${res.runs||0} 次运行，${(res.findings||[]).length} 个问题，其中 ${fix} 个值得修复${res.archived?`，自动归档 ${res.archived} 个`:''}`,'ok');
+    toast(lfT(`诊断完成：${res.runs||0} 次运行，${(res.findings||[]).length} 个问题，其中 ${fix} 个值得修复${res.archived?`，自动归档 ${res.archived} 个`:''}`,`Diagnosis done: ${res.runs||0} runs, ${(res.findings||[]).length} issues, ${fix} worth fixing${res.archived?`, auto-archived ${res.archived}`:''}`,`Chẩn đoán xong: ${res.runs||0} lần chạy, ${(res.findings||[]).length} vấn đề, trong đó ${fix} đáng sửa${res.archived?`, tự lưu trữ ${res.archived}`:''}`),'ok');
     if(pid===evoProjectId()){evo.lastCheck={projectId:pid,runs:res.runs||0,findings:(res.findings||[]).length,at:new Date().toISOString()};evo.selected.clear();await evoAfterChange()}
   }catch(err){if(pid===evoProjectId()){evo.checkError=err.message;if(!evo.modal)evoRender()}toast(err.message,'err')}
   finally{evo.diagnosing=false;evoHomeSyncChecking();if(btn?.isConnected)btn.disabled=false}

@@ -389,7 +389,13 @@ export default function ArtifactPanel({
           <strong>{artifact.name}</strong>
           <small>
             {target
-              ? `${artifact.kind === "sop" ? "LOOP" : "角色"} · ${artifact.asset?.status === "published" ? "已发布" : "已保存"}`
+              ? artifact.kind === "sop"
+                ? artifact.asset?.status === "published"
+                  ? "LOOP · 已发布"
+                  : "LOOP · 已保存"
+                : artifact.asset?.status === "published"
+                  ? "角色 · 已发布"
+                  : "角色 · 已保存"
               : artifact.source}
             {artifact.size
               ? ` · ${artifact.size < 1024 ? `${artifact.size} B` : `${Math.ceil(artifact.size / 1024)} KB`}`

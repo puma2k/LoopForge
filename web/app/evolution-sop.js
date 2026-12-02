@@ -667,7 +667,7 @@ function evoSOPCalloutHTML(d) {
     return `<div class="evo-sop-callout is-gray" role="status">
       <div>
         <strong>正在灰度验证（${c.percent || 50}% 流量 · 候选 ${escapeHTML(nextVer)}）</strong>
-        <p>对照组 ${ctrlRuns} 次 · 候选组 ${candRuns} 次（目标每组 ≥${c.minRuns || 5} 次）${c.verdict ? ` · ${escapeHTML(c.verdict)}` : ''}。${ready ? '点击发布后生效并开启下一轮统计。' : '达到通过条件后可全量发布并开启下一轮统计。'}</p>
+        <p>${lfT(`对照组 ${ctrlRuns} 次 · 候选组 ${candRuns} 次（目标每组 ≥${c.minRuns || 5} 次）`,`Control ${ctrlRuns} · candidate ${candRuns} (target ≥${c.minRuns || 5} each)`,`Nhóm đối chứng ${ctrlRuns} · nhóm ứng viên ${candRuns} (mục tiêu ≥${c.minRuns || 5} mỗi nhóm)`)}${c.verdict ? ` · ${escapeHTML(c.verdict)}` : ''}。${ready ? lfT('点击发布后生效并开启下一轮统计。','Click publish to apply and start the next stats round.','Nhấp phát hành để áp dụng và mở vòng thống kê tiếp.') : lfT('达到通过条件后可全量发布并开启下一轮统计。','After pass criteria are met you can fully publish and start the next stats round.','Đạt điều kiện thì phát hành toàn bộ và mở vòng thống kê tiếp.')}</p>
       </div>
       <div class="evo-sop-callout-actions">
         <button type="button" class="kb-btn quiet small" data-evo-sop-stop-gray="${escapeHTML(p.id)}">停止灰度</button>
@@ -1151,7 +1151,7 @@ function evoSOPChangeTabHTML(view, d) {
           <div class="evo-sop-problem-head">
             ${badgeText ? kbBadge(escapeHTML(badgeText), badgeTone) : ''}
             <b>${escapeHTML(item.title)}</b>
-            <span class="evo-sop-problem-hits">出现 ${item.hits || 1} 次${item.runs ? ` · ${item.runs} 次运行` : ''}</span>
+            <span class="evo-sop-problem-hits">${lfT(`出现 ${item.hits || 1} 次`,`Seen ${item.hits || 1} times`,`Xuất hiện ${item.hits || 1} lần`)}${item.runs ? lfT(` · ${item.runs} 次运行`,` · ${item.runs} runs`,` · ${item.runs} lần chạy`) : ''}</span>
           </div>
           ${item.detail ? `<p>${escapeHTML(item.detail)}</p>` : ''}
           ${item.fix ? `<p class="evo-sop-problem-fix">对应优化：${escapeHTML(item.fix)}</p>` : ''}

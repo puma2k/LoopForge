@@ -207,6 +207,52 @@ describe("i18n runtime VI apply", () => {
     }
   });
 
+  it("translates open shadow text + placeholder + aria-label, including later nodes", async () => {
+    const { window, document } = await viPage(
+      "<!doctype html><html><body></body></html>",
+    );
+    try {
+      assert.equal(typeof window.lfI18nObserve, "function");
+      const probe = "提示词";
+      const expect = window.lfTranslate(probe);
+      assert.equal(HAN.test(expect), false, expect);
+
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const shadow = host.attachShadow({ mode: "open" });
+      const span = document.createElement("span");
+      span.textContent = probe;
+      const input = document.createElement("input");
+      input.setAttribute("placeholder", probe);
+      input.setAttribute("aria-label", probe);
+      shadow.append(span, input);
+      await new Promise((r) => window.setTimeout(r, 0));
+      if (HAN.test(span.textContent || "")) window.lfI18nObserve(shadow);
+      await new Promise((r) => window.setTimeout(r, 0));
+
+      assert.equal(span.textContent, expect);
+      assert.equal(input.getAttribute("placeholder"), expect);
+      assert.equal(input.getAttribute("aria-label"), expect);
+
+      const later = document.createElement("span");
+      later.textContent = probe;
+      shadow.appendChild(later);
+      await new Promise((r) => window.setTimeout(r, 0));
+      if (HAN.test(later.textContent || "")) window.lfI18nObserve(shadow);
+      await new Promise((r) => window.setTimeout(r, 0));
+      assert.equal(later.textContent, expect);
+
+      const frag = document.createDocumentFragment();
+      const closed = document.createElement("span");
+      closed.textContent = probe;
+      frag.appendChild(closed);
+      window.lfI18nObserve(frag);
+      assert.equal(closed.textContent, expect);
+    } finally {
+      window.close();
+    }
+  });
+
   it("translates SOP evolution trend chrome + version drawer sample HTML", async () => {
     const html = `<!doctype html><html><body>
       <section id="evoSopSample">

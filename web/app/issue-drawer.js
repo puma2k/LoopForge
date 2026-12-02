@@ -456,7 +456,7 @@ async function retryIssueClarificationWriteBack(){
     if(idx>=0)state.data.issues[idx]=updated;
     renderIssueDetailTab();
     renderIssues();
-    toast(updated.clarification?.writeBackStatus==='succeeded'?'已写回原单评论，现在可以触发需求了！':updated.clarification?.writeBackStatus==='pending'?'结论已保存，尚未写回原单':`写回仍未成功：${updated.clarification?.writeBackError||'未知错误'}`,updated.clarification?.writeBackStatus==='succeeded'?'ok':'err');
+    toast(updated.clarification?.writeBackStatus==='succeeded'?'已写回原单评论，现在可以触发需求了！':updated.clarification?.writeBackStatus==='pending'?'结论已保存，尚未写回原单':lfT(`写回仍未成功：${updated.clarification?.writeBackError||'未知错误'}`,`Write-back still failed: ${updated.clarification?.writeBackError||'unknown error'}`,`Ghi lại vẫn thất bại: ${updated.clarification?.writeBackError||'Không rõ lỗi'}`),updated.clarification?.writeBackStatus==='succeeded'?'ok':'err');
   }catch(e){toast(e.message,'err')}
 }
 async function closeIssueById(issueId){
@@ -975,7 +975,7 @@ function operationsPane(issue){
 }
 function activityPane(issue,data){
   const comments=data.comments||[],task=data.task,run=data.run;
-  const commentHtml=comments.slice().reverse().map(c=>`<div class="comment-row"><div class="muted">${c.authorType==='agent'?'Agent':c.authorId||'成员'} · ${new Date(c.createdAt).toLocaleString()}</div><p>${escapeHTML(c.body)}</p></div>`).join('')||'<div class="detail-empty compact">暂无讨论</div>';
+  const commentHtml=comments.slice().reverse().map(c=>{const who=c.authorType==='agent'?'Agent':(c.authorId||lfT('成员','Member','Thành viên'));return `<div class="comment-row"><div class="muted">${who} · ${new Date(c.createdAt).toLocaleString()}</div><p>${escapeHTML(c.body)}</p></div>`}).join('')||'<div class="detail-empty compact">暂无讨论</div>';
   const items=[];
   for(const item of [task,data.deletionTask].filter((t,i,all)=>t&&all.findIndex(x=>x?.id===t.id)===i)){
     items.push({t:new Date(item.createdAt).getTime(),type:'task.created',label:item.id===data.deletionTask?.id?'阻止删除的任务':'创建任务',detail:`${taskStatusLabel(item.status)} · ${item.id}${item.agentId?' · '+item.agentId:''}`});
