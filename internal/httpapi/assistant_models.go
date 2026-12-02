@@ -308,18 +308,13 @@ func (h *assistantHandlers) models(c *gin.Context) {
 				}
 			}
 		}
-		var runnerLogin map[string]bool
-		if c.Query("schedule") == "1" {
-			projectID := strings.TrimSpace(c.Query("projectId"))
-			runnerLogin = make(map[string]bool)
-			for i := range catalog.Engines {
-				engine := catalog.Engines[i].ID
-				if scheduleLoginRunner(h.repo, user.ID, projectID, engine).ID != "" {
-					runnerLogin[engine] = true
-					catalog.Engines[i].Configured = true
-				}
-			}
-		}
+		// Account login on the caller's default execution machine counts as
+		// configured for every consumer of this catalog (chat, LOOP designer,
+		// schedule pickers). Previously only ?schedule=1 applied it, so a host
+		// without Claude hid the selector even when the bound runner had local
+		// Claude login. projectId narrows CanUseRunner the same way schedules do.
+		projectID := strings.TrimSpace(c.Query("projectId"))
+		runnerLogin := applyAssistantRunnerLogin(h.repo, user.ID, projectID, catalog.Engines)
 		models, pending := assistantEngineModels(c.Request.Context(), user, runnerLogin)
 		catalog.Models = append(catalog.Models, models...)
 		catalog.CursorModelsPending = pending

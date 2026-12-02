@@ -957,9 +957,11 @@ func TestExecutorModelsConfiguredMatchesRunTimeCredentials(t *testing.T) {
 		t.Fatalf("assistant models disagree for the shared key: %+v", engine)
 	}
 	check("runner login", login, map[string]availability{"codebuddy": {true, false}, "codex": {true, false}})
-	engines := assistantEngines(login, "?schedule=1")
-	if !engines[assistantEngineCodex].Configured || engines[assistantEngineClaude].Configured {
-		t.Fatalf("assistant models disagree for runner login: %+v", engines)
+	for _, query := range []string{"", "?schedule=1"} {
+		engines := assistantEngines(login, query)
+		if !engines[assistantEngineCodex].Configured || engines[assistantEngineClaude].Configured {
+			t.Fatalf("assistant models %q disagree for runner login: %+v", query, engines)
+		}
 	}
 	check("personal key with a shared key", personal, map[string]availability{"codebuddy": {true, false}, "codex": {true, true}})
 

@@ -125,7 +125,8 @@ export default function SopDesigner({ search = location.search, canvas = window.
     let revision = 0;
     const load = () => {
       const requested = ++revision;
-      api("/api/assistant/models")
+      const project = context.projectId ? `?projectId=${encodeURIComponent(context.projectId)}` : "";
+      api(`/api/assistant/models${project}`)
         .then((data) => current && requested === revision && setCatalog(data || {}))
         .catch((e) => current && requested === revision && setError(e.message));
     };
@@ -142,7 +143,7 @@ export default function SopDesigner({ search = location.search, canvas = window.
       current = false;
       window.removeEventListener("message", onCredentialsChanged);
     };
-  }, [canvas]);
+  }, [canvas, context.projectId]);
 
   const engine = engineOfModel(model, catalog.models);
   const engineList = useMemo(() => (catalog.engines || []).filter((item) =>

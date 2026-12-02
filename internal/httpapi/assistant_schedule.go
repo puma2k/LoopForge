@@ -332,6 +332,27 @@ func scheduleLoginRunner(r *repo.Store, userID int64, projectID, engine string) 
 	return machine
 }
 
+// applyAssistantRunnerLogin marks CLIs that the caller's default execution
+// machine can run with account login as configured, and returns that map for
+// model listing. Selectors (chat, LOOP designer) previously required a personal
+// API Key unless ?schedule=1 was set, so a host without Claude hid the CLI even
+// when the bound runner already had local login.
+func applyAssistantRunnerLogin(r *repo.Store, userID int64, projectID string, engines []assistantEngineOption) map[string]bool {
+	runnerLogin := make(map[string]bool)
+	if r == nil || userID <= 0 || len(engines) == 0 {
+		return runnerLogin
+	}
+	for i := range engines {
+		engine := engines[i].ID
+		if scheduleLoginRunner(r, userID, projectID, engine).ID == "" {
+			continue
+		}
+		runnerLogin[engine] = true
+		engines[i].Configured = true
+	}
+	return runnerLogin
+}
+
 func scheduleHasPersonalCredential(r *repo.Store, user domain.User, projectID, engine string) bool {
 	key, _ := assistantEngineCredential(user, engine)
 	return key != "" || scheduleLoginRunner(r, user.ID, projectID, engine).ID != ""

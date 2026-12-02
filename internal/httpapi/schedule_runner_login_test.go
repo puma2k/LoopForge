@@ -83,7 +83,15 @@ func testScheduleJobUsesSaversDefaultRunnerLogin(t *testing.T, cliEngine string)
 	for _, test := range []struct {
 		query string
 		want  bool
-	}{{"", false}, {"?schedule=1&projectId=workbench", true}, {"?schedule=1&projectId=platform", false}} {
+	}{
+		// Personal default with local login opens the selector even without
+		// ?schedule=1 (chat / LOOP designer). projectId still gates sharing.
+		{"", true},
+		{"?projectId=workbench", true},
+		{"?schedule=1&projectId=workbench", true},
+		{"?projectId=platform", false},
+		{"?schedule=1&projectId=platform", false},
+	} {
 		c, rec := workbenchContext(saver, http.MethodGet, "/api/assistant/models"+test.query, &bytes.Buffer{})
 		h.models(c)
 		var catalog assistantModelCatalog
@@ -93,8 +101,12 @@ func testScheduleJobUsesSaversDefaultRunnerLogin(t *testing.T, cliEngine string)
 		hasEngine := slices.ContainsFunc(catalog.Models, func(m assistantModel) bool {
 			return m.Engine == cliEngine
 		})
-		if rec.Code != http.StatusOK || hasEngine != test.want {
-			t.Fatalf("catalog %q lists keyless %s models = %v, status = %d", test.query, cliEngine, hasEngine, rec.Code)
+		engineConfigured := slices.ContainsFunc(catalog.Engines, func(e assistantEngineOption) bool {
+			return e.ID == cliEngine && e.Configured
+		})
+		if rec.Code != http.StatusOK || hasEngine != test.want || engineConfigured != test.want {
+			t.Fatalf("catalog %q lists keyless %s models=%v configured=%v, want %v, status=%d",
+				test.query, cliEngine, hasEngine, engineConfigured, test.want, rec.Code)
 		}
 	}
 
