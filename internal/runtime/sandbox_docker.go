@@ -942,8 +942,11 @@ func (s *dockerSandbox) start(ctx context.Context, mode dockerStartMode) error {
 		if relayNetwork != "" {
 			network = relayNetwork
 		}
-		args = append(args, "--add-host", "host.docker.internal:host-gateway")
 	}
+	// Git credential / conversation relays advertise host.docker.internal from the
+	// host. Docker Desktop resolves it natively; plain Docker Engine on Linux does
+	// not, so every docker sandbox needs this mapping (harmless on Desktop).
+	args = append(args, "--add-host", "host.docker.internal:host-gateway")
 	if network != "" {
 		args = append(args, "--network", network)
 	}
