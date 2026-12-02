@@ -36,13 +36,17 @@ func (h *notificationHandlers) access(c *gin.Context, projectID string, write bo
 		c.JSON(401, gin.H{"error": "Please log in first"})
 		return false
 	}
-	if h.isPlatformAdmin(c.Request) || project.OwnerID == user.ID {
+	if h.isPlatformAdmin(c.Request) || project.OwnerID == user.ID || (project.OwnerID == 0 && len(project.Members) == 0) {
 		return true
 	}
 	for _, member := range project.Members {
 		if member.UserID == user.ID && (!write || !strings.EqualFold(strings.TrimSpace(member.Role), "viewer")) {
 			return true
 		}
+	}
+	if !write {
+		c.JSON(404, gin.H{"error": projectNotFoundMessage})
+		return false
 	}
 	c.JSON(403, gin.H{"error": "You do not have notification management rights for this project"})
 	return false

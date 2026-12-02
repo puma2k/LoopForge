@@ -204,7 +204,7 @@ func TestWorkbenchReferencesAndUploads(t *testing.T) {
 	}
 	c, rec = cvAContext(t, http.MethodGet, "/api/assistant/references?projectId=missing", "", &viewer)
 	h.workbenchReferences(c)
-	if rec.Code != 403 {
+	if rec.Code != 404 {
 		t.Fatalf("forbidden refs=%d", rec.Code)
 	}
 

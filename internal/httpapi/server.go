@@ -236,7 +236,7 @@ func newWithNotifications(s *repo.Store, e *engine.Engine, syncSvc *tracker.Serv
 	if basicUser != "" && basicPass != "" {
 		g.Use(basicAuth(basicUser, basicPass))
 	}
-	g.Use(d.runWriteGuard(), d.assetWriteGuard())
+	g.Use(d.runWriteGuard(), d.assetWriteGuard(), d.projectReadGuard())
 
 	g.GET("/api/notification-bots", api.notifications.bots)
 	g.POST("/api/notification-bots", api.notifications.bots)
@@ -851,7 +851,15 @@ func (s *Server) bootstrap(c *gin.Context) {
 			break
 		}
 	}
-	mcpServers = domain.PublicMCPServers(withMarketIcons(visibleMCPServersForUser(mcpServers, currentUserID)))
+	projects = s.visibleProjects(c, projects)
+	repositories = s.filterRepositoriesByReadAccess(c, repositories)
+	agents = s.filterAgentsByReadAccess(c, agents)
+	rules = s.filterRulesByReadAccess(c, rules)
+	skills = s.filterSkillsByReadAccess(c, skills)
+	sandboxes = s.filterSandboxesByReadAccess(c, sandboxes)
+	workflows = s.filterWorkflowsByReadAccess(c, workflows)
+	scheduleJobs = s.filterScheduleJobsByReadAccess(c, scheduleJobs)
+	mcpServers = domain.PublicMCPServers(withMarketIcons(visibleMCPServersForUser(s.filterMCPServersByReadAccess(c, mcpServers), currentUserID)))
 	sharedModels := s.repo.SharedCodeBuddyModels()
 	sponsoredModel := ""
 	if len(sharedModels) > 0 {

@@ -4,6 +4,7 @@ Platform releases use `vX.Y.Z` tags and publish `ghcr.io/tencent/loopforge`. Loo
 
 ## Unreleased
 
+- Projects are private by default: signed-in non-members no longer see other teams' projects in lists, bootstrap, or nested reads; unreadable project ids return 404. Platform admins, owners, members (including viewers) and legacy ownerless open projects keep access. Join requests still work without leaking project details.
 - Main Bot project chats with two or more registered repositories can pick one repository (optional relative subfolder) so the conversation workspace checks out that repo and scopes the agent cwd and prompts to it. No pick keeps today's blank workspace.
 
 ## 0.4.3 — LOOP orchestration, execution machines and asset evolution

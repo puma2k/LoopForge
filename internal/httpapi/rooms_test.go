@@ -226,7 +226,7 @@ func TestRoomCreatesIssueAndDispatchesSOP(t *testing.T) {
 	if !ok {
 		t.Fatal("seed outsider")
 	}
-	requestJSONAuthed[map[string]any](t, h, outsider, http.MethodGet, "/api/rooms/"+closed.ID+"/messages", nil, http.StatusForbidden)
+	requestJSONAuthed[map[string]any](t, h, outsider, http.MethodGet, "/api/rooms/"+closed.ID+"/messages", nil, http.StatusNotFound)
 	requestJSONAuthed[map[string]any](t, h, outsider, http.MethodPost, "/api/rooms/"+closed.ID+"/messages", map[string]any{"body": "hi"}, http.StatusForbidden)
-	requestJSONAuthed[map[string]any](t, h, outsider, http.MethodGet, "/api/rooms?projectId=closed", nil, http.StatusForbidden)
+	requestJSONAuthed[map[string]any](t, h, outsider, http.MethodGet, "/api/rooms?projectId=closed", nil, http.StatusNotFound)
 }

@@ -415,6 +415,10 @@ func (h *roomsHandlers) roomAccess(c *gin.Context, projectID string, write bool)
 			return true
 		}
 	}
+	if !write {
+		c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+		return false
+	}
 	c.JSON(http.StatusForbidden, gin.H{"error": "You are not a member of the project and cannot access the collaboration group"})
 	return false
 }

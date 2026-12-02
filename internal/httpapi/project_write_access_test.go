@@ -77,10 +77,11 @@ func TestProjectContentWritesRequireMembership(t *testing.T) {
 		if _, err := s.UpdateUserCredentials(ownerUser.ID, repo.UserCredentialUpdate{CodexAPIKey: key, CodexModels: &models}); err != nil {
 			t.Fatal(err)
 		}
-		for _, cookie := range []*http.Cookie{other, viewer} {
-			if code := call(cookie, "GET", path, ""); code != 403 {
-				t.Fatalf("clarification catalog requires project write access: %d", code)
-			}
+		if code := call(other, "GET", path, ""); code != 404 {
+			t.Fatalf("non-member clarification catalog must hide the project: %d", code)
+		}
+		if code := call(viewer, "GET", path, ""); code != 403 {
+			t.Fatalf("clarification catalog requires project write access: %d", code)
 		}
 		w := request(member, "GET", path, "")
 		if w.Code != 200 || bytes.Contains(w.Body.Bytes(), []byte(key)) {

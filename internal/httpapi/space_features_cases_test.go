@@ -55,7 +55,7 @@ func TestSpaceFeaturesLifecycleAndAuthorization(t *testing.T) {
 	}{
 		{owner, http.MethodGet, "/api/spaces", nil, http.StatusBadRequest},
 		{owner, http.MethodGet, "/api/spaces?projectId=missing", nil, http.StatusNotFound},
-		{outsider, http.MethodGet, "/api/spaces?projectId=" + project.ID, nil, http.StatusForbidden},
+		{outsider, http.MethodGet, "/api/spaces?projectId=" + project.ID, nil, http.StatusNotFound},
 		{owner, http.MethodPost, "/api/spaces", "{", http.StatusBadRequest},
 		{owner, http.MethodPost, "/api/spaces", map[string]any{"projectId": project.ID, "title": strings.Repeat("界", 81)}, http.StatusBadRequest},
 		{owner, http.MethodPost, "/api/spaces", map[string]any{"projectId": project.ID, "title": "x", "summary": strings.Repeat("界", 4001)}, http.StatusBadRequest},
@@ -102,7 +102,7 @@ func TestSpaceFeaturesLifecycleAndAuthorization(t *testing.T) {
 		{owner, http.MethodGet, base, nil, http.StatusOK},
 		{viewer, http.MethodGet, base, nil, http.StatusOK},
 		{viewer, http.MethodPatch, base, map[string]any{"pinned": true}, http.StatusForbidden},
-		{outsider, http.MethodGet, base, nil, http.StatusForbidden},
+		{outsider, http.MethodGet, base, nil, http.StatusNotFound},
 		{owner, http.MethodPatch, base, "{", http.StatusBadRequest},
 		{owner, http.MethodPatch, base, map[string]any{"title": strings.Repeat("界", 81)}, http.StatusBadRequest},
 		{owner, http.MethodPatch, base, map[string]any{"title": " Updated ", "summary": " updated ", "pinned": true}, http.StatusOK},

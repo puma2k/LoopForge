@@ -430,8 +430,8 @@ func (h *assistantHandlers) workbenchReferences(c *gin.Context) {
 		return
 	}
 	project := strings.TrimSpace(c.Query("projectId"))
-	if !h.workbenchProjectAllowed(c, project, u.ID) {
-		c.JSON(403, gin.H{"error": "No access to this project"})
+	if !h.projectReadable(c, project) {
+		c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
 		return
 	}
 	out := []domain.AssistantReference{}

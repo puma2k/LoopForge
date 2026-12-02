@@ -98,7 +98,7 @@ func TestNotificationBotAPIAuthBindingAndSecrets(t *testing.T) {
 	if err != nil || storedSecret != "super-secret" {
 		t.Fatal("secret was not stored as plaintext")
 	}
-	if rsp = request("outsider", "GET", "/bots?projectId=notify-project", ""); rsp.Code != 403 {
+	if rsp = request("outsider", "GET", "/bots?projectId=notify-project", ""); rsp.Code != 404 {
 		t.Fatal("outsider read project bot")
 	}
 	if rsp = request("viewer", "GET", "/bots?projectId=notify-project", ""); rsp.Code != 200 || strings.Contains(rsp.Body.String(), "super-secret") {

@@ -60,6 +60,9 @@ func (h *runsHandlers) analytics(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "origin must be all, internal or external"})
 		return
 	}
+	if !h.restrictAnalyticsFilter(c, &filter) {
+		return
+	}
 	snap := h.repo.Analytics(filter)
 	if len(snap.DataErrors) > 0 {
 		c.JSON(503, gin.H{"error": snap.DataErrors[0]})
@@ -69,7 +72,22 @@ func (h *runsHandlers) analytics(c *gin.Context) {
 }
 
 func (h *runsHandlers) workflowMetrics(c *gin.Context) {
-	c.JSON(200, h.repo.WorkflowMetricsFor(c.Query("projectId")))
+	projectID := strings.TrimSpace(c.Query("projectId"))
+	if projectID != "" && !h.projectReadable(c, projectID) {
+		c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+		return
+	}
+	if projectID == "" {
+		if set, filter := h.readableProjectIDSet(c); filter {
+			var all []domain.WorkflowMetrics
+			for id := range set {
+				all = append(all, h.repo.WorkflowMetricsFor(id)...)
+			}
+			c.JSON(200, all)
+			return
+		}
+	}
+	c.JSON(200, h.repo.WorkflowMetricsFor(projectID))
 }
 
 func (h *runsHandlers) runs(c *gin.Context) {
@@ -84,6 +102,9 @@ func (h *runsHandlers) runs(c *gin.Context) {
 			}
 			filter.UserID = fmt.Sprint(user.ID)
 		}
+		if !h.restrictAnalyticsFilter(c, &filter) {
+			return
+		}
 		runs, err := h.repo.RunSummariesFor(filter, "")
 		if err != nil {
 			respond(c, err)
@@ -97,6 +118,7 @@ func (h *runsHandlers) runs(c *gin.Context) {
 			}
 			visible = append(visible, run)
 		}
+		visible = h.filterRunsByReadAccess(c, visible)
 		c.JSON(200, runSummaries(visible))
 		return
 	}

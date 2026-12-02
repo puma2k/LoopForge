@@ -45,9 +45,21 @@ func (h *assistantHandlers) listTasks(c *gin.Context) {
 		return
 	}
 	if projectID := strings.TrimSpace(c.Query("projectId")); projectID != "" {
+		if !h.projectReadable(c, projectID) {
+			c.JSON(404, gin.H{"error": projectNotFoundMessage})
+			return
+		}
 		filtered := make([]assistantTask, 0, len(items))
 		for _, item := range items {
 			if item.ProjectID == projectID {
+				filtered = append(filtered, item)
+			}
+		}
+		items = filtered
+	} else if set, limited := h.readableProjectIDSet(c); limited {
+		filtered := make([]assistantTask, 0, len(items))
+		for _, item := range items {
+			if item.ProjectID == "" || set[item.ProjectID] {
 				filtered = append(filtered, item)
 			}
 		}

@@ -44,7 +44,7 @@ func (h *catalogHandlers) canManageProjectRepositories(c *gin.Context, projectID
 
 func (h *catalogHandlers) repositories(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
-		c.JSON(200, domain.PublicRepositories(h.repo.Repositories()))
+		c.JSON(200, domain.PublicRepositories(h.filterRepositoriesByReadAccess(c, h.repo.Repositories())))
 		return
 	}
 	if c.Request.Method == http.MethodDelete {
@@ -325,7 +325,7 @@ func (h *catalogHandlers) saveRepository(c *gin.Context, v domain.Repository) {
 
 func (h *catalogHandlers) repository(c *gin.Context) {
 	repository, ok := h.repo.Repository(c.Param("id"))
-	if !ok {
+	if !ok || !h.projectReadable(c, repository.ProjectID) {
 		c.JSON(http.StatusNotFound, map[string]string{"error": "repository not found"})
 		return
 	}
@@ -334,8 +334,12 @@ func (h *catalogHandlers) repository(c *gin.Context) {
 
 func (h *catalogHandlers) agents(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
-		agents := h.repo.Agents()
+		agents := h.filterAgentsByReadAccess(c, h.repo.Agents())
 		if projectID := strings.TrimSpace(c.Query("projectId")); projectID != "" {
+			if !h.projectReadable(c, projectID) {
+				c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+				return
+			}
 			agents = filterAgentsForProject(agents, projectID)
 		}
 		c.JSON(200, agents)
@@ -703,8 +707,12 @@ func normalizeGlobalRule(st *repo.Store, v *domain.RuleDefinition) error {
 
 func (h *catalogHandlers) rules(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
-		items := h.repo.Rules()
+		items := h.filterRulesByReadAccess(c, h.repo.Rules())
 		if projectID := strings.TrimSpace(c.Query("projectId")); projectID != "" {
+			if !h.projectReadable(c, projectID) {
+				c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+				return
+			}
 			items = filterOwnedByProject(items, projectID, func(item domain.RuleDefinition) string { return item.ProjectID })
 		}
 		c.JSON(200, items)
@@ -759,8 +767,12 @@ func (h *catalogHandlers) rules(c *gin.Context) {
 }
 func (h *catalogHandlers) skills(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
-		items := h.repo.Skills()
+		items := h.filterSkillsByReadAccess(c, h.repo.Skills())
 		if projectID := strings.TrimSpace(c.Query("projectId")); projectID != "" {
+			if !h.projectReadable(c, projectID) {
+				c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+				return
+			}
 			items = filterOwnedByProject(items, projectID, func(item domain.SkillDefinition) string { return item.ProjectID })
 		}
 		c.JSON(200, items)
@@ -911,8 +923,12 @@ func (h *catalogHandlers) executors(c *gin.Context) {
 }
 func (h *catalogHandlers) sandboxes(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
-		items := h.repo.Sandboxes()
+		items := h.filterSandboxesByReadAccess(c, h.repo.Sandboxes())
 		if projectID := strings.TrimSpace(c.Query("projectId")); projectID != "" {
+			if !h.projectReadable(c, projectID) {
+				c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+				return
+			}
 			items = filterEnvironmentAssets(items, projectID, func(item domain.SandboxProfile) (string, bool) { return item.ProjectID, item.Shared })
 		}
 		c.JSON(200, items)
@@ -1003,7 +1019,11 @@ func (h *catalogHandlers) workflows(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
 		projectID := strings.TrimSpace(c.Query("projectId"))
 		needle := strings.ToLower(strings.TrimSpace(c.Query("q")))
-		all := h.repo.Workflows()
+		all := h.filterWorkflowsByReadAccess(c, h.repo.Workflows())
+		if projectID != "" && !h.projectReadable(c, projectID) {
+			c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+			return
+		}
 		if projectID == "" && needle == "" {
 			c.JSON(200, all)
 			return

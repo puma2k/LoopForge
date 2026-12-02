@@ -26,7 +26,7 @@ func (h *mcpHandlers) mcpServers(c *gin.Context) {
 		} else {
 			items = visibleMCPServersForUser(items, 0)
 		}
-		c.JSON(200, domain.PublicMCPServers(items))
+		c.JSON(200, domain.PublicMCPServers(h.filterMCPServersByReadAccess(c, items)))
 	case http.MethodDelete:
 		id := strings.TrimSpace(c.Query("id"))
 		server, ok := h.repo.MCPServer(id)

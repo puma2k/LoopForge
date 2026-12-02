@@ -302,6 +302,10 @@ func (h *assistantHandlers) session(c *gin.Context) {
 		ownerID, shared, err = h.conversationScope(c, id, "", "", current.ID)
 	}
 	if err != nil {
+		if err.Error() == projectNotFoundMessage {
+			c.JSON(404, gin.H{"error": projectNotFoundMessage})
+			return
+		}
 		c.JSON(403, gin.H{"error": err.Error()})
 		return
 	}
@@ -310,6 +314,10 @@ func (h *assistantHandlers) session(c *gin.Context) {
 		item, err := loadAssistantConversation(h.repo, ownerID, id)
 		if err != nil {
 			c.JSON(404, gin.H{"error": "Conversation not found"})
+			return
+		}
+		if item.ProjectID != "" && !h.projectReadable(c, item.ProjectID) {
+			c.JSON(404, gin.H{"error": projectNotFoundMessage})
 			return
 		}
 		if !item.Shared && !readOnly {

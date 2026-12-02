@@ -51,15 +51,18 @@ func (h *assistantHandlers) conversationScope(c *gin.Context, id, runID, project
 
 var errProjectConversationReadOnly = fmt.Errorf("You are not a member of this project, so you can only view this session; join the project to keep chatting")
 
-// conversationReadScope extends conversationScope for viewing: any signed-in
-// user may read an ordinary project conversation by link. Writing, continuing,
-// branching and attachments outside the transcript still use conversationScope.
+// conversationReadScope extends conversationScope for viewing. Project-bound
+// conversations stay readable only to callers who can read that project.
+// Writing, continuing, branching and attachments still use conversationScope.
 func (h *assistantHandlers) conversationReadScope(c *gin.Context, id string, userID int64) (owner int64, shared, readOnly bool, err error) {
 	owner, shared, err = h.conversationScope(c, id, "", "", userID)
 	if err == nil {
 		return owner, shared, false, nil
 	}
 	if s, ok := h.repo.ProjectAssistantSession(id); ok {
+		if !h.projectReadable(c, s.ProjectID) {
+			return 0, false, false, fmt.Errorf("%s", projectNotFoundMessage)
+		}
 		return s.UserID, true, true, nil
 	}
 	return 0, false, false, err
@@ -80,8 +83,8 @@ func (h *assistantHandlers) runConversation(c *gin.Context) {
 		c.JSON(403, gin.H{"error": "Run is not bound to a project; cannot create a shared session"})
 		return
 	}
-	if !h.workbenchProjectAllowed(c, project, user.ID) {
-		c.JSON(403, gin.H{"error": "No access to this project"})
+	if !h.projectReadable(c, project) {
+		c.JSON(404, gin.H{"error": projectNotFoundMessage})
 		return
 	}
 	title := r.WorkflowSnapshot.Name

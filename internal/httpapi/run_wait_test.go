@@ -57,7 +57,7 @@ func TestWaitRunReadsOutcomeAndChecksAccess(t *testing.T) {
 		path string
 		code int
 	}{
-		{other, "/api/runs/sop-running/wait", http.StatusForbidden},
+		{other, "/api/runs/sop-running/wait", http.StatusNotFound},
 		{owner, "/api/runs/missing/wait", http.StatusNotFound},
 		{owner, "/api/runs/sop-running/wait?timeoutSec=26", http.StatusBadRequest},
 	} {

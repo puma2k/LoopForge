@@ -106,15 +106,10 @@ func (h *evolutionHandlers) requireProjectReader(c *gin.Context, projectID strin
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Please log in first"})
 		return false
 	}
-	if p.OwnerID == 0 || p.OwnerID == user.ID {
+	if workbenchProjectAllowsUser(p, user.ID, false) {
 		return true
 	}
-	for _, member := range p.Members {
-		if member.UserID == user.ID {
-			return true
-		}
-	}
-	c.JSON(http.StatusForbidden, gin.H{"error": "Only project members can view the RSI workbench for this project"})
+	c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
 	return false
 }
 

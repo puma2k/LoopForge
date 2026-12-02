@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"agentflow/internal/domain"
 	"agentflow/internal/knowledge"
@@ -29,6 +30,14 @@ func (h *knowledgeHandlers) actor(r *http.Request) string {
 		return user.LoginName
 	}
 	return "local"
+}
+
+func (h *knowledgeHandlers) requireKnowledgeProject(c *gin.Context, projectID string) bool {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return true
+	}
+	return h.requireProjectReadable(c, projectID)
 }
 
 // render writes value on success or the mapped error otherwise.
@@ -94,6 +103,9 @@ func (h *knowledgeHandlers) check(c *gin.Context) {
 
 // Route: g.GET("/api/knowledge/sources", h.sources)
 func (h *knowledgeHandlers) sources(c *gin.Context) {
+	if !h.requireKnowledgeProject(c, c.Query("projectId")) {
+		return
+	}
 	list, err := h.svc.Sources(c.Request.Context(), c.Query("projectId"))
 	render(c, list, err)
 }
@@ -108,12 +120,18 @@ func (h *knowledgeHandlers) search(c *gin.Context) {
 	if !decode(c, &input) {
 		return
 	}
+	if !h.requireKnowledgeProject(c, input.ProjectID) {
+		return
+	}
 	out, err := h.svc.Search(c.Request.Context(), input.ProjectID, input.Query, input.Sources)
 	render(c, out, err)
 }
 
 // Route: g.GET("/api/knowledge/document", h.document)
 func (h *knowledgeHandlers) document(c *gin.Context) {
+	if !h.requireKnowledgeProject(c, c.Query("projectId")) {
+		return
+	}
 	start, _ := strconv.Atoi(c.Query("start"))
 	end, _ := strconv.Atoi(c.Query("end"))
 	doc, err := h.svc.Document(c.Request.Context(), c.Query("projectId"), c.Query("source"), c.Query("path"), start, end)
@@ -123,18 +141,29 @@ func (h *knowledgeHandlers) document(c *gin.Context) {
 // Route: g.GET("/api/knowledge/usage", h.usage)
 func (h *knowledgeHandlers) usage(c *gin.Context) {
 	projectID := c.Query("projectId")
+	if !h.requireKnowledgeProject(c, projectID) {
+		return
+	}
 	agents, total := h.svc.Usage(projectID)
 	activity := make([]knowledgeActivity, 0)
+	set, limited := h.readableProjectIDSet(c)
 	for _, item := range h.activity.recent() {
-		if projectID == "" || item.ProjectID == projectID {
-			activity = append(activity, item)
+		if projectID != "" && item.ProjectID != projectID {
+			continue
 		}
+		if limited && item.ProjectID != "" && !set[item.ProjectID] {
+			continue
+		}
+		activity = append(activity, item)
 	}
 	c.JSON(http.StatusOK, gin.H{"agents": agents, "totalAgents": total, "activity": activity})
 }
 
 // Route: g.GET("/api/knowledge/candidates", h.candidates)
 func (h *knowledgeHandlers) candidates(c *gin.Context) {
+	if !h.requireKnowledgeProject(c, c.Query("projectId")) {
+		return
+	}
 	c.JSON(http.StatusOK, h.svc.Candidates(c.Query("projectId")))
 }
 
@@ -143,7 +172,24 @@ func (h *knowledgeHandlers) candidates(c *gin.Context) {
 //	g.POST("/api/knowledge/submissions", h.submissions)
 func (h *knowledgeHandlers) submissions(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
-		c.JSON(http.StatusOK, h.svc.Submissions(c.Query("projectId"), c.Query("status")))
+		projectID := c.Query("projectId")
+		if !h.requireKnowledgeProject(c, projectID) {
+			return
+		}
+		items := h.svc.Submissions(projectID, c.Query("status"))
+		if projectID == "" {
+			set, limited := h.readableProjectIDSet(c)
+			if limited {
+				filtered := items[:0]
+				for _, item := range items {
+					if item.ProjectID == "" || set[item.ProjectID] {
+						filtered = append(filtered, item)
+					}
+				}
+				items = filtered
+			}
+		}
+		c.JSON(http.StatusOK, items)
 		return
 	}
 	var input knowledge.SubmissionInput
@@ -163,6 +209,9 @@ func (h *knowledgeHandlers) submission(c *gin.Context) {
 	switch c.Request.Method {
 	case http.MethodGet:
 		item, err := h.svc.Submission(id)
+		if err == nil && !h.requireKnowledgeProject(c, item.ProjectID) {
+			return
+		}
 		render(c, item, err)
 	case http.MethodDelete:
 		respond(c, h.svc.Delete(id))

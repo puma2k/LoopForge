@@ -18,7 +18,7 @@ type projectsHandlers struct{ *deps }
 func (h *projectsHandlers) projects(c *gin.Context) {
 	r := c.Request
 	if r.Method == http.MethodGet {
-		c.JSON(200, domain.PublicProjects(h.repo.Projects()))
+		c.JSON(200, domain.PublicProjects(h.visibleProjects(c, h.repo.Projects())))
 		return
 	}
 	if r.Method == http.MethodPut || r.Method == http.MethodPost {
@@ -215,7 +215,7 @@ func (h *projectsHandlers) applyProjectPlaybook(project *domain.Project) error {
 
 func (h *projectsHandlers) project(c *gin.Context) {
 	project, ok := h.repo.Project(c.Param("id"))
-	if !ok {
+	if !ok || !h.projectReadable(c, project.ID) {
 		c.JSON(http.StatusNotFound, map[string]string{"error": "project not found"})
 		return
 	}

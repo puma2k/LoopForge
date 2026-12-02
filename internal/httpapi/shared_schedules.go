@@ -26,7 +26,7 @@ func (h *scheduleHandlers) scheduleProjectAllowed(r *http.Request, id string, wr
 		// only platform admins manage those.
 		return h.isPlatformAdmin(r)
 	}
-	if h.isPlatformAdmin(r) || project.OwnerID == user.ID {
+	if h.isPlatformAdmin(r) || project.OwnerID == user.ID || (!write && project.OwnerID == 0 && len(project.Members) == 0) {
 		return true
 	}
 	for _, member := range project.Members {
@@ -39,6 +39,10 @@ func (h *scheduleHandlers) scheduleProjectAllowed(r *http.Request, id string, wr
 func (h *scheduleHandlers) requireScheduleProject(c *gin.Context, id string, write bool) bool {
 	if h.scheduleProjectAllowed(c.Request, id, write) {
 		return true
+	}
+	if !write {
+		c.JSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+		return false
 	}
 	c.JSON(http.StatusForbidden, gin.H{"error": "There is no access to scheduled tasks for this project"})
 	return false

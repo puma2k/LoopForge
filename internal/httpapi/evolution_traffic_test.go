@@ -59,9 +59,8 @@ func TestEvolutionTrafficEndpointRejectsViewerAndForeignProject(t *testing.T) {
 	p := env.seedPendingProposal(t, "traffic-permissions")
 	path := "/api/evolution/proposals/" + p.ID
 	requestJSONAuthed[domain.EvoProposal](t, env.router, env.user, http.MethodPost, path+"/approve", map[string]any{"mode": "canary", "percent": 50}, http.StatusOK)
-	for _, user := range []domain.User{viewer, outsider} {
-		requestJSONAuthed[map[string]any](t, env.router, user, http.MethodPost, path+"/canary/traffic", map[string]any{"percent": 25}, http.StatusForbidden)
-	}
+	requestJSONAuthed[map[string]any](t, env.router, viewer, http.MethodPost, path+"/canary/traffic", map[string]any{"percent": 25}, http.StatusForbidden)
+	requestJSONAuthed[map[string]any](t, env.router, outsider, http.MethodPost, path+"/canary/traffic", map[string]any{"percent": 25}, http.StatusNotFound)
 	stored, _ := env.store.EvoProposal(p.ID)
 	if stored.Canary.Percent != 50 {
 		t.Fatal("unauthorized traffic adjustment was persisted")
