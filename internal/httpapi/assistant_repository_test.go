@@ -185,6 +185,25 @@ func TestConversationRepositoryPromptAndOpenNotice(t *testing.T) {
 	if !strings.Contains(system, "scoped to repository frontend") {
 		t.Fatalf("system prompt missing scope: %s", system)
 	}
+	for _, banned := range []string{
+		"The current directory is the workspace root",
+		"prepare every configured repo from the project catalog",
+		"blank writable directory",
+		"Run git clone with the user-provided URL or a catalog cloneUrl",
+	} {
+		if strings.Contains(system, banned) {
+			t.Fatalf("scoped system prompt still contains blank/clone guidance %q", banned)
+		}
+	}
+	blankSystem := h.assistantWorkspaceSystemPromptFor(&AgentToolSession{ProjectID: s.ProjectID})
+	for _, required := range []string{
+		"The current directory is the workspace root",
+		"prepare every configured repo from the project catalog",
+	} {
+		if !strings.Contains(blankSystem, required) {
+			t.Fatalf("blank system prompt lost %q", required)
+		}
+	}
 	prompt, _, err := h.workspaceRepositoryPrompt(s, t.TempDir(), "", 0)
 	if err != nil || !strings.Contains(prompt, "out of scope") || strings.Contains(prompt, workspaceRepositoryHeading) {
 		t.Fatalf("scoped catalog prompt = %q err=%v", prompt, err)

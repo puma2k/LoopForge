@@ -24,10 +24,30 @@ import (
 // its own git using the requester's Git credentials.
 const workspaceOpenSchema = `{"type":"object","properties":{"sandboxProfileId":{"type":"string","maxLength":128,"description":"Runtime environment (sandbox profile) id; open or switch back to this conversation's own workspace in that environment. Omit to keep the current workspace environment (if none, use session settings, the preferred environment from AI assistant settings, or generic-docker). When workspaceRunId attaches an existing workspace/LOOP, keep that run's frozen sandbox—do not pass a different sandboxProfileId"},"workspaceRunId":{"type":"string","maxLength":128,"description":"Optional: same-project LOOP run id (or a workspace id this conversation opened before) to attach directly. Must be on the same execution machine as this conversation: binds and operates that original workspace (including unpushed changes and intermediate artifacts; after edits you can return to the LOOP to rerun later nodes or continue; reclaimed workspaces restore from snapshot; a child LOOP resolves to the parent workspace). Omit for everyday continuation of the current workspace or when only switching this conversation's own environment"}},"additionalProperties":false}`
 
+const workspaceOpenDescPrefix = `Enter workspace mode: open this conversation's workspace in the given runtime environment (sandbox profile), or attach directly to a same-project LOOP run's original workspace, then work with CLI-native file, patch, and command tools. Call when you need to view or edit code, run commands, build, or access GitHub/GitLab (inspect PR/MR, open PR/MR, merge, comment, etc.). `
+
+const workspaceOpenDescBlankBody = `A newly opened ordinary workspace is a blank writable directory for creating files, running commands, and preview. For existing repos, git clone, create branches, commit, push, and open PR/MR yourself. `
+
+const workspaceOpenDescSuffix = `To continue a historical/paused LOOP's original workspace from an ordinary new conversation (keeping unpushed changes and artifacts, and allowing return to that LOOP to rerun nodes or continue), pass workspaceRunId to attach (must be on the same execution machine as this conversation; reclaimed snapshots restore automatically; deleting this conversation does not delete a borrowed LOOP workspace). The platform has configured Git with this turn's speaker credentials (HTTPS auto-auth for configured hosts; SSH uses the personal SSH key); gh and glab get tokens per repo host (install them if missing); for other APIs that need tokens, use git credential fill per host. Never print, echo, or write any token. A conversation has one active workspace at a time: omit args or pass the same environment to keep the current workspace; a different sandboxProfileId switches; the previous workspace unbinds and is snapshotted then reclaimed when idle. When the result is handoff=true, reply with only "OK." and end this phase—the platform resumes the same native session in the workspace. GitHub PRs or GitLab MRs opened in a project conversation are registered to the issue and tracked for merge at turn end. Sub-agents cannot call this tool.`
+
+func workspaceOpenScopedBody(scope *conversationRepositoryScope) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "This conversation scopes a newly opened ordinary workspace to repository %s (id %s) checked out at its directory; work only inside it and do not clone other repositories. ", scope.Name, scope.ID)
+	return b.String()
+}
+
+func workspaceOpenDescription(scope *conversationRepositoryScope) string {
+	body := workspaceOpenDescBlankBody
+	if scope != nil {
+		body = workspaceOpenScopedBody(scope)
+	}
+	return workspaceOpenDescPrefix + body + workspaceOpenDescSuffix
+}
+
 func workspaceOpenDescriptor() agentToolDescriptor {
 	return agentToolDescriptor{
 		Name:        "workbench_workspace_open",
-		Description: "Enter workspace mode: open this conversation's workspace in the given runtime environment (sandbox profile), or attach directly to a same-project LOOP run's original workspace, then work with CLI-native file, patch, and command tools. Call when you need to view or edit code, run commands, build, or access GitHub/GitLab (inspect PR/MR, open PR/MR, merge, comment, etc.). A newly opened ordinary workspace is a blank writable directory for creating files, running commands, and preview. For existing repos, git clone, create branches, commit, push, and open PR/MR yourself. To continue a historical/paused LOOP's original workspace from an ordinary new conversation (keeping unpushed changes and artifacts, and allowing return to that LOOP to rerun nodes or continue), pass workspaceRunId to attach (must be on the same execution machine as this conversation; reclaimed snapshots restore automatically; deleting this conversation does not delete a borrowed LOOP workspace). The platform has configured Git with this turn's speaker credentials (HTTPS auto-auth for configured hosts; SSH uses the personal SSH key); gh and glab get tokens per repo host (install them if missing); for other APIs that need tokens, use git credential fill per host. Never print, echo, or write any token. A conversation has one active workspace at a time: omit args or pass the same environment to keep the current workspace; a different sandboxProfileId switches; the previous workspace unbinds and is snapshotted then reclaimed when idle. When the result is handoff=true, reply with only \"OK.\" and end this phase—the platform resumes the same native session in the workspace. GitHub PRs or GitLab MRs opened in a project conversation are registered to the issue and tracked for merge at turn end. Sub-agents cannot call this tool.",
+		Description: workspaceOpenDescription(nil),
 		InputSchema: json.RawMessage(workspaceOpenSchema),
 		Kind:        "workspace",
 	}
@@ -37,15 +57,9 @@ func workspaceOpenDescriptor() agentToolDescriptor {
 // choose from, so the model can pick without extra lookups.
 func (h *agentToolGateway) workspaceOpenDescriptorFor(s *AgentToolSession) agentToolDescriptor {
 	d := workspaceOpenDescriptor()
+	scope := resolveConversationRepositoryScope(h.repo, s)
 	var b strings.Builder
-	if scope := resolveConversationRepositoryScope(h.repo, s); scope != nil {
-		desc := d.Description
-		desc = strings.ReplaceAll(desc, "A newly opened ordinary workspace is a blank writable directory for creating files, running commands, and preview. For existing repos, git clone, create branches, commit, push, and open PR/MR yourself. ",
-			fmt.Sprintf("This conversation scopes a newly opened ordinary workspace to repository %s (id %s) checked out at its directory; work only inside it and do not clone other repositories. ", scope.Name, scope.ID))
-		b.WriteString(desc)
-	} else {
-		b.WriteString(d.Description)
-	}
+	b.WriteString(workspaceOpenDescription(scope))
 	if fixed := strings.TrimSpace(s.SandboxProfileID); fixed != "" {
 		fmt.Fprintf(&b, "\n\nThe user fixed runtime environment %s in advanced settings; do not set sandboxProfileId.", fixed)
 	} else {
@@ -64,7 +78,7 @@ func (h *agentToolGateway) workspaceOpenDescriptorFor(s *AgentToolSession) agent
 	}
 	if s.ProjectID == "" {
 		b.WriteString("\n\nPersonal conversations can open a writable workspace directly with shared runtime environments. workspaceRunId may only switch back to workspaces this conversation opened.")
-	} else if scope := resolveConversationRepositoryScope(h.repo, s); scope != nil {
+	} else if scope != nil {
 		fmt.Fprintf(&b, "\n\nThis conversation's workspace is scoped to repository %s (id %s", scope.Name, scope.ID)
 		if scope.CloneURL != "" {
 			fmt.Fprintf(&b, ", clone %s", scope.CloneURL)
@@ -153,7 +167,6 @@ type workspaceRepositoryHint struct {
 	WebURL         string `json:"webUrl,omitempty"`
 	DefaultBranch  string `json:"defaultBranch,omitempty"`
 	ProjectDefault bool   `json:"projectDefault,omitempty"`
-	OutOfScope     bool   `json:"outOfScope,omitempty"`
 }
 
 // conversationRepositoryScope describes the single repo a project conversation
