@@ -169,8 +169,11 @@ func (b NotificationBot) EffectiveWriteApproval() string {
 	return BotWriteReadOnly
 }
 
-// ConnectionFingerprint covers only the fields that require reconnecting.
-// Names, models, tenant locking and write policy are read per event/turn.
+// ConnectionFingerprint covers only the fields that require a new session:
+// channel kind, external BotID, credential version, and enabled flags.
+// Allowlists, TenantExpected, PublicKey, DefaultWorkflowID, names, models and
+// write policy are not included — botinteraction.reconcile copies those into
+// the live connection (and Conn snapshot) without reconnecting.
 func (b NotificationBot) ConnectionFingerprint() string {
 	return strings.Join([]string{b.ChannelKind(), b.BotID, strconv.FormatInt(b.CredentialVersion, 10), boolFlag(b.Enabled), boolFlag(b.InteractionEnabled)}, "|")
 }

@@ -192,6 +192,7 @@ func (d *dingtalkChannel) Connect(ctx context.Context, bot domain.NotificationBo
 
 type dingtalkConn struct {
 	channel *dingtalkChannel
+	botMu   sync.RWMutex
 	bot     domain.NotificationBot
 	ws      *websocket.Conn
 	sink    InboundSink
@@ -203,6 +204,19 @@ type dingtalkConn struct {
 	handlers sync.WaitGroup
 	slots    chan struct{}
 	stopOnce sync.Once
+}
+
+// refreshBot applies non-connection bot fields without dropping the Stream session.
+func (c *dingtalkConn) refreshBot(bot domain.NotificationBot) {
+	c.botMu.Lock()
+	c.bot = bot
+	c.botMu.Unlock()
+}
+
+func (c *dingtalkConn) currentBot() domain.NotificationBot {
+	c.botMu.RLock()
+	defer c.botMu.RUnlock()
+	return c.bot
 }
 
 func (c *dingtalkConn) Done() <-chan struct{} { return c.done }
@@ -313,7 +327,7 @@ func (c *dingtalkConn) handleFrame(data []byte) bool {
 // handleCallback persists a bot message and builds its acknowledgement.
 func (c *dingtalkConn) handleCallback(frame *payload.DataFrame) *payload.DataFrameResponse {
 	resp := payload.NewSuccessDataFrameResponse()
-	ev, reason := dingtalkEvent(c.bot, frame.Data, frame.GetMessageId(), c.channel.webhookAllowed)
+	ev, reason := dingtalkEvent(c.currentBot(), frame.Data, frame.GetMessageId(), c.channel.webhookAllowed)
 	if reason != "" {
 		log.Printf("dingtalk inbound ignored reason=%s", reason)
 	} else if err := c.acknowledge(ev); err != nil {
@@ -330,7 +344,7 @@ func (c *dingtalkConn) handleCallback(frame *payload.DataFrame) *payload.DataFra
 func (c *dingtalkConn) handleCardCallback(frame *payload.DataFrame) *payload.DataFrameResponse {
 	status := "Received; the result will be sent to you as a message"
 	params := map[string]string{}
-	ev, reason := dingtalkCardEvent(c.bot, frame.Data, frame.GetMessageId())
+	ev, reason := dingtalkCardEvent(c.currentBot(), frame.Data, frame.GetMessageId())
 	if reason != "" {
 		log.Printf("dingtalk card callback ignored reason=%s", reason)
 		status = "This card is no longer valid; check run status on the platform"

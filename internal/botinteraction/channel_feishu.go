@@ -329,6 +329,7 @@ func deref(s *string) string {
 
 type feishuConn struct {
 	channel   *feishuChannel
+	botMu     sync.RWMutex
 	bot       domain.NotificationBot
 	api       *lark.Client
 	ws        *larkws.Client
@@ -336,6 +337,21 @@ type feishuConn struct {
 	done      chan struct{}
 	err       error
 	closeOnce sync.Once
+}
+
+// refreshBot applies non-connection bot fields without dropping the long connection.
+// Inbound Feishu events authorize via accept()'s store re-read; the snapshot is
+// kept current for any Conn-side dispatch that consults bot config.
+func (c *feishuConn) refreshBot(bot domain.NotificationBot) {
+	c.botMu.Lock()
+	c.bot = bot
+	c.botMu.Unlock()
+}
+
+func (c *feishuConn) currentBot() domain.NotificationBot {
+	c.botMu.RLock()
+	defer c.botMu.RUnlock()
+	return c.bot
 }
 
 func (c *feishuConn) Done() <-chan struct{} { return c.done }

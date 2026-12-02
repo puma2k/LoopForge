@@ -230,6 +230,7 @@ func (d *discordChannel) gatewayURL(ctx context.Context, token string) (string, 
 
 type discordConn struct {
 	channel *discordChannel
+	botMu   sync.RWMutex
 	bot     domain.NotificationBot
 	token   string
 	ws      *websocket.Conn
@@ -249,6 +250,19 @@ type discordConn struct {
 	lastAck        atomic.Int64 // unix nano of last Heartbeat ACK; 0 = none yet
 	heartbeatEvery time.Duration
 	ackMissTimeout time.Duration
+}
+
+// refreshBot applies non-connection bot fields without dropping the Gateway session.
+func (c *discordConn) refreshBot(bot domain.NotificationBot) {
+	c.botMu.Lock()
+	c.bot = bot
+	c.botMu.Unlock()
+}
+
+func (c *discordConn) currentBot() domain.NotificationBot {
+	c.botMu.RLock()
+	defer c.botMu.RUnlock()
+	return c.bot
 }
 
 func (c *discordConn) Done() <-chan struct{} { return c.done }
@@ -419,7 +433,7 @@ func (c *discordConn) handleDispatch(event string, raw json.RawMessage) bool {
 func (c *discordConn) registerCommands() {
 	ctx, cancel := context.WithTimeout(c.ctx, sendTimeout)
 	defer cancel()
-	if err := c.channel.RegisterCommands(ctx, c.bot, c.token); err != nil {
+	if err := c.channel.RegisterCommands(ctx, c.currentBot(), c.token); err != nil {
 		log.Printf("discord slash command register failed")
 	}
 }
@@ -496,7 +510,8 @@ func (c *discordConn) handleInteraction(raw []byte) {
 		})
 		return
 	}
-	if ok, reason := DiscordAllowed(ix.GuildID, ix.ChannelID, c.bot); !ok {
+	bot := c.currentBot()
+	if ok, reason := DiscordAllowed(ix.GuildID, ix.ChannelID, bot); !ok {
 		_ = c.interactionCallback(ix, map[string]any{
 			"type": DiscordResponseChannelMessage,
 			"data": map[string]any{"content": "This channel is not authorized to use this bot.", "flags": DiscordMessageFlagEphemeral},
@@ -504,7 +519,7 @@ func (c *discordConn) handleInteraction(raw []byte) {
 		log.Printf("discord inbound ignored reason=%s", reason)
 		return
 	}
-	ev, ok := discordInbound(c.bot, ix)
+	ev, ok := discordInbound(bot, ix)
 	if !ok {
 		_ = c.interactionCallback(ix, map[string]any{
 			"type": DiscordResponseChannelMessage,
@@ -555,7 +570,8 @@ func (c *discordConn) handleDiscordCardInteraction(ix DiscordInteraction) {
 		_ = c.interactionCallback(ix, discordEphemeral("Too many requests; please try again later."))
 		return
 	}
-	if ok, reason := DiscordAllowed(ix.GuildID, ix.ChannelID, c.bot); !ok {
+	bot := c.currentBot()
+	if ok, reason := DiscordAllowed(ix.GuildID, ix.ChannelID, bot); !ok {
 		_ = c.interactionCallback(ix, discordEphemeral("This channel is not authorized to use this bot."))
 		log.Printf("discord inbound ignored reason=%s", reason)
 		return
@@ -586,7 +602,7 @@ func (c *discordConn) handleDiscordCardInteraction(ix DiscordInteraction) {
 		log.Printf("discord card interaction ack failed")
 		return
 	}
-	ev, mapped := discordCardInbound(c.bot, ix, action, deliveryID, note)
+	ev, mapped := discordCardInbound(bot, ix, action, deliveryID, note)
 	if !mapped {
 		_ = c.followupEphemeral(ix, "This card is no longer valid; check the run status on the platform.")
 		return
@@ -683,7 +699,7 @@ func (c *discordConn) applyDiscordCardAck(ix DiscordInteraction, ack InboundAck,
 func (c *discordConn) patchInteractionOriginal(ix DiscordInteraction, content string, components []map[string]any) error {
 	appID := strings.TrimSpace(ix.AppID)
 	if appID == "" {
-		appID = strings.TrimSpace(c.bot.BotID)
+		appID = strings.TrimSpace(c.currentBot().BotID)
 	}
 	if appID == "" || ix.Token == "" {
 		return errors.New("missing interaction")
@@ -706,7 +722,7 @@ func (c *discordConn) patchInteractionOriginal(ix DiscordInteraction, content st
 func (c *discordConn) followupEphemeral(ix DiscordInteraction, content string) error {
 	appID := strings.TrimSpace(ix.AppID)
 	if appID == "" {
-		appID = strings.TrimSpace(c.bot.BotID)
+		appID = strings.TrimSpace(c.currentBot().BotID)
 	}
 	if appID == "" || ix.Token == "" {
 		return errors.New("missing interaction")
@@ -874,7 +890,7 @@ func discordInbound(bot domain.NotificationBot, ix DiscordInteraction) (InboundE
 // Reply edits the deferred interaction response (and follow-ups for long text).
 // msg.Route.Webhook is the opened interaction token (sealed like DingTalk).
 func (c *discordConn) Reply(ctx context.Context, msg OutboundMessage) SendResult {
-	return c.channel.replyInteraction(ctx, c.bot, c.token, msg)
+	return c.channel.replyInteraction(ctx, c.currentBot(), c.token, msg)
 }
 
 func (d *discordChannel) replyInteraction(ctx context.Context, bot domain.NotificationBot, botToken string, msg OutboundMessage) SendResult {

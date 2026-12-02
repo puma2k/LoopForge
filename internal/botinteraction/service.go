@@ -150,10 +150,18 @@ func (s *Service) reconcile(ctx context.Context) {
 	defer s.mu.Unlock()
 	for id, c := range s.running {
 		b, ok := wanted[id]
-		// Only connection-relevant fields reconnect; names, models, tenant
-		// locking and write policy are re-read per event and per turn.
+		// Only connection-relevant fields cancel; other bot fields are copied
+		// into the live connection (and Conn snapshot) so Discord allowlists
+		// and similar checks see the latest config without a Gateway restart.
 		if !ok || b.ConnectionFingerprint() != c.bot.ConnectionFingerprint() {
 			c.cancel()
+		} else {
+			c.bot = b
+			if c.conn != nil {
+				if live, ok := c.conn.(liveBotConfig); ok {
+					live.refreshBot(b)
+				}
+			}
 		}
 		select {
 		case <-c.done:
@@ -201,7 +209,10 @@ func (s *Service) run(ctx context.Context, c *connection) {
 			}
 		}
 	}()
-	channel, err := s.Channel(c.bot)
+	s.mu.Lock()
+	startBot := c.bot
+	s.mu.Unlock()
+	channel, err := s.Channel(startBot)
 	if err != nil {
 		// Keep the lease so the error stays visible until the configuration
 		// changes or the service stops; releasing would report "offline".
@@ -209,22 +220,37 @@ func (s *Service) run(ctx context.Context, c *connection) {
 		<-runCtx.Done()
 		return
 	}
-	sink := func(ctx context.Context, ev InboundEvent) (InboundAck, error) { return s.accept(ctx, c.bot, ev) }
+	sink := func(ctx context.Context, ev InboundEvent) (InboundAck, error) {
+		s.mu.Lock()
+		bot := c.bot
+		s.mu.Unlock()
+		return s.accept(ctx, bot, ev)
+	}
 	backoff := time.Second
 	for runCtx.Err() == nil {
-		secret, err := s.Store.BotCredential(c.bot.ID)
+		s.mu.Lock()
+		botID := c.bot.ID
+		dialBot := c.bot
+		s.mu.Unlock()
+		secret, err := s.Store.BotCredential(botID)
 		if err != nil {
 			s.state(lease, "error", "bot credentials unavailable")
 			return
 		}
 		var conn Conn
-		conn, err = channel.Connect(runCtx, c.bot, Credential{Secret: secret}, sink)
+		conn, err = channel.Connect(runCtx, dialBot, Credential{Secret: secret}, sink)
 		if err == nil {
 			s.mu.Lock()
 			c.conn = conn
+			// Connect may have raced a reconcile that already refreshed c.bot;
+			// push the latest snapshot into the new Conn before serving.
+			if live, ok := conn.(liveBotConfig); ok {
+				live.refreshBot(c.bot)
+			}
+			bot := c.bot
 			s.mu.Unlock()
 			s.state(lease, "connected", "")
-			err = s.process(runCtx, c.bot, lease, conn, policy)
+			err = s.process(runCtx, bot, lease, conn, sendPolicy(bot))
 			conn.Close()
 			s.mu.Lock()
 			c.conn = nil

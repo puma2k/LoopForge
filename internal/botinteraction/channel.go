@@ -167,6 +167,14 @@ type Conn interface {
 	Close() error
 }
 
+// liveBotConfig is an optional Conn capability: apply non-connection bot
+// fields (allowlists, tenantExpected, names, models, write policy, …) to the
+// live session without canceling the Gateway/Stream connection. Connection-
+// identity fields stay in ConnectionFingerprint and still force reconnect.
+type liveBotConfig interface {
+	refreshBot(domain.NotificationBot)
+}
+
 // PushSender sends proactive notifications through application APIs. It is
 // implemented by the channel object and does not require a receiving Conn.
 type PushSender interface {
