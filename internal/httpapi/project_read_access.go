@@ -117,7 +117,8 @@ func (d deps) filterRepositoriesByReadAccess(c *gin.Context, items []domain.Repo
 	}
 	out := make([]domain.Repository, 0, len(items))
 	for _, item := range items {
-		if set[strings.TrimSpace(item.ProjectID)] {
+		id := strings.TrimSpace(item.ProjectID)
+		if id == "" || set[id] {
 			out = append(out, item)
 		}
 	}
@@ -131,7 +132,8 @@ func (d deps) filterIssuesByReadAccess(c *gin.Context, items []domain.Issue) []d
 	}
 	out := make([]domain.Issue, 0, len(items))
 	for _, item := range items {
-		if set[strings.TrimSpace(item.ProjectID)] {
+		id := strings.TrimSpace(item.ProjectID)
+		if id == "" || set[id] {
 			out = append(out, item)
 		}
 	}
@@ -286,7 +288,9 @@ func (d deps) restrictAnalyticsFilter(c *gin.Context, filter *domain.AnalyticsFi
 
 // projectReadGuard blocks GET/HEAD detail routes for projects the caller
 // cannot read. Writes keep their existing 403/404 handlers. Join-request
-// creation is a POST and is intentionally not covered.
+// creation is a POST and is intentionally not covered. Missing nested ids
+// use the same 404 body as unreadable ones so outsiders cannot probe
+// existence via distinct error messages.
 func (d deps) projectReadGuard() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
@@ -298,7 +302,11 @@ func (d deps) projectReadGuard() gin.HandlerFunc {
 			return
 		}
 		path := c.FullPath()
-		projectID := d.guardProjectID(c, path)
+		projectID, missing := d.guardProjectID(c, path)
+		if missing {
+			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": projectNotFoundMessage})
+			return
+		}
 		if projectID == "" {
 			c.Next()
 			return
@@ -310,45 +318,48 @@ func (d deps) projectReadGuard() gin.HandlerFunc {
 	}
 }
 
-func (d deps) guardProjectID(c *gin.Context, path string) string {
+// guardProjectID resolves the owning project for a detail route. missing is
+// true when the nested resource id does not exist; callers subject to read
+// filtering must treat that like an unreadable project (same 404 body).
+func (d deps) guardProjectID(c *gin.Context, path string) (projectID string, missing bool) {
 	switch {
 	case strings.HasPrefix(path, "/api/projects/:id"):
-		return strings.TrimSpace(c.Param("id"))
+		return strings.TrimSpace(c.Param("id")), false
 	case strings.HasPrefix(path, "/api/issues/:id"):
 		issue, ok := d.repo.Issue(c.Param("id"))
 		if !ok {
-			return ""
+			return "", true
 		}
-		return strings.TrimSpace(issue.ProjectID)
+		return strings.TrimSpace(issue.ProjectID), false
 	case strings.HasPrefix(path, "/api/runs/:id"):
 		run, err := d.repo.RunHeader(c.Param("id"))
 		if err != nil || run.ID == "" {
-			return ""
+			return "", true
 		}
 		if run.IsPersonalWorkspace() {
-			return ""
+			return "", false
 		}
 		issueProject := ""
 		if issue, found := d.repo.Issue(run.ExecutionContext.IssueID); found {
 			issueProject = issue.ProjectID
 		}
-		return domain.RunProjectID(run, issueProject)
+		return domain.RunProjectID(run, issueProject), false
 	case path == "/api/repositories/:id":
 		repo, ok := d.repo.Repository(c.Param("id"))
 		if !ok {
-			return ""
+			return "", true
 		}
-		return strings.TrimSpace(repo.ProjectID)
+		return strings.TrimSpace(repo.ProjectID), false
 	case strings.HasPrefix(path, "/api/workflows/:id"):
 		wf, ok := d.repo.Workflow(c.Param("id"))
 		if !ok {
-			return ""
+			return "", true
 		}
 		if wf.Generic || wf.Shared || strings.TrimSpace(wf.ProjectID) == "" {
-			return ""
+			return "", false
 		}
-		return strings.TrimSpace(wf.ProjectID)
+		return strings.TrimSpace(wf.ProjectID), false
 	default:
-		return ""
+		return "", false
 	}
 }

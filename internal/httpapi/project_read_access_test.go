@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"agentflow/internal/engine"
 	"agentflow/internal/repo"
 	"agentflow/internal/runtime"
+
+	"github.com/gin-gonic/gin"
 )
 
 func TestProjectReadAccessHidesPrivateProjects(t *testing.T) {
@@ -113,6 +116,18 @@ func TestProjectReadAccessHidesPrivateProjects(t *testing.T) {
 	if err := s.PutWorkflow(domain.WorkflowDefinition{ID: "wf-shared", Name: "Shared LOOP", ProjectID: "private", Shared: true, Version: 1}); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.PutAgent(domain.AgentDefinition{ID: "agent-private", Name: "Private Agent", ProjectID: "private", Prompt: "secret prompt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutAgent(domain.AgentDefinition{ID: "agent-shared", Name: "Shared Agent", ProjectID: "private", Shared: true, Prompt: "shared"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutSkill(domain.SkillDefinition{ID: "skill-private", Name: "Private Skill", ProjectID: "private", Content: "# secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutSkillFiles("skill-private", []repo.SkillFileInput{{Path: "notes.txt", Content: []byte("private notes"), Mode: 0o644}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.PutRun(domain.Run{
 		ID: "run-private", Status: "succeeded", WorkflowID: "wf-private",
 		ExecutionContext: domain.TelemetryContext{ProjectID: "private", IssueID: "issue-private"},
@@ -182,6 +197,9 @@ func TestProjectReadAccessHidesPrivateProjects(t *testing.T) {
 		assertContains(t, outsider, "/api/repositories", "repo-open", true)
 		assertContains(t, outsider, "/api/workflows", "wf-private", false)
 		assertContains(t, outsider, "/api/workflows", "wf-shared", true)
+		assertContains(t, outsider, "/api/agents", "agent-private", false)
+		assertContains(t, outsider, "/api/agents", "agent-shared", true)
+		assertContains(t, outsider, "/api/skills", "skill-private", false)
 		assertContains(t, outsider, "/api/runs", "run-private", false)
 		assertContains(t, outsider, "/api/schedule-jobs", "job-private", false)
 		assertContains(t, member, "/api/issues", "issue-private", true)
@@ -203,6 +221,9 @@ func TestProjectReadAccessHidesPrivateProjects(t *testing.T) {
 			"/api/runs/run-private/artifacts",
 			"/api/repositories/repo-private",
 			"/api/workflows/wf-private",
+			"/api/agents/agent-private",
+			"/api/agents/agent-private/revisions",
+			"/api/skills/skill-private/files/notes.txt",
 			"/api/projects/private/webhooks",
 			"/api/projects/private/credentials",
 			"/api/projects/private/business-domain/history",
@@ -222,6 +243,25 @@ func TestProjectReadAccessHidesPrivateProjects(t *testing.T) {
 			assertStatus(t, cookie, "GET", "/api/runs/run-private", "", 200)
 			assertStatus(t, cookie, "GET", "/api/repositories/repo-private", "", 200)
 			assertStatus(t, cookie, "GET", "/api/workflows/wf-private", "", 200)
+			assertStatus(t, cookie, "GET", "/api/agents/agent-private", "", 200)
+			assertStatus(t, cookie, "GET", "/api/skills/skill-private/files/notes.txt", "", 200)
+		}
+		assertStatus(t, outsider, "GET", "/api/agents/agent-shared", "", 200)
+	})
+
+	t.Run("missing and unreadable nested ids share 404 body", func(t *testing.T) {
+		missing := assertStatus(t, outsider, "GET", "/api/issues/does-not-exist", "", 404)
+		private := assertStatus(t, outsider, "GET", "/api/issues/issue-private", "", 404)
+		if missing.Body.String() != private.Body.String() {
+			t.Fatalf("outsider can distinguish missing vs private: missing=%s private=%s", missing.Body.String(), private.Body.String())
+		}
+		if !strings.Contains(missing.Body.String(), projectNotFoundMessage) {
+			t.Fatalf("expected unified project-not-found body, got %s", missing.Body.String())
+		}
+		missingRepo := assertStatus(t, outsider, "GET", "/api/repositories/does-not-exist", "", 404)
+		privateRepo := assertStatus(t, outsider, "GET", "/api/repositories/repo-private", "", 404)
+		if missingRepo.Body.String() != privateRepo.Body.String() {
+			t.Fatalf("outsider can distinguish missing vs private repo: missing=%s private=%s", missingRepo.Body.String(), privateRepo.Body.String())
 		}
 	})
 
@@ -288,7 +328,6 @@ func TestProjectReadAccessHidesPrivateProjects(t *testing.T) {
 }
 
 func TestProjectReadAccessServiceTokenWithoutUserKeepsReads(t *testing.T) {
-	t.Setenv("AGENTFLOW_AUTH_REQUIRED", "false")
 	t.Setenv("AGENTFLOW_SCHEDULER_ENABLED", "false")
 	s, err := repo.OpenTest()
 	if err != nil {
@@ -299,16 +338,139 @@ func TestProjectReadAccessServiceTokenWithoutUserKeepsReads(t *testing.T) {
 	if err := s.PutProject(domain.Project{ID: "private", Name: "Private", OwnerID: 1, Members: []domain.ProjectMember{{UserID: 2, Role: "member"}}}); err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("GET", "http://localhost/api/projects", nil)
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"private"`) {
-		t.Fatalf("automation without user identity should still read projects: %d %s", w.Code, w.Body.String())
+
+	t.Run("auth disabled keeps open reads", func(t *testing.T) {
+		t.Setenv("AGENTFLOW_AUTH_REQUIRED", "false")
+		r := httptest.NewRequest("GET", "http://localhost/api/projects", nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"private"`) {
+			t.Fatalf("automation without user identity should still read projects: %d %s", w.Code, w.Body.String())
+		}
+		r = httptest.NewRequest("GET", "http://localhost/api/projects/private", nil)
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("automation project detail: %d %s", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("auth on without user identity keeps helper reads", func(t *testing.T) {
+		t.Setenv("AGENTFLOW_AUTH_REQUIRED", "true")
+		d := deps{repo: s}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest("GET", "http://localhost/api/projects", nil)
+		if !d.projectReadable(c, "private") {
+			t.Fatal("auth on + unresolved user should keep projectReadable open for automation")
+		}
+		visible := d.visibleProjects(c, s.Projects())
+		found := false
+		for _, p := range visible {
+			if p.ID == "private" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("auth on + unresolved user should still list private project via helper, got %+v", visible)
+		}
+	})
+}
+
+func TestFilterRepositoriesAndIssuesKeepEmptyProject(t *testing.T) {
+	t.Setenv("AGENTFLOW_AUTH_REQUIRED", "true")
+	s, err := repo.OpenTest()
+	if err != nil {
+		t.Fatal(err)
 	}
-	r = httptest.NewRequest("GET", "http://localhost/api/projects/private", nil)
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != 200 {
-		t.Fatalf("automation project detail: %d %s", w.Code, w.Body.String())
+	t.Cleanup(s.Close)
+	if err := s.PutUser(domain.User{LoginName: "filter-user"}); err != nil {
+		t.Fatal(err)
+	}
+	user, _ := s.UserByLoginName("filter-user")
+	if err := s.PutProject(domain.Project{ID: "owned", Name: "Owned", OwnerID: user.ID}); err != nil {
+		t.Fatal(err)
+	}
+	d := deps{repo: s}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "http://localhost/api/repositories", nil)
+	c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), requestUserContextKey{}, domainUserToAuth(user)))
+
+	repos := d.filterRepositoriesByReadAccess(c, []domain.Repository{
+		{ID: "empty", ProjectID: ""},
+		{ID: "owned", ProjectID: "owned"},
+		{ID: "hidden", ProjectID: "other"},
+	})
+	ids := map[string]bool{}
+	for _, r := range repos {
+		ids[r.ID] = true
+	}
+	if !ids["empty"] || !ids["owned"] || ids["hidden"] {
+		t.Fatalf("filterRepositoriesByReadAccess = %v", ids)
+	}
+	issues := d.filterIssuesByReadAccess(c, []domain.Issue{
+		{ID: "empty", ProjectID: ""},
+		{ID: "owned", ProjectID: "owned"},
+		{ID: "hidden", ProjectID: "other"},
+	})
+	ids = map[string]bool{}
+	for _, issue := range issues {
+		ids[issue.ID] = true
+	}
+	if !ids["empty"] || !ids["owned"] || ids["hidden"] {
+		t.Fatalf("filterIssuesByReadAccess = %v", ids)
+	}
+}
+
+func TestNotificationOpenProjectWriteStaysDenied(t *testing.T) {
+	t.Setenv("AGENTFLOW_AUTH_REQUIRED", "true")
+	t.Setenv("AGENTFLOW_SCHEDULER_ENABLED", "false")
+	s, err := repo.OpenTest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	h := New(s, engine.New(s, runtime.NewManager(t.TempDir())), nil, "", "")
+
+	register := func(login string) *http.Cookie {
+		r := httptest.NewRequest("POST", "http://localhost/api/auth/register", bytes.NewBufferString(`{"login":"`+login+`","password":"secret1"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", "http://localhost")
+		r.RemoteAddr = "192.0.2.10:1234"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 || len(w.Result().Cookies()) != 1 {
+			t.Fatalf("register %s: %d %s", login, w.Code, w.Body.String())
+		}
+		return w.Result().Cookies()[0]
+	}
+	_ = register("notify-admin") // first local user is platform admin
+	outsider := register("notify-outsider")
+	if err := s.PutProject(domain.Project{ID: "open", Name: "Open"}); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest("POST", "http://localhost/api/notification-bots", bytes.NewBufferString(`{"projectId":"open","name":"Bot","botId":"wecom","secret":"super-secret","enabled":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://localhost")
+	req.AddCookie(outsider)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code == 200 {
+		t.Fatalf("non-member must not manage notification bots on open project: %s", w.Body.String())
+	}
+	if w.Code != 403 {
+		t.Fatalf("expected write denial for open project bot, got %d %s", w.Code, w.Body.String())
+	}
+
+	get := httptest.NewRequest("GET", "http://localhost/api/notification-bots?projectId=open", nil)
+	get.Header.Set("Origin", "http://localhost")
+	get.AddCookie(outsider)
+	gw := httptest.NewRecorder()
+	h.ServeHTTP(gw, get)
+	if gw.Code != 200 {
+		t.Fatalf("open project notification list should stay readable: %d %s", gw.Code, gw.Body.String())
 	}
 }

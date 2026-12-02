@@ -463,6 +463,10 @@ func (h *catalogHandlers) agent(c *gin.Context) {
 		c.JSON(404, map[string]string{"error": "agent not found"})
 		return
 	}
+	if c.Request.Method == http.MethodGet && !h.catalogItemReadable(c, current.ProjectID, current.Shared, false) {
+		c.JSON(http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
 	if c.Request.Method != http.MethodGet && c.FullPath() != "/api/agents/:id/clone" && !h.requireAgentWriter(c, current) {
 		return
 	}

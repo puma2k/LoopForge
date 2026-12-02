@@ -36,7 +36,7 @@ func (h *notificationHandlers) access(c *gin.Context, projectID string, write bo
 		c.JSON(401, gin.H{"error": "Please log in first"})
 		return false
 	}
-	if h.isPlatformAdmin(c.Request) || project.OwnerID == user.ID || (project.OwnerID == 0 && len(project.Members) == 0) {
+	if h.isPlatformAdmin(c.Request) || project.OwnerID == user.ID || (!write && project.OwnerID == 0 && len(project.Members) == 0) {
 		return true
 	}
 	for _, member := range project.Members {
