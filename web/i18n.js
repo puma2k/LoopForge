@@ -145,7 +145,9 @@
       const lit = k.replace(/%s/g, '');
       const han = (lit.match(/[\u3400-\u9fff]/g) || []).length;
       if (han >= 2) return true;
-      if (han >= 1 && lit.trim().length >= 2) return true;
+      // Single-Han affix templates (`较%s`, `%s 项`, `%s值`) need whole-string printf
+      // because fragment rules exclude keys with <3 Han and no Latin.
+      if (han >= 1 && lit.trim().length >= 1) return true;
       return /[A-Za-z]{2,}/.test(lit) && lit.trim().length >= 3;
     })
     .sort((a, b) => b.length - a.length || a.split('%s').length - b.split('%s').length);
@@ -199,9 +201,20 @@
   const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MONTHS_VI = ['Thg 1', 'Thg 2', 'Thg 3', 'Thg 4', 'Thg 5', 'Thg 6', 'Thg 7', 'Thg 8', 'Thg 9', 'Thg 10', 'Thg 11', 'Thg 12'];
   const MONTHS = lang === 'vi' ? MONTHS_VI : MONTHS_EN;
+  // Digit+unit affixes (incl. short 1-Han units that dict fragments exclude).
   const UNITS = lang === 'vi'
-    ? {次: ['lần', 'lần'], 步: ['bước', 'bước'], 个: ['', ''], 台: ['', ''], 条: ['', '']}
-    : {次: ['time', 'times'], 步: ['step', 'steps'], 个: ['', ''], 台: ['', ''], 条: ['', '']};
+    ? {
+        次: ['lần', 'lần'], 步: ['bước', 'bước'], 个: ['', ''], 台: ['', ''], 条: ['', ''],
+        项: ['mục', 'mục'], 轮: ['vòng', 'vòng'], 篇: ['bài', 'bài'], 类: ['loại', 'loại'],
+        位: ['người', 'người'], 字: ['ký tự', 'ký tự'], 值: ['giá trị', 'giá trị'],
+        亿: null, 万: null,
+      }
+    : {
+        次: ['time', 'times'], 步: ['step', 'steps'], 个: ['', ''], 台: ['', ''], 条: ['', ''],
+        项: ['item', 'items'], 轮: ['round', 'rounds'], 篇: ['article', 'articles'], 类: ['kind', 'kinds'],
+        位: ['person', 'people'], 字: ['character', 'characters'], 值: ['value', 'values'],
+        亿: null, 万: null,
+      };
   const level = lang === 'vi' ? {高: 'Cao', 中: 'Trung bình', 低: 'Thấp'} : {高: 'High', 中: 'Medium', 低: 'Low'};
   const stage = lang === 'vi' ? 'Giai đoạn $1' : 'Stage $1';
   const round = lang === 'vi' ? 'Vòng $1' : 'Round $1';
@@ -261,8 +274,33 @@
     [/(^|[\s·])不限(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1Không giới hạn' : '$1Unlimited'],
     [/并行\s*(\d+)/g, lang === 'vi' ? 'song song $1' : 'parallel $1'],
     [/^[？?]+/, ''],
-    [/(\d+(?:\.\d+)?)\s*(次|步|个|台|条)(?![\u3400-\u9fff])/g, (_, n, u) => {
-      const word = UNITS[u][Number(n) === 1 ? 0 : 1];
+    // Scale units used in skillhub download counts (亿/万 → M/K style).
+    [/(\d+(?:\.\d+)?)\s*亿(?![\u3400-\u9fff])/g, (_, n) => {
+      const v = Number(n) * 100;
+      return lang === 'vi' ? `${v} triệu` : `${v}M`;
+    }],
+    [/(\d+(?:\.\d+)?)\s*万(?![\u3400-\u9fff])/g, (_, n) => {
+      const v = Number(n) * 10;
+      const rounded = Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, '');
+      return lang === 'vi' ? `${rounded} nghìn` : `${rounded}K`;
+    }],
+    // Prefix fragments that are <3 Han alone (较/本/该) before a Latin/digit hole.
+    [/较(?=[\wÀ-ỹ(])/g, lang === 'vi' ? 'So với ' : 'vs. '],
+    [/本(?=[\wÀ-ỹ])/g, lang === 'vi' ? '' : 'This '],
+    [/该(?=[\wÀ-ỹ])/g, lang === 'vi' ? '' : 'This '],
+    [/该(月|周|日)(?=[\s\d])/g, (_, g) => {
+      const map = lang === 'vi'
+        ? {月: 'tháng này', 周: 'tuần này', 日: 'hôm nay'}
+        : {月: 'this month', 周: 'this week', 日: 'today'};
+      return map[g] || g;
+    }],
+    // Suffix 值 after Latin/digit labels (API_KEY值); 等 after a value.
+    [/([A-Za-z0-9_)\]])值(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1 giá trị' : '$1 value'],
+    [/([A-Za-z0-9_%]|」|》|\)|\]|})等(?![\u3400-\u9fff])/g, lang === 'vi' ? '$1…' : '$1…'],
+    [/(\d+(?:\.\d+)?)\s*(次|步|个|台|条|项|轮|篇|类|位|字|值)(?![\u3400-\u9fff])/g, (_, n, u) => {
+      const pair = UNITS[u];
+      if (!pair) return n;
+      const word = pair[Number(n) === 1 ? 0 : 1];
       return word ? `${n} ${word}` : n;
     }],
   ];

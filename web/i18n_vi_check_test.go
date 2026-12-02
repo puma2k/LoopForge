@@ -68,3 +68,38 @@ func TestI18nViCheckUnit(t *testing.T) {
 		}
 	}
 }
+
+// TestI18nCoverage runs scripts/i18n-vi-coverage.mjs for both VI and EN so
+// leftover Chinese in either language fails CI.
+func TestI18nCoverage(t *testing.T) {
+	node := requireNode(t)
+	root := repoRoot(t)
+	script := filepath.Join(root, "scripts", "i18n-vi-coverage.mjs")
+	if _, err := os.Stat(script); err != nil {
+		t.Fatalf("missing %s: %v", script, err)
+	}
+	// jsdom is required for shadow/ast; skip cleanly when webtest deps missing.
+	if _, err := os.Stat(filepath.Join(root, "webtest", "node_modules", "jsdom")); err != nil {
+		t.Skip("webtest/node_modules/jsdom missing; run npm install in webtest")
+	}
+	cmd := exec.Command(node, script)
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("i18n-vi-coverage failed: %v\n%s", err, out)
+	}
+	text := string(out)
+	for _, needle := range []string{
+		"wiring: ok",
+		"[vi] ast: 0 leftovers",
+		"[en] ast: 0 leftovers",
+		"[vi] 0 uncovered Chinese UI strings",
+		"[en] 0 uncovered Chinese UI strings",
+		"[vi] units: 0 leftover probes",
+		"[en] units: 0 leftover probes",
+	} {
+		if !strings.Contains(text, needle) {
+			t.Fatalf("i18n-vi-coverage missing %q in output:\n%s", needle, text)
+		}
+	}
+}

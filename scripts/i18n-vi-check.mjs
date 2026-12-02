@@ -2,10 +2,12 @@
 /**
  * Check web/i18n-vi.js for leftover CJK, empty values, English/Vietnamese
  * word-salad, glued syllables, bad placeholders, and known calques.
+ * Also gates web/i18n-en.js: no Han/CJK punct, no empty values, placeholder
+ * parity with the zh key, and every VI key present in EN (except EN_KEY_ALLOWLIST).
  * Exit non-zero when issues remain.
  *
  * Usage: node scripts/i18n-vi-check.mjs
- * Test helpers: import { checkValue } from "./i18n-vi-check.mjs"
+ * Test helpers: import { checkValue, checkEnValue } from "./i18n-vi-check.mjs"
  */
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -2135,15 +2137,69 @@ function loadDict(relPath, globalName) {
   return dict;
 }
 
+/** Intentional EN-only stubs (single-char affixes excluded from fragment dict). */
+export const EN_KEY_ALLOWLIST = new Set(["本", "该"]);
+
+function countPlaceholders(s) {
+  const m = String(s || "").match(/%s/g);
+  return m ? m.length : 0;
+}
+
+/**
+ * EN dictionary quality: empty, Han, CJK punctuation, placeholder parity.
+ * Does not apply VI English-blacklist / calque rules.
+ */
+export function checkEnValue(key, value) {
+  const issues = [];
+  if (typeof value !== "string") {
+    issues.push({ type: "non-string", detail: "en value is not a string" });
+    return issues;
+  }
+  if (!value.length) {
+    issues.push({ type: "empty", detail: "en value is empty" });
+    return issues;
+  }
+  if (HAN.test(value)) {
+    issues.push({ type: "han", detail: "en value contains Han characters" });
+  }
+  if (CJK_PUNCT.test(value)) {
+    issues.push({ type: "cjk-punct", detail: "en value contains CJK punctuation" });
+  }
+  // Word-salad heuristic: leftover zh glued to Latin (保存Save / Save保存).
+  if (/[\u3400-\u9fff][A-Za-z]|[A-Za-z][\u3400-\u9fff]/.test(value)) {
+    issues.push({ type: "han-glue", detail: "en value mixes Han with Latin letters" });
+  }
+  const pk = countPlaceholders(key);
+  const pv = countPlaceholders(value);
+  if (pk !== pv) {
+    issues.push({
+      type: "placeholder",
+      detail: `placeholder count key=${pk} value=${pv}`,
+    });
+  }
+  return issues;
+}
+
 function checkEnNoHan(en) {
   const errors = [];
   for (const [key, value] of Object.entries(en)) {
-    if (typeof value === "string" && HAN.test(value)) {
+    for (const issue of checkEnValue(key, value)) {
+      errors.push({ key, value, ...issue });
+    }
+  }
+  return errors;
+}
+
+function checkEnCoversVi(vi, en) {
+  const errors = [];
+  for (const key of Object.keys(vi)) {
+    if (EN_KEY_ALLOWLIST.has(key)) continue;
+    if (!Object.prototype.hasOwnProperty.call(en, key)) {
       errors.push({
         key,
-        value,
-        type: "han",
-        detail: "en value contains Han characters",
+        value: "",
+        type: "missing-en",
+        detail: "VI key missing from EN dictionary",
       });
     }
   }
@@ -2161,6 +2217,7 @@ export function runCheck() {
     }
   }
   errors.push(...checkEnNoHan(en));
+  errors.push(...checkEnCoversVi(vi, en));
   return errors;
 }
 

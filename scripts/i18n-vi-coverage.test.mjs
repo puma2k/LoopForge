@@ -46,6 +46,8 @@ import {
   extractGoHanLiterals,
   GO_HAN_ALLOWLIST,
   parseCheckSelection,
+  parseLangSelection,
+  findUnitFragmentLeftovers,
   CHECK_NAMES,
 } from "./i18n-vi-coverage.mjs";
 
@@ -929,6 +931,19 @@ describe("runtime audit fixtures (root causes 1–4)", () => {
         .join("\n"),
     );
   });
+
+  it("EN runtime coverage is clean", () => {
+    resetRuntimeTranslatorCache();
+    const { missing } = findMissing({ scanGo: false, lang: "en" });
+    assert.equal(
+      missing.length,
+      0,
+      missing
+        .slice(0, 15)
+        .map((m) => `${m.file}:${m.line} ${JSON.stringify(m.text)}`)
+        .join("\n"),
+    );
+  });
 });
 
 describe("standalone pages must load boot.js + i18n.js", () => {
@@ -1037,6 +1052,7 @@ describe("Round 5: han-run fixture + Go evolution chrome", () => {
 describe("parseCheckSelection --only/--skip", () => {
   it("defaults to all checks", () => {
     assert.deepEqual(parseCheckSelection([]), [...CHECK_NAMES]);
+    assert.ok(CHECK_NAMES.includes("units"));
   });
 
   it("honors --only and --skip", () => {
@@ -1045,6 +1061,28 @@ describe("parseCheckSelection --only/--skip", () => {
       parseCheckSelection(["--skip=ast,strings"]),
       CHECK_NAMES.filter((n) => n !== "ast" && n !== "strings"),
     );
+  });
+});
+
+describe("parseLangSelection + unit fragment probes", () => {
+  it("defaults to both languages; honors --lang", () => {
+    assert.deepEqual(parseLangSelection([]), ["vi", "en"]);
+    assert.deepEqual(parseLangSelection(["--lang=en"]), ["en"]);
+    assert.deepEqual(parseLangSelection(["--lang=vi"]), ["vi"]);
+  });
+
+  it("unit probes translate clean under VI and EN", () => {
+    resetRuntimeTranslatorCache();
+    assert.deepEqual(findUnitFragmentLeftovers({ lang: "vi" }), []);
+    assert.deepEqual(findUnitFragmentLeftovers({ lang: "en" }), []);
+  });
+
+  it("createRuntimeTranslator(lang=en) uses LF_I18N_EN", () => {
+    resetRuntimeTranslatorCache();
+    const { translate, lang } = createRuntimeTranslator({ lang: "en" });
+    assert.equal(lang, "en");
+    assert.equal(/[\u3400-\u9fff]/.test(translate("7 项")), false);
+    assert.match(translate("7 项"), /items?/i);
   });
 });
 

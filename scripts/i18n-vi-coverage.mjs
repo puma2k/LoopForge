@@ -1,37 +1,23 @@
 #!/usr/bin/env node
 /**
- * Leftover-Chinese gate for the Vietnamese UI. One entry runs every class:
+ * Leftover-Chinese gate for VI and EN UI. One entry runs every class for BOTH
+ * languages by default (fail if either has leftovers):
  *
- *   node scripts/i18n-vi-coverage.mjs            # all checks, exit 1 on any finding
+ *   node scripts/i18n-vi-coverage.mjs            # all checks × VI+EN
+ *   node scripts/i18n-vi-coverage.mjs --lang=en  # English only
+ *   node scripts/i18n-vi-coverage.mjs --lang=vi  # Vietnamese only
  *   node scripts/i18n-vi-coverage.mjs --only=css,go
  *   node scripts/i18n-vi-coverage.mjs --skip=ast
  *
  * Checks (names usable with --only / --skip):
- *   strings  Chinese display strings in UI sources (web/**\/*.html, web/*.js,
- *            web/app/**, web/extensions/**, chatbot/index.html, chatbot preview
- *            page, chatbot/src/** incl. fixtures) must translate to Vietnamese via
- *            the REAL web/i18n.js (exact key, fragment, printf, runtime patterns).
- *            Fixed engine/activity/evolution strings from Go are probed too.
- *   wiring   Standalone pages load /boot.js + /i18n.js (STANDALONE_I18N_PAGES);
- *            a preview page that references i18n must load /i18n.js.
- *   shadow   (a) Shadow DOM reachability. web/i18n.js must patch
- *            Element.prototype.attachShadow and expose window.lfI18nObserve; every
- *            attachShadow() usage under web/ and chatbot/src is listed and closed
- *            roots must call lfI18nObserve; a jsdom probe mounts an open shadow
- *            root (text, placeholder, aria-label), then adds nodes later, then a
- *            closed root via lfI18nObserve, and asserts all translate under VI.
- *   css      (b) Han inside CSS `content:` (web/**\/*.css, chatbot css, <style>
- *            blocks). Raw Han and \4E2D-style escapes both count.
- *   go       (d) Han string/rune/raw literals in ALL internal/**\/*.go (no _test.go)
- *            that are not on GO_HAN_ALLOWLIST (intentional Chinese INPUT matchers,
- *            each with a reason). New user-visible Chinese in Go fails here.
- *   ast      (e) scripts/i18n-vi-leftover-ast.mjs: tokenizes served JS, rebuilds
- *            `+` chains / template literals, fills holes with a digit and a Latin
- *            word, and runs each DOM segment through lfTranslate. Known-noise
- *            shapes live in ALLOWLIST_AST (with reasons).
- *   (c) File scope is widened in listSourceFiles(): web/extensions/**, every
- *            web/**\/*.html, chatbot preview page(s), chatbot/src/** (fixtures are
- *            shipped UI when the server is empty, so they are NOT allowlisted).
+ *   strings  Chinese display strings in UI sources must translate via the REAL
+ *            web/i18n.js under the selected language(s).
+ *   wiring   Standalone pages load /boot.js + /i18n.js (lang-independent).
+ *   shadow   Shadow DOM reachability + jsdom probe (runs per language).
+ *   css      Han inside CSS `content:` (lang-independent).
+ *   go       Han literals in internal/**\/*.go outside GO_HAN_ALLOWLIST.
+ *   ast      scripts/i18n-vi-leftover-ast.mjs under real lfTranslate (per lang).
+ *   units    Digit+unit / short-affix probes (7 项, 较Foo, …) must translate.
  *
  * Test helpers: import { … } from "./i18n-vi-coverage.mjs"
  */
@@ -195,31 +181,49 @@ export function loadDict(relPath = "web/i18n-vi.js", globalName = "LF_I18N_VI") 
   return dict;
 }
 
-let _runtimeTranslatorCache = null;
+const _runtimeTranslatorCache = new Map();
+
+export function normalizeCoverageLang(lang) {
+  return String(lang || "vi").toLowerCase() === "en" ? "en" : "vi";
+}
+
+function dictMetaForLang(lang) {
+  return lang === "en"
+    ? { file: "i18n-en.js", global: "LF_I18N_EN" }
+    : { file: "i18n-vi.js", global: "LF_I18N_VI" };
+}
 
 /**
  * Load the REAL web/i18n.js translator (lfTranslate) in a minimal DOM so
  * coverage matches Chrome runtime — not the looser createTranslator() mirror.
  * Prefers jsdom from webtest; falls back to a tiny document stub.
+ *
+ * options.lang: "vi" (default) or "en" — sets data-lang and loads LF_I18N_*.
+ * options.dict: optional dict object override for the selected language.
  */
 export function createRuntimeTranslator(options = {}) {
   const repo = options.repo || REPO;
+  const lang = normalizeCoverageLang(options.lang);
   const dictOverride = options.dict;
-  if (!dictOverride && _runtimeTranslatorCache) return _runtimeTranslatorCache;
+  const cacheKey = lang;
+  if (!dictOverride && _runtimeTranslatorCache.has(cacheKey)) {
+    return _runtimeTranslatorCache.get(cacheKey);
+  }
+  const meta = dictMetaForLang(lang);
 
   try {
     const require = createRequire(join(repo, "webtest", "package.json"));
     const { JSDOM } = require("jsdom");
     const dom = new JSDOM(
-      '<!doctype html><html data-lang="vi" lang="vi"><body></body></html>',
+      `<!doctype html><html data-lang="${lang}" lang="${lang}"><body></body></html>`,
       { url: "http://127.0.0.1/", runScripts: "outside-only" },
     );
     const ctx = dom.getInternalVMContext();
     if (dictOverride) {
-      ctx.window.LF_I18N_VI = dictOverride;
+      ctx.window[meta.global] = dictOverride;
     } else {
-      new Script(readFileSync(join(repo, "web", "i18n-vi.js"), "utf8"), {
-        filename: "i18n-vi.js",
+      new Script(readFileSync(join(repo, "web", meta.file), "utf8"), {
+        filename: meta.file,
       }).runInContext(ctx);
     }
     new Script(readFileSync(join(repo, "web", "i18n.js"), "utf8"), {
@@ -233,16 +237,17 @@ export function createRuntimeTranslator(options = {}) {
       translate,
       lfTranslate: translate,
       window: ctx.window,
-      dict: ctx.window.LF_I18N_VI || dictOverride || {},
+      dict: ctx.window[meta.global] || dictOverride || {},
+      lang,
     };
-    if (!dictOverride) _runtimeTranslatorCache = result;
+    if (!dictOverride) _runtimeTranslatorCache.set(cacheKey, result);
     return result;
   } catch (err) {
     // Fallback: minimal fake DOM + vm (no jsdom) — still real i18n.js logic.
     const fakeDoc = {
       documentElement: {
-        dataset: { lang: "vi" },
-        lang: "vi",
+        dataset: { lang },
+        lang,
         classList: { contains: () => false, add() {}, remove() {} },
       },
       body: null,
@@ -254,7 +259,6 @@ export function createRuntimeTranslator(options = {}) {
       createTreeWalker: () => ({ nextNode: () => null }),
     };
     const fakeWindow = {
-      LF_I18N_VI: dictOverride || undefined,
       document: fakeDoc,
       confirm: (m) => m,
       alert() {},
@@ -272,6 +276,7 @@ export function createRuntimeTranslator(options = {}) {
       },
       AgentFlowSlidingTabs: undefined,
     };
+    if (dictOverride) fakeWindow[meta.global] = dictOverride;
     fakeDoc.defaultView = fakeWindow;
     const ctx = createContext({
       window: fakeWindow,
@@ -284,13 +289,12 @@ export function createRuntimeTranslator(options = {}) {
       requestAnimationFrame: (fn) => setTimeout(fn, 0),
       setTimeout,
       console,
+      Element: class Element {},
     });
     if (!dictOverride) {
-      runInContext(readFileSync(join(repo, "web", "i18n-vi.js"), "utf8"), ctx, {
-        filename: "i18n-vi.js",
+      runInContext(readFileSync(join(repo, "web", meta.file), "utf8"), ctx, {
+        filename: meta.file,
       });
-    } else {
-      fakeWindow.LF_I18N_VI = dictOverride;
     }
     const i18nSrc = readFileSync(join(repo, "web", "i18n.js"), "utf8");
     runInContext(`var document = window.document;\n${i18nSrc}`, ctx, {
@@ -306,16 +310,53 @@ export function createRuntimeTranslator(options = {}) {
       translate,
       lfTranslate: translate,
       window: fakeWindow,
-      dict: fakeWindow.LF_I18N_VI || dictOverride || {},
+      dict: fakeWindow[meta.global] || dictOverride || {},
+      lang,
     };
-    if (!dictOverride) _runtimeTranslatorCache = result;
+    if (!dictOverride) _runtimeTranslatorCache.set(cacheKey, result);
     return result;
   }
 }
 
 /** Drop cached runtime translator (tests that swap dict files). */
 export function resetRuntimeTranslatorCache() {
-  _runtimeTranslatorCache = null;
+  _runtimeTranslatorCache.clear();
+}
+
+/**
+ * Digit/unit and short-affix probes that must translate clean under lfTranslate.
+ * Catches fragments the AST skips when they only appear as lfT(zh,en,vi) keys.
+ */
+export const UNIT_FRAGMENT_PROBES = Object.freeze([
+  "7 项",
+  "7 轮",
+  "7 亿",
+  "7 万",
+  "7 篇",
+  "7 类",
+  "7 位",
+  "7 字",
+  "7 值",
+  "7等",
+  "较Foo",
+  "本Foo",
+  "该Foo",
+  "该月 7",
+  "API_KEY值",
+  "Foo等",
+]);
+
+export function findUnitFragmentLeftovers(options = {}) {
+  const lang = normalizeCoverageLang(options.lang);
+  const translate =
+    options.translate ||
+    createRuntimeTranslator({ repo: options.repo || REPO, lang }).translate;
+  const leftovers = [];
+  for (const text of UNIT_FRAGMENT_PROBES) {
+    const out = translate(text);
+    if (HAN.test(out)) leftovers.push({ text, out, lang });
+  }
+  return leftovers;
 }
 
 function walk(dir, pred, out = []) {
@@ -1741,7 +1782,11 @@ export function extractGoDisplayStrings(src) {
  */
 export function findMissing(options = {}) {
   const repo = options.repo || REPO;
-  const dict = options.dict || loadDict();
+  const lang = normalizeCoverageLang(options.lang);
+  const meta = dictMetaForLang(lang);
+  const dict =
+    options.dict ||
+    loadDict(`web/${meta.file}`, meta.global);
   // Prefer real runtime translator; allow inject for unit tests with tiny dicts.
   let translate;
   if (typeof options.translate === "function") {
@@ -1752,6 +1797,7 @@ export function findMissing(options = {}) {
     try {
       translate = createRuntimeTranslator({
         repo,
+        lang,
         dict: options.dict || undefined,
       }).translate;
     } catch {
@@ -2038,7 +2084,11 @@ export const CHECK_NAMES = Object.freeze([
   "go",
   "ast",
   "strings",
+  "units",
 ]);
+
+/** Checks that load lfTranslate and must run once per language. */
+const LANG_SCOPED_CHECKS = new Set(["shadow", "ast", "strings", "units"]);
 
 /** Parse `--only=a,b` / `--skip=a,b`. Default = all checks. */
 export function parseCheckSelection(argv = process.argv.slice(2)) {
@@ -2070,6 +2120,17 @@ export function parseCheckSelection(argv = process.argv.slice(2)) {
     selected.push(name);
   }
   return selected;
+}
+
+/** Parse `--lang=vi|en|both` (default both). */
+export function parseLangSelection(argv = process.argv.slice(2)) {
+  for (const arg of argv) {
+    if (!arg.startsWith("--lang=")) continue;
+    const v = arg.slice("--lang=".length).trim().toLowerCase();
+    if (v === "vi" || v === "en") return [v];
+    if (v === "both" || v === "all") return ["vi", "en"];
+  }
+  return ["vi", "en"];
 }
 
 /**
@@ -2146,6 +2207,8 @@ export function findClosedShadowWithoutObserve(repo = REPO) {
  */
 export async function probeShadowDomI18n(options = {}) {
   const repo = options.repo || REPO;
+  const lang = normalizeCoverageLang(options.lang);
+  const meta = dictMetaForLang(lang);
   const problems = [];
   let window;
   let document;
@@ -2153,13 +2216,13 @@ export async function probeShadowDomI18n(options = {}) {
     const require = createRequire(join(repo, "webtest", "package.json"));
     const { JSDOM } = require("jsdom");
     const dom = new JSDOM(
-      '<!doctype html><html data-lang="vi" lang="vi"><body></body></html>',
+      `<!doctype html><html data-lang="${lang}" lang="${lang}"><body></body></html>`,
       { url: "http://127.0.0.1/", runScripts: "outside-only" },
     );
     window = dom.window;
     document = window.document;
     const ctx = dom.getInternalVMContext();
-    for (const file of ["i18n-vi.js", "i18n.js"]) {
+    for (const file of [meta.file, "i18n.js"]) {
       new Script(readFileSync(join(repo, "web", file), "utf8"), {
         filename: file,
       }).runInContext(ctx);
@@ -2178,7 +2241,7 @@ export async function probeShadowDomI18n(options = {}) {
     const expect = window.lfTranslate(probeText);
     if (expect === probeText || HAN.test(expect)) {
       problems.push(
-        `dict missing VI for probe ${JSON.stringify(probeText)} (got ${JSON.stringify(expect)})`,
+        `dict missing ${lang.toUpperCase()} for probe ${JSON.stringify(probeText)} (got ${JSON.stringify(expect)})`,
       );
       return problems;
     }
@@ -2267,7 +2330,7 @@ export async function probeShadowDomI18n(options = {}) {
   return problems;
 }
 
-export async function runShadowCheck(repo = REPO) {
+export async function runShadowCheck(repo = REPO, lang = "vi") {
   const problems = [
     ...assertI18nShadowHook(repo),
     ...findClosedShadowWithoutObserve(repo).map(
@@ -2275,7 +2338,7 @@ export async function runShadowCheck(repo = REPO) {
         `${s.file}:${s.line}: closed attachShadow without nearby lfI18nObserve`,
     ),
   ];
-  problems.push(...(await probeShadowDomI18n({ repo })));
+  problems.push(...(await probeShadowDomI18n({ repo, lang })));
   return problems;
 }
 
@@ -2696,10 +2759,13 @@ export function formatCssHanViolations(list) {
 /**
  * Run selected leftover-Chinese checks. Returns { ok, results }.
  * Each result: { name, ok, summary, details? }.
+ * Lang-scoped checks (shadow/ast/strings/units) run once per options.langs.
  */
 export async function runLeftoverChecks(options = {}) {
   const repo = options.repo || REPO;
-  const selected = options.checks || parseCheckSelection(options.argv || []);
+  const argv = options.argv || [];
+  const selected = options.checks || parseCheckSelection(argv);
+  const langs = options.langs || parseLangSelection(argv);
   const results = [];
 
   const push = (name, ok, summary, details) => {
@@ -2726,21 +2792,6 @@ export async function runLeftoverChecks(options = {}) {
         );
       } else {
         push("wiring", true, "wiring: ok");
-      }
-      continue;
-    }
-
-    if (name === "shadow") {
-      const problems = await runShadowCheck(repo);
-      if (problems.length) {
-        push(
-          "shadow",
-          false,
-          `shadow: ${problems.length} problem(s)`,
-          problems.join("\n"),
-        );
-      } else {
-        push("shadow", true, "shadow: ok");
       }
       continue;
     }
@@ -2775,70 +2826,122 @@ export async function runLeftoverChecks(options = {}) {
       continue;
     }
 
-    if (name === "ast") {
-      let translate;
-      try {
-        translate = createRuntimeTranslator({ repo }).translate;
-      } catch (err) {
-        push("ast", false, `ast: translator failed (${err?.message || err})`);
+    if (!LANG_SCOPED_CHECKS.has(name)) {
+      push(name, false, `unknown check: ${name}`);
+      continue;
+    }
+
+    for (const lang of langs) {
+      const tag = langs.length > 1 ? `[${lang}] ` : "";
+
+      if (name === "shadow") {
+        const problems = await runShadowCheck(repo, lang);
+        if (problems.length) {
+          push(
+            "shadow",
+            false,
+            `${tag}shadow: ${problems.length} problem(s)`,
+            problems.join("\n"),
+          );
+        } else {
+          push("shadow", true, `${tag}shadow: ok`);
+        }
         continue;
       }
-      const leftovers = findLeftoverAst({ repo, translate }).filter(
-        (x) => !astAllowlisted(x.segment),
-      );
-      if (leftovers.length) {
-        push(
-          "ast",
-          false,
-          `ast: ${leftovers.length} leftover segment(s)`,
-          formatAstLeftovers(leftovers),
-        );
-      } else {
-        push("ast", true, "ast: 0 leftovers");
-      }
-      continue;
-    }
 
-    if (name === "strings") {
-      const missing = findMissing({ repo }).missing;
-      if (missing.length) {
-        push(
-          "strings",
-          false,
-          `${missing.length} uncovered Chinese UI strings`,
-          formatMissing(missing),
+      if (name === "ast") {
+        let translate;
+        try {
+          translate = createRuntimeTranslator({ repo, lang }).translate;
+        } catch (err) {
+          push(
+            "ast",
+            false,
+            `${tag}ast: translator failed (${err?.message || err})`,
+          );
+          continue;
+        }
+        const leftovers = findLeftoverAst({ repo, translate }).filter(
+          (x) => !astAllowlisted(x.segment),
         );
-      } else {
-        push("strings", true, "0 uncovered Chinese UI strings");
+        if (leftovers.length) {
+          push(
+            "ast",
+            false,
+            `${tag}ast: ${leftovers.length} leftover segment(s)`,
+            formatAstLeftovers(leftovers),
+          );
+        } else {
+          push("ast", true, `${tag}ast: 0 leftovers`);
+        }
+        continue;
       }
-      continue;
-    }
 
-    push(name, false, `unknown check: ${name}`);
+      if (name === "strings") {
+        const missing = findMissing({ repo, lang }).missing;
+        if (missing.length) {
+          push(
+            "strings",
+            false,
+            `${tag}${missing.length} uncovered Chinese UI strings`,
+            formatMissing(missing),
+          );
+        } else {
+          push("strings", true, `${tag}0 uncovered Chinese UI strings`);
+        }
+        continue;
+      }
+
+      if (name === "units") {
+        let leftovers;
+        try {
+          leftovers = findUnitFragmentLeftovers({ repo, lang });
+        } catch (err) {
+          push(
+            "units",
+            false,
+            `${tag}units: translator failed (${err?.message || err})`,
+          );
+          continue;
+        }
+        if (leftovers.length) {
+          push(
+            "units",
+            false,
+            `${tag}units: ${leftovers.length} untranslated probe(s)`,
+            leftovers
+              .map((l) => `${JSON.stringify(l.text)} => ${JSON.stringify(l.out)}`)
+              .join("\n"),
+          );
+        } else {
+          push("units", true, `${tag}units: 0 leftover probes`);
+        }
+      }
+    }
   }
 
   return { ok: results.every((r) => r.ok), results };
 }
 
 async function main() {
-  const selected = parseCheckSelection(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const selected = parseCheckSelection(argv);
   if (!selected.length) {
     console.error("no checks selected (check --only / --skip names)");
     process.exit(2);
   }
-  const { ok, results } = await runLeftoverChecks({ checks: selected });
+  const langs = parseLangSelection(argv);
+  const { ok, results } = await runLeftoverChecks({
+    checks: selected,
+    langs,
+    argv,
+  });
   for (const r of results) {
     if (r.ok) console.log(r.summary);
     else {
       console.error(r.summary);
       if (r.details) console.error(r.details);
     }
-  }
-  // Compatibility: always surface the classic strings line when strings ran clean.
-  if (ok && results.some((r) => r.name === "strings" && r.ok)) {
-    // already printed by strings summary
-  } else if (ok && !results.some((r) => r.name === "strings")) {
-    // partial --only run with no strings: still OK
   }
   process.exit(ok ? 0 : 1);
 }

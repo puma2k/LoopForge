@@ -5,7 +5,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkValue } from "./i18n-vi-check.mjs";
+import { checkValue, checkEnValue } from "./i18n-vi-check.mjs";
 
 function types(issues) {
   return issues.map((i) => i.type);
@@ -585,5 +585,19 @@ describe("i18n-vi-check must-pass cases", () => {
         `unexpected issues for ${value}: ${JSON.stringify(issues)}`,
       );
     }
+  });
+});
+
+describe("i18n-en-check quality gate", () => {
+  it("rejects Han / CJK punct / empty / placeholder mismatch", () => {
+    assert.ok(hasType(checkEnValue("保存", "保存"), "han"));
+    assert.ok(hasType(checkEnValue("保存", "「Save」"), "cjk-punct"));
+    assert.ok(hasType(checkEnValue("保存", ""), "empty"));
+    assert.ok(hasType(checkEnValue("%s 项", "%s items %s"), "placeholder"));
+  });
+
+  it("passes clean product English", () => {
+    assert.deepEqual(checkEnValue("连接 GitHub", "Connect GitHub"), []);
+    assert.deepEqual(checkEnValue("%s 项", "%s items"), []);
   });
 });
