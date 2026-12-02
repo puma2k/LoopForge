@@ -1808,12 +1808,59 @@ export function formatMissing(missing) {
     .join("\n");
 }
 
+/**
+ * Shipped standalone HTML pages that render UI and must load boot.js + i18n.js
+ * the same way bot-bind.html does. Dictionary keys alone are not enough — without
+ * the runtime scripts the page stays Chinese even when keys exist.
+ */
+export const STANDALONE_I18N_PAGES = [
+  "bot-approve.html",
+  "bot-bind.html",
+  "gongfeng-oauth-done.html",
+  "vscode.html",
+  "login.html",
+  "index.html",
+];
+
+/**
+ * Return pages that are missing /boot.js or /i18n.js script tags.
+ * @returns {{file: string, missing: string[]}[]}
+ */
+export function findUnwiredStandalonePages(repo = REPO) {
+  const bad = [];
+  for (const name of STANDALONE_I18N_PAGES) {
+    const rel = `web/${name}`;
+    let src;
+    try {
+      src = readFileSync(join(repo, rel), "utf8");
+    } catch {
+      bad.push({ file: rel, missing: ["file missing"] });
+      continue;
+    }
+    const missing = [];
+    if (!/src=["']\/boot\.js(?:\?[^"']*)?["']/.test(src)) missing.push("boot.js");
+    if (!/src=["']\/i18n\.js(?:\?[^"']*)?["']/.test(src)) missing.push("i18n.js");
+    if (missing.length) bad.push({ file: rel, missing });
+  }
+  return bad;
+}
+
 export function runCoverage() {
   const { missing } = findMissing();
   return missing;
 }
 
 function main() {
+  const unwired = findUnwiredStandalonePages();
+  if (unwired.length) {
+    console.error(
+      `${unwired.length} standalone page(s) missing boot.js / i18n.js wiring`,
+    );
+    for (const u of unwired) {
+      console.error(`${u.file}: missing ${u.missing.join(", ")}`);
+    }
+    process.exit(1);
+  }
   const missing = runCoverage();
   if (missing.length === 0) {
     console.log("0 uncovered Chinese UI strings");

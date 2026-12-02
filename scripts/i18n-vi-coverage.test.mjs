@@ -32,6 +32,8 @@ import {
   stripComments,
   ENGINE_LOG_FIXTURES,
   EVOLUTION_GO_FIXTURES,
+  STANDALONE_I18N_PAGES,
+  findUnwiredStandalonePages,
 } from "./i18n-vi-coverage.mjs";
 
 describe("stripComments", () => {
@@ -894,6 +896,46 @@ describe("runtime audit fixtures (root causes 1–4)", () => {
         .map((m) => `${m.file}:${m.line} ${JSON.stringify(m.text)}`)
         .join("\n"),
     );
+  });
+});
+
+describe("standalone pages must load boot.js + i18n.js", () => {
+  it("lists the shipped UI pages from the task inventory", () => {
+    assert.deepEqual(
+      [...STANDALONE_I18N_PAGES].sort(),
+      [
+        "bot-approve.html",
+        "bot-bind.html",
+        "gongfeng-oauth-done.html",
+        "index.html",
+        "login.html",
+        "vscode.html",
+      ].sort(),
+    );
+  });
+
+  it("fails when a shipped page omits boot.js or i18n.js (must-fail)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vi-wire-"));
+    try {
+      mkdirSync(join(dir, "web"), { recursive: true });
+      for (const name of STANDALONE_I18N_PAGES) {
+        const wired =
+          name === "bot-approve.html"
+            ? `<html><script src="/bot-approve.js"></script></html>`
+            : `<html><script src="/boot.js"></script><script src="/i18n.js"></script></html>`;
+        writeFileSync(join(dir, "web", name), wired);
+      }
+      const bad = findUnwiredStandalonePages(dir);
+      assert.equal(bad.length, 1);
+      assert.equal(bad[0].file, "web/bot-approve.html");
+      assert.deepEqual(bad[0].missing, ["boot.js", "i18n.js"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("passes on the real repo pages after wiring", () => {
+    assert.deepEqual(findUnwiredStandalonePages(), []);
   });
 });
 
