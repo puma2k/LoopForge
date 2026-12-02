@@ -40,48 +40,26 @@ func newSOPExecutorAccess(s *repo.Store, ec domain.TelemetryContext) sopExecutor
 }
 
 // ExecutorCredentials reports which CLIs have a credential for a SOP run that
-// userID starts in projectID (empty for a personal SOP). It resolves the
-// machine the same way a new SOP run does: the user's project default first,
-// then the personal default when the project may use it. Pickers use it before
-// the run's machine is known, so the run-time check still verifies that the
-// machine provides the CLI.
+// userID starts in projectID (empty for a personal SOP). It unions personal
+// keys, platform CodeBuddy sponsorship, the resolved default machine, every
+// usable online runner (CanUseRunner), and — via Engine.ExecutorCredentials —
+// the cloud pool. Pickers use it before the run's machine is known, so the
+// run-time check still verifies that the chosen machine provides the CLI.
 func ExecutorCredentials(s *repo.Store, userID int64, projectID string) func(kind string) bool {
-	runnerID := s.ResolveRunnerDefaults(userID, projectID).Runner.ID
-	return newSOPExecutorAccess(s, domain.TelemetryContext{ResponsibleUserID: userID, ProjectID: projectID, ExecutionRunnerID: runnerID}).hasCredential
+	statuses := ExecutorCLIStatuses(s, userID, projectID)
+	return func(kind string) bool {
+		return statuses[kind].Configured
+	}
 }
 
 // ExecutorCredentials also follows the cloud runner pool: a user without a
 // default machine runs on a pool runner, like selectSOPExecutionTarget picks.
 // The pick is random, so a CLI counts when any online pool runner logs it in;
-// the run-time check still verifies the machine it lands on.
+// usable project runners and the run-time check still apply.
 func (e *Engine) ExecutorCredentials(userID int64, projectID string) func(kind string) bool {
-	ec := domain.TelemetryContext{ResponsibleUserID: userID, ProjectID: projectID}
-	ec.ExecutionRunnerID = e.repo.ResolveRunnerDefaults(userID, projectID).Runner.ID
-	access := newSOPExecutorAccess(e.repo, ec)
-	if ec.ExecutionRunnerID != "" {
-		return access.hasCredential
-	}
-	e.mu.Lock()
-	pool := e.cloudPool
-	e.mu.Unlock()
-	if !pool.serves(projectID) {
-		return access.hasCredential
-	}
-	candidates := []sopExecutorAccess{access}
-	for _, runner := range e.eligiblePoolRunners(pool.Label) {
-		onRunner := access
-		onRunner.runner, onRunner.usesRunner = runner, true
-		onRunner.execution.ExecutionRunnerID = runner.ID
-		onRunner.execution.ExecutionPool = domain.ExecutionModeCloud
-		candidates = append(candidates, onRunner)
-	}
+	statuses := e.ExecutorCLIStatuses(userID, projectID)
 	return func(kind string) bool {
-		for _, candidate := range candidates {
-			if candidate.hasCredential(kind) {
-				return true
-			}
-		}
-		return false
+		return statuses[kind].Configured
 	}
 }
 
@@ -285,7 +263,11 @@ func (e *Engine) SOPExecutorRequirements(wf domain.WorkflowDefinition, userID in
 		return nil, err
 	}
 	ec := domain.TelemetryContext{ResponsibleUserID: userID, ProjectID: projectID}
-	if e.selectSOPExecutionTarget(&ec, true) {
+	auto := e.selectSOPExecutionTarget(&ec, true)
+	if !auto {
+		auto = e.rerouteSOPToExecutorCapableRunner(&ec, wf)
+	}
+	if auto {
 		var best []SOPExecutorRequirement
 		var fewestMissing int
 		for _, candidate := range e.autoAssignCandidates(ec, false) {
@@ -312,6 +294,52 @@ func (e *Engine) SOPExecutorRequirements(wf domain.WorkflowDefinition, userID in
 	}
 	_, requirements, err := e.planSOPExecutors(wf, ec, true)
 	return requirements, err
+}
+
+// rerouteSOPToExecutorCapableRunner switches a non-pinned project SOP onto
+// auto-assign when the resolved default machine cannot configure a required
+// CLI but another usable online runner can. Returns true when ec was rewritten
+// for auto-assign. Leaves ec unchanged when every required CLI is already
+// configured on the default, when no candidate can cover the gap, or when the
+// project has no auto-assign candidates.
+func (e *Engine) rerouteSOPToExecutorCapableRunner(ec *domain.TelemetryContext, wf domain.WorkflowDefinition) bool {
+	if e == nil || ec == nil || strings.TrimSpace(ec.ProjectID) == "" || ec.ExecutionPinned {
+		return false
+	}
+	_, requirements, err := e.planSOPExecutors(wf, *ec, true)
+	if err != nil || len(requirements) == 0 {
+		return false
+	}
+	access := e.sopExecutorAccess(*ec)
+	missing := false
+	for _, req := range requirements {
+		if req.Kind != "" && !access.configured(req.Kind) {
+			missing = true
+			break
+		}
+	}
+	if !missing {
+		return false
+	}
+	for _, candidate := range e.autoAssignCandidates(*ec, false) {
+		candAccess := e.sopExecutorAccess(candidate.bind(*ec))
+		ok := true
+		for _, req := range requirements {
+			if req.Kind != "" && !candAccess.configured(req.Kind) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		ec.ExecutionPool = domain.ExecutionPoolProjectAuto
+		ec.ExecutionMode = ""
+		ec.ExecutionRunnerID = ""
+		ec.RunnerWorkspaceLayout = ""
+		return true
+	}
+	return false
 }
 
 func workflowNodeExecutor(st *repo.Store, wf domain.WorkflowDefinition, node domain.WorkflowNode, role domain.AgentDefinition) (domain.ExecutorDefinition, error) {

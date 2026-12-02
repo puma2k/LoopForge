@@ -195,6 +195,14 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 		executionContext.ExecutionPool = ""
 	}
 	autoAssign := e.selectSOPExecutionTarget(&executionContext, !workspace)
+	// When the resolved default machine cannot run a required CLI but another
+	// usable online runner can, fall through to project auto-assign ranking.
+	// Pinned conversation workspaces and explicit auto mode are unchanged.
+	if !workspace && !autoAssign && !executionContext.ExecutionPinned &&
+		executionContext.ParentRunID == "" && executionContext.WorkspaceRunID == "" &&
+		e.rerouteSOPToExecutorCapableRunner(&executionContext, wf) {
+		autoAssign = true
+	}
 	if len(wf.ProjectCredentialIDs) > 0 {
 		if _, err := e.ResolveRunProjectCredentialEnv(context.Background(), domain.Run{WorkflowSnapshot: wf, ExecutionContext: executionContext}); err != nil {
 			return domain.Run{}, err

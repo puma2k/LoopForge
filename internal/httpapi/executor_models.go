@@ -30,10 +30,14 @@ type executorEffortOption struct {
 // agent wizard. CustomModel marks CLIs that accept free-form model IDs
 // (custom base URLs). Configured means a SOP run can use the CLI for the
 // caller; Personal means the caller saved their own key for it.
+// Source is personal/platform/runner; Runners/RunnerNames list usable online
+// machines that report a satisfiable login (no secrets).
 type executorModelCatalog struct {
 	Configured  bool                   `json:"configured"`
 	Personal    bool                   `json:"personal"`
 	Source      string                 `json:"source,omitempty"`
+	Runners     int                    `json:"runners,omitempty"`
+	RunnerNames []string               `json:"runnerNames,omitempty"`
 	Default     string                 `json:"default,omitempty"`
 	CustomModel bool                   `json:"customModel,omitempty"`
 	Models      []executorModelInfo    `json:"models"`
@@ -234,33 +238,40 @@ func (h *catalogHandlers) executorModels(c *gin.Context) {
 		catalog.Models = []executorModelInfo{}
 		catalogs[runtime.AgentCLIAntigravity] = catalog
 	}
-	// A project SOP runs on the caller's project default machine, so the
-	// picker resolves credentials against the same machine.
-	// Without a default machine the run goes to the cloud pool, if any.
+	// Pickers union personal/platform keys with every usable online runner
+	// (and the cloud pool when Engine is wired), not only the default machine.
 	projectID := strings.TrimSpace(c.Query("projectId"))
-	hasCredential := engine.ExecutorCredentials(h.repo, user.ID, projectID)
+	statuses := engine.ExecutorCLIStatuses(h.repo, user.ID, projectID)
 	if h.engine != nil {
-		hasCredential = h.engine.ExecutorCredentials(user.ID, projectID)
+		statuses = h.engine.ExecutorCLIStatuses(user.ID, projectID)
 	}
-	for _, engine := range append([]string{assistantEngineCodeBuddy}, assistantCLIEngines()...) {
-		id := engine
-		if engine == assistantEngineClaude {
+	for _, engineID := range append([]string{assistantEngineCodeBuddy}, assistantCLIEngines()...) {
+		id := engineID
+		if engineID == assistantEngineClaude {
 			id = "claude"
 		}
 		catalog := catalogs[id]
-		key, _ := assistantEngineCredential(user, engine)
-		catalog.Configured = hasCredential(engine)
+		key, _ := assistantEngineCredential(user, engineID)
+		status := statuses[engineID]
+		catalog.Configured = status.Configured
 		catalog.Personal = key != ""
+		catalog.Runners = status.Runners
+		catalog.RunnerNames = status.RunnerNames
+		if status.Source != "" {
+			catalog.Source = status.Source
+		}
 		catalogs[id] = catalog
-		models, _ := assistantDiscoveredModelsFor(c.Request.Context(), user, engine)
+		models, _ := assistantDiscoveredModelsFor(c.Request.Context(), user, engineID)
 		if len(models) == 0 {
 			continue
 		}
-		catalog.Source = "personal"
+		// Discovered personal catalogs keep source=personal even when a runner
+		// also reports the CLI; configured stays true either way.
+		catalog.Source = engine.CLISourcePersonal
 		catalog.Models = make([]executorModelInfo, 0, len(models))
 		personal := cliModelsOf(models)
 		for _, model := range models {
-			if model.ID == assistantDefaultModel || (engine == assistantEngineCodeBuddy && codeBuddyIsDefaultModel(model.ID)) {
+			if model.ID == assistantDefaultModel || (engineID == assistantEngineCodeBuddy && codeBuddyIsDefaultModel(model.ID)) {
 				continue
 			}
 			name := strings.TrimSpace(model.Name)
@@ -268,13 +279,13 @@ func (h *catalogHandlers) executorModels(c *gin.Context) {
 				name = model.ID
 			}
 			modelID := model.ID
-			if engine != assistantEngineCodeBuddy {
-				modelID = engine + ":" + modelID
+			if engineID != assistantEngineCodeBuddy {
+				modelID = engineID + ":" + modelID
 			}
 			catalog.Models = append(catalog.Models, executorModelInfo{
 				ID:      model.ID,
 				Name:    name,
-				Family:  assistantModelFamily(model.ID, engine),
+				Family:  assistantModelFamily(model.ID, engineID),
 				Efforts: effortOptions(assistantModelEffortsForBaseURL(modelID, personal, kimiBaseURL)),
 			})
 		}

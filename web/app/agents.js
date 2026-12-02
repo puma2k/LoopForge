@@ -117,6 +117,10 @@ function syncAgentTabIndicators(){$$('#agentsView .agent-tabs, #agentModal .agen
 if(typeof document!=='undefined'&&document.fonts?.ready)document.fonts.ready.then(()=>syncAgentTabIndicators()).catch(()=>{});
 function pickerHTML(items,selected,prefix){return `<input class="input picker-filter" data-picker-filter="${prefix}" placeholder="筛选名称或说明…">${(items||[]).map(x=>`<label class="asset-check"><input type="checkbox" name="${prefix}" value="${x.id}" ${(selected||[]).includes(x.id)?'checked':''}><span>${escapeHTML(x.name)}<small>${escapeHTML(x.description||x.id)}</small></span></label>`).join('')||'<span class="type-label">暂无可用资产，请先到对应的资产管理页面添加</span>'}`}
 function bindPickerFilters(root){(root||document).querySelectorAll('[data-picker-filter]').forEach(input=>input.oninput=()=>{const q=input.value.trim().toLowerCase();input.parentElement.querySelectorAll('.asset-check').forEach(row=>row.hidden=!!q&&!row.textContent.toLowerCase().includes(q))})}
+function executorRunnerSourceLabel(id){
+  const cat=executorModelCatalogs()[id];
+  return cat?.source==='runner'?'在执行机上':'';
+}
 function executorOptions(selected){
   const executors=state.data.executors||[];
   const items=executors.filter(executor=>executorConfigured(executor.id));
@@ -127,7 +131,11 @@ function executorOptions(selected){
   const savedName=saved?saved.name||selected:`历史执行器 ${selected}`;
   const unavailable=selected&&!items.some(executor=>executor.id===selected)
     ?`<option value="${escapeHTML(selected)}" selected disabled>${escapeHTML(savedName)}（${executorModelCatalogRequest?'检查配置中':'未配置'}）</option>`:'';
-  return inherited+unavailable+items.map(executor=>`<option value="${escapeHTML(executor.id)}" ${executor.id===selected?'selected':''}>${escapeHTML(executor.name||executor.id)}</option>`).join('');
+  return inherited+unavailable+items.map(executor=>{
+    const runnerLabel=executorRunnerSourceLabel(executor.id);
+    const label=runnerLabel?`${executor.name||executor.id}（${runnerLabel}）`:(executor.name||executor.id);
+    return `<option value="${escapeHTML(executor.id)}" ${executor.id===selected?'selected':''}>${escapeHTML(label)}</option>`;
+  }).join('');
 }
 function paintExecutorSelect(select,selected,readOnly=false){
   select.innerHTML=executorOptions(selected);

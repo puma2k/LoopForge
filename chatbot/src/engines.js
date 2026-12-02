@@ -93,6 +93,10 @@ export function conversationEngine(messages, models = [], legacyExecutor = "") {
 
 export function engineDetail(engine, models) {
   if (!engine.configured) return `未配置 ${engine.name} API Key，选择后去个人配置填写`;
+  if (engine.source === "runner") {
+    const count = engineModels(models, engine.id).length;
+    return count ? `在执行机上 · ${count} 个可用模型` : "在执行机上";
+  }
   const count = engineModels(models, engine.id).length;
   return count ? `${count} 个可用模型` : "暂无可用模型";
 }

@@ -52,12 +52,16 @@ func assistantModelEngine(id string) (engine, model string) {
 
 // assistantEngineOption is one entry of the chat composer's CLI switch.
 // Credential names the personal-settings field that enables it.
+// Source/Runners mirror /api/executor-models so chat and LOOP pickers agree.
 type assistantEngineOption struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Configured bool   `json:"configured"`
-	Personal   bool   `json:"personal"`
-	Credential string `json:"credential"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Configured  bool     `json:"configured"`
+	Personal    bool     `json:"personal"`
+	Source      string   `json:"source,omitempty"`
+	Runners     int      `json:"runners,omitempty"`
+	RunnerNames []string `json:"runnerNames,omitempty"`
+	Credential  string   `json:"credential"`
 	// Missing and installable are reported only for a cloud chat hosted by this platform.
 	ServerMissing     bool `json:"serverMissing,omitempty"`
 	ServerInstallable bool `json:"serverInstallable,omitempty"`

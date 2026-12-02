@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"agentflow/internal/domain"
+	"agentflow/internal/engine"
 	"agentflow/internal/repo"
 	"agentflow/internal/schedule"
 )
@@ -330,6 +331,44 @@ func scheduleLoginRunner(r *repo.Store, userID int64, projectID, engine string) 
 		return domain.Runner{}
 	}
 	return machine
+}
+
+// applyAssistantRunnerLogin marks CLIs that any usable online runner can run
+// with account login as configured (shared ExecutorCLIStatuses helper), and
+// returns that map for model listing. Chat / LOOP designer previously required
+// a personal API Key unless ?schedule=1 applied only the personal default;
+// projectId still gates CanUseRunner the same way schedules do.
+func applyAssistantRunnerLogin(r *repo.Store, eng *engine.Engine, userID int64, projectID string, engines []assistantEngineOption) map[string]bool {
+	runnerLogin := make(map[string]bool)
+	if userID <= 0 || len(engines) == 0 {
+		return runnerLogin
+	}
+	var statuses map[string]engine.ExecutorCLIStatus
+	switch {
+	case eng != nil:
+		statuses = eng.ExecutorCLIStatuses(userID, projectID)
+	case r != nil:
+		statuses = engine.ExecutorCLIStatuses(r, userID, projectID)
+	}
+	for i := range engines {
+		id := engines[i].ID
+		status := statuses[id]
+		hasRunner := status.Runners > 0 || status.Source == engine.CLISourceRunner ||
+			scheduleLoginRunner(r, userID, projectID, id).ID != ""
+		if !hasRunner {
+			continue
+		}
+		runnerLogin[id] = true
+		engines[i].Configured = true
+		if status.Source != "" {
+			engines[i].Source = status.Source
+		} else if engines[i].Source == "" {
+			engines[i].Source = engine.CLISourceRunner
+		}
+		engines[i].Runners = status.Runners
+		engines[i].RunnerNames = status.RunnerNames
+	}
+	return runnerLogin
 }
 
 func scheduleHasPersonalCredential(r *repo.Store, user domain.User, projectID, engine string) bool {

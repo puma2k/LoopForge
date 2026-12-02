@@ -308,18 +308,10 @@ func (h *assistantHandlers) models(c *gin.Context) {
 				}
 			}
 		}
-		var runnerLogin map[string]bool
-		if c.Query("schedule") == "1" {
-			projectID := strings.TrimSpace(c.Query("projectId"))
-			runnerLogin = make(map[string]bool)
-			for i := range catalog.Engines {
-				engine := catalog.Engines[i].ID
-				if scheduleLoginRunner(h.repo, user.ID, projectID, engine).ID != "" {
-					runnerLogin[engine] = true
-					catalog.Engines[i].Configured = true
-				}
-			}
-		}
+		// Account login on any usable online runner counts for chat, LOOP
+		// designer, and schedule pickers (not only ?schedule=1 / default machine).
+		projectID := strings.TrimSpace(c.Query("projectId"))
+		runnerLogin := applyAssistantRunnerLogin(h.repo, h.engine, user.ID, projectID, catalog.Engines)
 		models, pending := assistantEngineModels(c.Request.Context(), user, runnerLogin)
 		catalog.Models = append(catalog.Models, models...)
 		catalog.CursorModelsPending = pending

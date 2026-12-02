@@ -957,9 +957,11 @@ func TestExecutorModelsConfiguredMatchesRunTimeCredentials(t *testing.T) {
 		t.Fatalf("assistant models disagree for the shared key: %+v", engine)
 	}
 	check("runner login", login, map[string]availability{"codebuddy": {true, false}, "codex": {true, false}})
-	engines := assistantEngines(login, "?schedule=1")
-	if !engines[assistantEngineCodex].Configured || engines[assistantEngineClaude].Configured {
-		t.Fatalf("assistant models disagree for runner login: %+v", engines)
+	for _, query := range []string{"", "?schedule=1"} {
+		engines := assistantEngines(login, query)
+		if !engines[assistantEngineCodex].Configured || engines[assistantEngineClaude].Configured {
+			t.Fatalf("assistant models %q disagree for runner login: %+v", query, engines)
+		}
 	}
 	check("personal key with a shared key", personal, map[string]availability{"codebuddy": {true, false}, "codex": {true, true}})
 
@@ -983,7 +985,9 @@ func TestExecutorModelsConfiguredMatchesRunTimeCredentials(t *testing.T) {
 	if err := st.SetProjectDefaultRunner(member.ID, "picker-project", projectMachine.ID); err != nil {
 		t.Fatal(err)
 	}
-	for query, want := range map[string]bool{"": false, "?projectId=picker-project": true, "?projectId=other-project": false} {
+	// Empty projectId is a personal SOP: owned online runners count.
+	// other-project is not on the share list, so login stays closed there.
+	for query, want := range map[string]bool{"": true, "?projectId=picker-project": true, "?projectId=other-project": false} {
 		c, rec := workbenchContext(member, http.MethodGet, "/api/executor-models"+query, &bytes.Buffer{})
 		handler.executorModels(c)
 		var catalogs map[string]map[string]any

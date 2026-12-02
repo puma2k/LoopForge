@@ -369,8 +369,9 @@ func TestSOPExecutorDefaultForBaselinePreviewAndProjectRole(t *testing.T) {
 	}
 }
 
-// Pickers accept the credentials a run on the default machine uses, but leave
-// the machine's CLI support to the run-time check.
+// Pickers accept credentials from any usable online runner (owned for personal
+// SOPs), not only the saved default. Run-time still verifies the bound machine
+// provides the CLI.
 func TestExecutorCredentialsUseTheDefaultRunnerLogin(t *testing.T) {
 	st, err := repo.OpenTest()
 	if err != nil {
@@ -389,8 +390,11 @@ func TestExecutorCredentialsUseTheDefaultRunnerLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	hasCredential := ExecutorCredentials(st, user.ID, "")
-	if hasCredential("codex") {
-		t.Fatal("machine login counted without a default machine")
+	// An owned online runner counts even before it is saved as the default.
+	for kind, want := range map[string]bool{"codex": true, "kimi": true, "claude-code": false, "codebuddy": false} {
+		if got := hasCredential(kind); got != want {
+			t.Errorf("before default: %s credential = %t, want %t", kind, got, want)
+		}
 	}
 	if err := st.SetDefaultRunner(user.ID, machine.ID, time.Now()); err != nil {
 		t.Fatal(err)
@@ -451,18 +455,19 @@ func TestExecutorCredentialsFollowTheProjectDefaultRunner(t *testing.T) {
 			}
 		}
 	}
-	// Only the project default is set: a run in the project uses its login.
+	// Shared project machine opens Codex; the unshared Claude machine does not.
 	check("picker-shared", map[string]bool{"codex": true, "claude-code": false})
-	check("", map[string]bool{"codex": false, "claude-code": false})
+	// Personal SOPs union every owned online runner, including the shared one.
+	check("", map[string]bool{"codex": true, "claude-code": true})
 
 	// The personal default is not shared with either project, so a project run
-	// does not use it, while a personal SOP does.
+	// does not use it; personal SOPs still see both owned machines.
 	if err := st.SetDefaultRunner(42, personalMachine.ID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	check("picker-shared", map[string]bool{"codex": true, "claude-code": false})
 	check("picker-other", map[string]bool{"codex": false, "claude-code": false})
-	check("", map[string]bool{"codex": false, "claude-code": true})
+	check("", map[string]bool{"codex": true, "claude-code": true})
 }
 
 // A user with no default machine runs a project SOP on a cloud pool runner,
