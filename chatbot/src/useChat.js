@@ -120,8 +120,12 @@ export function useChat() {
   const [identity, setIdentity] = useState(null),
     [projects, setProjects] = useState([]),
     [sandboxes, setSandboxes] = useState([]),
+    [repositories, setRepositories] = useState([]),
     [sandboxProfileId, setSandboxProfileId] = useState(""),
     [sandboxBusy, setSandboxBusy] = useState(false),
+    [repositoryId, setRepositoryId] = useState(""),
+    [repositoryPath, setRepositoryPath] = useState(""),
+    [repositoryBusy, setRepositoryBusy] = useState(false),
     [loadedWorkspace, setLoadedWorkspace] = useState(null),
     [users, setUsers] = useState([]),
     [draftIssueId, setDraftIssueId] = useState(
@@ -190,6 +194,7 @@ export function useChat() {
     savingDraft = useRef(null),
     catalogRequests = useRef(new Map()),
     sandboxBusyRef = useRef(false),
+    repositoryBusyRef = useRef(false),
     applyingRef = useRef(new Set()),
     dispatchingRef = useRef(false),
     steeringRef = useRef(null),
@@ -257,6 +262,8 @@ export function useChat() {
       draftExecutorPicked.current = false;
       setSelection((options) => ({ executor: id ? options.executor : accountDefaultsRef.current?.executor || storedExecutor(), model: null, effort: null }));
       setSandboxProfileId("");
+      setRepositoryId("");
+      setRepositoryPath("");
       currentId.current = id;
       setActiveId(id);
       if (id) setRevealId(id);
@@ -340,18 +347,20 @@ export function useChat() {
       connectionError = "";
     async function load() {
       try {
-        const [auth, projectRows, catalog, users, sandboxRows] = await Promise.all([
+        const [auth, projectRows, catalog, users, sandboxRows, repositoryRows] = await Promise.all([
           api("/api/auth/current"),
           api("/api/projects"),
           api("/api/assistant/models"),
           api("/api/users"),
           api("/api/sandboxes"),
+          api("/api/repositories"),
         ]);
         if (!current) return;
         setIdentity(auth.user);
         setUsers(users || []);
         setProjects(projectRows || []);
         setSandboxes(sandboxRows || []);
+        setRepositories(repositoryRows || []);
         applyModelCatalog(catalog);
         if (catalog.cursorModelsPending) requestModelCatalogRefresh((revision) => revision + 1);
         await refreshSessions();
@@ -623,6 +632,8 @@ export function useChat() {
       if (strategy === "new") newChat();
       if (id !== projectRef.current) {
         setSandboxProfileId("");
+        setRepositoryId("");
+        setRepositoryPath("");
         setDraftIssueId("");
         const url = new URL(location.href);
         url.searchParams.delete("issueId");
@@ -641,6 +652,8 @@ export function useChat() {
       newChat();
       if (id === projectRef.current) return;
       setSandboxProfileId("");
+      setRepositoryId("");
+      setRepositoryPath("");
       setProjectId(id);
       syncProject(id);
     },
@@ -662,10 +675,11 @@ export function useChat() {
         e.origin !== location.origin
       ) return;
       if (e.data?.type === "agentflow-environments-changed" && ready) {
-        void Promise.all([api("/api/sandboxes"), api("/api/projects")])
-          .then(([sandboxRows, projectRows]) => {
+        void Promise.all([api("/api/sandboxes"), api("/api/projects"), api("/api/repositories")])
+          .then(([sandboxRows, projectRows, repositoryRows]) => {
             if (Array.isArray(sandboxRows)) setSandboxes(sandboxRows);
             if (Array.isArray(projectRows)) setProjects(projectRows);
+            if (Array.isArray(repositoryRows)) setRepositories(repositoryRows);
           }).catch(() => {});
         return;
       }
@@ -1145,6 +1159,7 @@ export function useChat() {
       return true;
     }
     if (sandboxBusyRef.current) { setError("运行环境仍在保存，请稍后发送。"); return false; }
+    if (repositoryBusyRef.current) { setError("仓库范围仍在保存，请稍后发送。"); return false; }
     if (executionMachines.machineSavingRef.current) { setError("执行机器仍在保存，请稍后发送。"); return false; }
     if (!executionLocked(sessionRef.current) && !executionMachines.machinesReady) {
       setError(executionMachines.machineError || "执行机器仍在加载，请稍后发送。");
@@ -1193,6 +1208,8 @@ export function useChat() {
             projectId: draft.projectId,
             issueId: draft.issueId,
             sandboxProfileId,
+            repositoryId,
+            repositoryPath,
             executionTarget: {pool: executionMachines.defaultRunnerId ? "runner" : "cloud", runnerId: executionMachines.defaultRunnerId || ""},
             ...chosen,
             executor,
@@ -1589,6 +1606,41 @@ export function useChat() {
     } catch (e) { setError(e.message); return false; }
     finally { sandboxBusyRef.current = false; setSandboxBusy(false); }
   }
+  async function selectRepository(id, path = "") {
+    const current = sessionRef.current;
+    if (submittingRef.current || repositoryBusyRef.current || generation?.status === "running") return false;
+    if (current?.runId) {
+      setError("任务会话不能选择仓库范围。"); return false;
+    }
+    if (current?.workspaceRunId || (current?.ownWorkspaceRunIds || []).length) {
+      setError("工作区已绑定，仓库范围不可更改。请新建对话以选择其他仓库。"); return false;
+    }
+    const nextId = id || "";
+    const nextPath = nextId ? String(path || "").trim().replace(/^\/+|\/+$/g, "") : "";
+    if (!currentId.current) {
+      setRepositoryId(nextId);
+      setRepositoryPath(nextPath);
+      return true;
+    }
+    if (!current || current.id !== currentId.current) return false;
+    repositoryBusyRef.current = true;
+    setRepositoryBusy(true);
+    setError("");
+    try {
+      const saved = await write(`${sessionPath(current.id)}/repository`, {
+        repositoryId: nextId,
+        repositoryPath: nextPath,
+      }, "PUT");
+      if (currentId.current === current.id) {
+        sessionRef.current = saved;
+        setSession(saved);
+        setRepositoryId(saved.repositoryId || "");
+        setRepositoryPath(saved.repositoryPath || "");
+      }
+      return true;
+    } catch (e) { setError(e.message); return false; }
+    finally { repositoryBusyRef.current = false; setRepositoryBusy(false); }
+  }
   const workspaceRunId = session?.workspaceRunId || session?.runId;
   useEffect(() => {
     if (!workspaceRunId) return;
@@ -1617,6 +1669,8 @@ export function useChat() {
     await executionMachines.refreshMachines();
     const sandboxRows = await api("/api/sandboxes").catch(() => null);
     if (Array.isArray(sandboxRows)) setSandboxes(sandboxRows);
+    const repositoryRows = await api("/api/repositories").catch(() => null);
+    if (Array.isArray(repositoryRows)) setRepositories(repositoryRows);
     const projectRows = await api("/api/projects").catch(() => null);
     if (Array.isArray(projectRows)) setProjects(projectRows);
     if (activeId) {
@@ -1662,14 +1716,20 @@ export function useChat() {
     linkIssue,
     projects,
     sandboxes,
+    repositories,
     sandboxProfileId: activeId ? session?.sandboxProfileId || "" : sandboxProfileId,
     sandboxLocked: !!session?.runId,
     sandboxBusy,
+    repositoryId: activeId ? session?.repositoryId || "" : repositoryId,
+    repositoryPath: activeId ? session?.repositoryPath || "" : repositoryPath,
+    repositoryLocked: !!(session?.workspaceRunId || (session?.ownWorkspaceRunIds || []).length || session?.runId),
+    repositoryBusy,
     workspaceSandbox: workspaceSandbox || null,
     workspaceExecution: workspace?.execution || null,
     workspaceExecutionError: workspace?.error || "",
     ...executionMachines,
     selectSandbox,
+    selectRepository,
     models: executorModels,
     executor,
     executors: user ? availableExecutors : [],

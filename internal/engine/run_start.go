@@ -256,8 +256,12 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 		if _, err := workflowSandboxRequirements(e.repo, wf); err != nil {
 			return domain.Run{}, err
 		}
-		if err := e.assignSOPWorkBranches(ctx, executionContext, repositories, input, time.Now().UTC(), nil); err != nil {
-			return domain.Run{}, err
+		// Conversation workspaces check out the default/base branch only; LOOP
+		// work-branch naming does not apply to a chat-scoped repository pick.
+		if !workspace {
+			if err := e.assignSOPWorkBranches(ctx, executionContext, repositories, input, time.Now().UTC(), nil); err != nil {
+				return domain.Run{}, err
+			}
 		}
 		if err := e.requireRunnerRepositoryCapabilities(executionContext.ExecutionRunnerID, repositories); err != nil {
 			return domain.Run{}, err

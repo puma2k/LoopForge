@@ -74,10 +74,33 @@ type ConversationCommand struct {
 	Interactive        bool
 
 	ProjectCredentialEnv map[string]string `json:"projectCredentialEnv,omitempty"`
+	// WorkingDirRel is an optional path under the conversation ws/ mount
+	// (or the seatbelt run workspace). Empty keeps today's workspace root cwd.
+	WorkingDirRel string `json:"workingDirRel,omitempty"`
 }
 
 func ConversationCommandFor(command CommandSpec, credentials RunCredentials) *ConversationCommand {
 	return &ConversationCommand{Argv: command.Argv, Provider: command.Provider, Bindings: command.CredentialBindings, Environment: CommandEnvironment(command), ExtraCredentialEnv: command.ExtraCredentialEnv, AgentCLI: command.AgentCLI, Credentials: credentials, Interactive: command.Stdin != nil}
+}
+
+// ConversationWorkingDirRel accepts a workspace-relative path for the native
+// CLI cwd. Absolute paths, traversal, backslashes and NUL are rejected so the
+// process cannot escape the conversation ws/ mount.
+func ConversationWorkingDirRel(raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" || value == "." {
+		return ""
+	}
+	if strings.ContainsRune(value, 0) || strings.Contains(value, `\`) || strings.HasPrefix(value, "/") || filepath.IsAbs(value) {
+		return ""
+	}
+	parts := strings.Split(value, "/")
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return ""
+		}
+	}
+	return strings.Trim(value, "/")
 }
 
 type ConversationProcessResult struct {
@@ -669,6 +692,9 @@ func (p *ConversationProcessPool) start(ctx context.Context, root, workspace str
 			proc.workspace = command.WorkingDir
 			proc.mu.Unlock()
 		}
+	}
+	if rel := ConversationWorkingDirRel(req.Command.WorkingDirRel); rel != "" {
+		command.WorkingDir = filepath.Join(command.WorkingDir, filepath.FromSlash(rel))
 	}
 	command.OwnProcessGroup = true
 	if spec != nil {

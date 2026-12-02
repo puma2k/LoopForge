@@ -37,7 +37,7 @@ func TestRunnerSandboxSpecCarriesResolvedDockerAssets(t *testing.T) {
 	if _, err := e.runnerSandboxSpec(run); err == nil || !strings.Contains(err.Error(), domain.RunnerVersionPrivilegedSandbox) {
 		t.Fatalf("old Runner must reject privileged sandbox and ask for upgrade: %v", err)
 	}
-	if _, err := e.StartConversationWorkspace("Use a privileged workspace", run.ExecutionContext, profile.ID); err == nil || !strings.Contains(err.Error(), domain.RunnerVersionPrivilegedSandbox) {
+	if _, err := e.StartConversationWorkspace("Use a privileged workspace", run.ExecutionContext, profile.ID, nil); err == nil || !strings.Contains(err.Error(), domain.RunnerVersionPrivilegedSandbox) {
 		t.Fatalf("starting a privileged workspace on an old Runner must ask for upgrade: %v", err)
 	}
 	runner.RunnerVersion = domain.RunnerVersionPrivilegedSandbox
@@ -64,7 +64,7 @@ func TestRunnerSandboxSpecCarriesResolvedDockerAssets(t *testing.T) {
 	if _, err := e.runnerSandboxSpec(run); err == nil || err.Error() != domain.RunnerDockerSandboxLimitsUpgradeMessage {
 		t.Fatalf("Runner without Docker limit support must reject resource limits: %v", err)
 	}
-	if _, err := e.StartConversationWorkspace("Use a capped workspace", run.ExecutionContext, profile.ID); err == nil || err.Error() != domain.RunnerDockerSandboxLimitsUpgradeMessage {
+	if _, err := e.StartConversationWorkspace("Use a capped workspace", run.ExecutionContext, profile.ID, nil); err == nil || err.Error() != domain.RunnerDockerSandboxLimitsUpgradeMessage {
 		t.Fatalf("starting a capped workspace needs a Runner upgrade: %v", err)
 	}
 	runner.RunnerVersion = domain.RunnerVersionDockerSandboxLimits

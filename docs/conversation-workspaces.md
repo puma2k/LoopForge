@@ -6,6 +6,8 @@
 
 工作区默认新开时是空目录，平台不预先检出任何仓库、不建分支。交接给 CLI 后，Agent 用自己的 git `clone`、`checkout`、建分支、`commit`、`push`，需要时 `merge`，并自己开 PR（`gh` 或 `curl` 调 API；镜像里没有 `gh` 时由 Agent 自行安装，或在沙箱配置里预装）。推送到主分支、强推、合并 PR 只在用户明确要求时做。
 
+项目登记了两个及以上仓库时，普通项目对话可在作曲区选择「仓库范围」：选中一个登记仓库（可选相对子目录）后，新开的对话工作区会检出该仓库的默认分支，CLI 的 cwd 落在检出目录（或子目录）内，提示词与 `workbench_workspace_open` 说明只描述该范围，不再列出其他仓库供 clone。不选则保持空白工作区行为。会话字段 `repositoryId` / `repositoryPath` 与沙箱偏好一样存在 JSON payload；`PUT /api/assistant/sessions/{id}/repository` 可在工作区绑定前修改，绑定后只读，换仓库需新建对话。
+
 个人对话可直接使用共享沙箱开启可写工作区。Agent 可以创建文件、运行命令、预览，并把产物附到回复供查看和下载。有 Git 任务时，Agent 仍使用本轮发言人的凭据自行操作仓库。个人工作区只向会话所有者开放，Agent 只能接入当前对话开启的工作区。从已有个人工作区的对话选项目时，会在项目中新建对话，原个人对话和文件可继续使用。
 
 用户可在「高级设置 → 显示运行环境选择」中为会话指定环境。会话 `sandboxProfileId` 非空时，它优先于 Main Bot 的选择，工具描述也会告诉 Main Bot 不要再选。
@@ -69,6 +71,8 @@ Docker 与 bwrap 下两种模式的 CLI 都在 `<会话根>/ws` 运行（工作�
 local 沙箱类型已移除。`migrations/041_native_sandbox_inline_assets.sql` 把现有 local 沙箱改成 native，移除运行机器、基础目录和仓库路径的绑定，并复制引用环境中的普通变量。迁移删除环境安装脚本和 native 沙箱变量的 `PATH`，将依赖旧默认沙箱的 LOOP 改到 `generic-docker`。已有项目若使用了这个保留 ID，迁移会为该沙箱分配新 ID，同步更新显式选用它的 LOOP、会话选项和对应的工作区快照。现有部署在启动新版前需要完成此迁移，执行方式见 [部署与升级说明](deployment.md#migrating-existing-sandboxes-to-inline-assets)。尚未迁移的 local 行读出时按 native 处理；冻结了 local 沙箱的旧运行会提示改用 native 后重新发起。
 
 `PUT /api/assistant/sessions/{id}/sandbox` 接受 `{ "sandboxProfileId": "id 或空字符串" }`，具备项目访问权限的会话参与者均可调用；生成期间和任务会话拒绝变更。已有工作区不受影响，新选择只用于之后新开的工作区。普通会话创建时也可以提交 `sandboxProfileId`，后续普通会话保存不能覆盖已保存的选择或伪造工作区绑定。
+
+`PUT /api/assistant/sessions/{id}/repository` 接受 `{ "repositoryId": "id 或空字符串", "repositoryPath": "可选相对子目录" }`。仅普通项目会话可用；个人会话、任务/共享会话拒绝。`repositoryPath` 不得为绝对路径、不得含 `..`、反斜杠或 NUL。工作区一旦绑定（`workspaceRunId` 或 `ownWorkspaceRunIds` 非空），与已存值不同的修改返回 409。创建会话时也可一并提交这两个字段。
 
 对话工作区使用独立的 `Run.kind=workspace` 和 `conversation-workspace` 标识，不参与 LOOP 调度或占用 LOOP 配额；继续复用 Runner、沙箱、Git、终端、快照、租约和空闲回收。API 与 Runner 需一起升级，旧 Runner 对新工作区请求会收到明确的版本要求。
 

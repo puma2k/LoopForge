@@ -2,6 +2,10 @@
 
 Platform releases use `vX.Y.Z` tags and publish `ghcr.io/tencent/loopforge`. LoopForge Local packages use `local-vX.Y.Z` tags and are published by manually running the `release-local` workflow.
 
+## Unreleased
+
+- Main Bot project chats with two or more registered repositories can pick one repository (optional relative subfolder) so the conversation workspace checks out that repo and scopes the agent cwd and prompts to it. No pick keeps today's blank workspace.
+
 ## 0.4.3 — LOOP orchestration, execution machines and asset evolution
 
 ### Platform

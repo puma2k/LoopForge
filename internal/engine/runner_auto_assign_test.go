@@ -203,7 +203,7 @@ func TestAutoAssignUnlimitedPlatformAndScope(t *testing.T) {
 	}
 	conversationEC := f.ec
 	conversationEC.ExecutionPinned = true
-	workspace, err := f.e.StartConversationWorkspace("Borrow a workspace", conversationEC, repo.TestNativeSandboxID)
+	workspace, err := f.e.StartConversationWorkspace("Borrow a workspace", conversationEC, repo.TestNativeSandboxID, nil)
 	if err != nil || !workspace.IsWorkspace() || workspace.ExecutionContext.ExecutionPool == domain.ExecutionPoolProjectAuto {
 		t.Fatalf("project auto mode changed conversations: %+v, %v", workspace, err)
 	}

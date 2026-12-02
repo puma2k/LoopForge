@@ -228,8 +228,13 @@ type AssistantSession struct {
 	WorkspaceRunID string `json:"workspaceRunId,omitempty"`
 	// OwnWorkspaceRunIDs are the workspaces the conversation opened itself; it
 	// may switch back to them and deletes them with the conversation.
-	OwnWorkspaceRunIDs []string           `json:"ownWorkspaceRunIds,omitempty"`
-	SandboxProfileID   string             `json:"sandboxProfileId,omitempty"`
+	OwnWorkspaceRunIDs []string `json:"ownWorkspaceRunIds,omitempty"`
+	SandboxProfileID   string   `json:"sandboxProfileId,omitempty"`
+	// RepositoryID scopes a project conversation workspace to one registered
+	// repository. Empty keeps today's blank workspace (agent clones what it needs).
+	RepositoryID string `json:"repositoryId,omitempty"`
+	// RepositoryPath is an optional relative subfolder inside the picked repo.
+	RepositoryPath     string             `json:"repositoryPath,omitempty"`
 	Messages           []AssistantMessage `json:"messages,omitempty"`
 	CreatedAt          time.Time          `json:"createdAt,omitempty"`
 	UpdatedAt          time.Time          `json:"updatedAt"`

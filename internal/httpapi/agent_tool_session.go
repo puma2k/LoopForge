@@ -82,6 +82,8 @@ type AgentToolSession struct {
 	// read the request before the saved session.
 	turnMessages     []assistantMessage
 	SandboxProfileID string
+	RepositoryID     string
+	RepositoryPath   string
 	// workspaceRunID is the one workspace an ordinary conversation is bound
 	// to: one it opened itself, or the LOOP run of an issue.
 	workspaceRunID string

@@ -38,7 +38,14 @@ func workspaceOpenDescriptor() agentToolDescriptor {
 func (h *agentToolGateway) workspaceOpenDescriptorFor(s *AgentToolSession) agentToolDescriptor {
 	d := workspaceOpenDescriptor()
 	var b strings.Builder
-	b.WriteString(d.Description)
+	if scope := resolveConversationRepositoryScope(h.repo, s); scope != nil {
+		desc := d.Description
+		desc = strings.ReplaceAll(desc, "A newly opened ordinary workspace is a blank writable directory for creating files, running commands, and preview. For existing repos, git clone, create branches, commit, push, and open PR/MR yourself. ",
+			fmt.Sprintf("This conversation scopes a newly opened ordinary workspace to repository %s (id %s) checked out at its directory; work only inside it and do not clone other repositories. ", scope.Name, scope.ID))
+		b.WriteString(desc)
+	} else {
+		b.WriteString(d.Description)
+	}
 	if fixed := strings.TrimSpace(s.SandboxProfileID); fixed != "" {
 		fmt.Fprintf(&b, "\n\nThe user fixed runtime environment %s in advanced settings; do not set sandboxProfileId.", fixed)
 	} else {
@@ -57,6 +64,19 @@ func (h *agentToolGateway) workspaceOpenDescriptorFor(s *AgentToolSession) agent
 	}
 	if s.ProjectID == "" {
 		b.WriteString("\n\nPersonal conversations can open a writable workspace directly with shared runtime environments. workspaceRunId may only switch back to workspaces this conversation opened.")
+	} else if scope := resolveConversationRepositoryScope(h.repo, s); scope != nil {
+		fmt.Fprintf(&b, "\n\nThis conversation's workspace is scoped to repository %s (id %s", scope.Name, scope.ID)
+		if scope.CloneURL != "" {
+			fmt.Fprintf(&b, ", clone %s", scope.CloneURL)
+		}
+		if scope.DefaultBranch != "" {
+			fmt.Fprintf(&b, ", default branch %s", scope.DefaultBranch)
+		}
+		fmt.Fprintf(&b, ") checked out at %s", scope.Dir)
+		if scope.Subfolder != "" {
+			fmt.Fprintf(&b, " with working directory %s/%s", scope.Dir, scope.Subfolder)
+		}
+		b.WriteString(". Work only inside that checkout; do not clone or touch other project repositories. Other registered repositories are out of scope for this conversation.")
 	} else if repos := workspaceRepositoryHints(h.repo, s.ProjectID); len(repos) > 0 {
 		catalog := jsonObject(repos)
 		if len(catalog) <= workspaceRepositoryInlineBytes {
@@ -133,6 +153,64 @@ type workspaceRepositoryHint struct {
 	WebURL         string `json:"webUrl,omitempty"`
 	DefaultBranch  string `json:"defaultBranch,omitempty"`
 	ProjectDefault bool   `json:"projectDefault,omitempty"`
+	OutOfScope     bool   `json:"outOfScope,omitempty"`
+}
+
+// conversationRepositoryScope describes the single repo a project conversation
+// pinned for its workspace, including the checkout dir the agent should use.
+type conversationRepositoryScope struct {
+	ID            string
+	Name          string
+	CloneURL      string
+	DefaultBranch string
+	Dir           string
+	Subfolder     string
+}
+
+func resolveConversationRepositoryScope(store *repo.Store, s *AgentToolSession) *conversationRepositoryScope {
+	if s == nil || strings.TrimSpace(s.ProjectID) == "" {
+		return nil
+	}
+	id := strings.TrimSpace(s.RepositoryID)
+	if id == "" {
+		return nil
+	}
+	for _, hint := range workspaceRepositoryHints(store, s.ProjectID) {
+		if hint.ID != id {
+			continue
+		}
+		dirs := []domain.RepositoryContext{{RepositoryID: hint.ID, Name: hint.Name}}
+		domain.AssignRepositoryDirs(dirs)
+		return &conversationRepositoryScope{
+			ID: hint.ID, Name: hint.Name, CloneURL: hint.CloneURL, DefaultBranch: hint.DefaultBranch,
+			Dir: dirs[0].WorkspaceDir, Subfolder: strings.TrimSpace(s.RepositoryPath),
+		}
+	}
+	return nil
+}
+
+// conversationWorkspaceWorkingDirRel is the path under the conversation ws/
+// mount for a scoped repository pick (repo dir + optional subfolder).
+func conversationWorkspaceWorkingDirRel(run domain.Run, repositoryPath string) string {
+	contexts := run.RepositoryContexts()
+	if len(contexts) != 1 {
+		return ""
+	}
+	dir := strings.Trim(strings.TrimSpace(contexts[0].WorkspaceDir), "/")
+	if dir == "." {
+		dir = ""
+	}
+	sub := strings.Trim(strings.TrimSpace(repositoryPath), "/")
+	switch {
+	case dir == "" && sub == "":
+		return ""
+	case dir == "":
+		return sub
+	case sub == "":
+		return dir
+	default:
+		return dir + "/" + sub
+	}
 }
 
 func workspaceRepositoryHints(store *repo.Store, projectID string) []workspaceRepositoryHint {
@@ -263,8 +341,24 @@ func (h *agentToolGateway) openConversationWorkspace(ctx context.Context, s *Age
 	default:
 		fmt.Fprintf(&notice, "Switched back to this conversation's earlier workspace %s in runtime environment %s.", run.WorkflowSnapshot.SandboxProfileID, run.ID)
 	}
-	if run.IsWorkspace() && bound.Created && len(run.RepositoryContexts()) == 0 {
-		notice.WriteString("The workspace provides a blank writable directory for creating files, running commands, and preview. For repository tasks, git clone what you need.")
+	if run.IsWorkspace() && bound.Created {
+		if repos := run.RepositoryContexts(); len(repos) == 1 {
+			rc := repos[0]
+			dir := strings.TrimSpace(rc.WorkspaceDir)
+			if dir == "" {
+				dir = "."
+			}
+			fmt.Fprintf(&notice, " Workspace is scoped to repository %s (id %s) checked out at %s on branch %s.",
+				rc.Name, rc.RepositoryID, dir, repositoryBaseBranchLabel(rc))
+			if sub := strings.TrimSpace(s.RepositoryPath); sub != "" {
+				fmt.Fprintf(&notice, " Working directory is %s/%s.", dir, sub)
+			} else {
+				fmt.Fprintf(&notice, " Working directory is %s.", dir)
+			}
+			notice.WriteString(" Work only inside this checkout; do not clone or touch other repositories.")
+		} else if len(repos) == 0 {
+			notice.WriteString("The workspace provides a blank writable directory for creating files, running commands, and preview. For repository tasks, git clone what you need.")
+		}
 	}
 	if previous, ok := h.repo.RunState(bound.Previous); ok {
 		out["previousRunId"] = previous.ID
@@ -480,9 +574,12 @@ func (h *agentToolGateway) bindConversationWorkspace(ctx context.Context, s *Age
 			wanted = choice.SandboxID
 		}
 		reuse := false
+		pickID := strings.TrimSpace(conv.RepositoryID)
 		if s.workspaceRunID != "" {
 			run, ok := h.repo.RunState(s.workspaceRunID)
-			if ok && conversationMayBind(conv, run, s.ProjectID) && (wanted == "" || h.workspaceSandboxIDsMatch(wanted, run.WorkflowSnapshot.SandboxProfileID) || !run.IsWorkspace() && choice.SandboxID == "") {
+			if ok && conversationMayBind(conv, run, s.ProjectID) &&
+				conversationWorkspaceMatchesRepository(run, pickID) &&
+				(wanted == "" || h.workspaceSandboxIDsMatch(wanted, run.WorkflowSnapshot.SandboxProfileID) || !run.IsWorkspace() && choice.SandboxID == "") {
 				binding.Run, reuse = run, true
 			}
 		}
@@ -492,7 +589,7 @@ func (h *agentToolGateway) bindConversationWorkspace(ctx context.Context, s *Age
 		if !reuse && wanted != "" {
 			// Coming back to an environment this conversation used before resumes
 			// that workspace, with the repositories it already cloned.
-			if run, ok := h.ownConversationWorkspace(conv, s.ProjectID, wanted); ok {
+			if run, ok := h.ownConversationWorkspace(conv, s.ProjectID, wanted, pickID); ok {
 				binding.Run, reuse = run, true
 			}
 		}
@@ -554,16 +651,42 @@ func (h *agentToolGateway) bindConversationWorkspace(ctx context.Context, s *Age
 }
 
 // ownConversationWorkspace returns the most recent workspace the conversation
-// opened in sandboxID that it may still bind.
-func (h *agentToolGateway) ownConversationWorkspace(conv domain.AssistantSession, projectID, sandboxID string) (domain.Run, bool) {
+// opened in sandboxID that it may still bind and that matches the repository pick.
+func (h *agentToolGateway) ownConversationWorkspace(conv domain.AssistantSession, projectID, sandboxID, repositoryID string) (domain.Run, bool) {
 	own := ownWorkspaceRunIDs(conv)
 	for i := len(own) - 1; i >= 0; i-- {
 		run, ok := h.repo.RunState(own[i])
-		if ok && conversationMayBind(conv, run, projectID) && h.workspaceSandboxIDsMatch(sandboxID, run.WorkflowSnapshot.SandboxProfileID) {
+		if ok && conversationMayBind(conv, run, projectID) &&
+			h.workspaceSandboxIDsMatch(sandboxID, run.WorkflowSnapshot.SandboxProfileID) &&
+			conversationWorkspaceMatchesRepository(run, repositoryID) {
 			return run, true
 		}
 	}
 	return domain.Run{}, false
+}
+
+// conversationWorkspaceMatchesRepository keeps a blank pick on blank
+// workspaces and a scoped pick on the matching single-repository checkout.
+func conversationWorkspaceMatchesRepository(run domain.Run, repositoryID string) bool {
+	if !run.IsWorkspace() {
+		return true
+	}
+	repositoryID = strings.TrimSpace(repositoryID)
+	contexts := run.RepositoryContexts()
+	if repositoryID == "" {
+		return len(contexts) == 0
+	}
+	return len(contexts) == 1 && contexts[0].RepositoryID == repositoryID
+}
+
+func repositoryBaseBranchLabel(rc domain.RepositoryContext) string {
+	if branch := strings.TrimSpace(rc.BaseBranch); branch != "" {
+		return branch
+	}
+	if branch := strings.TrimSpace(rc.DefaultBranch); branch != "" {
+		return branch
+	}
+	return "main"
 }
 
 // Older conversations and frozen workspaces may still spell the platform
@@ -588,12 +711,20 @@ func (h *agentToolGateway) startConversationWorkspace(s *AgentToolSession, conv 
 	if h.engine == nil {
 		return domain.Run{}, fmt.Errorf("Execution engine unavailable")
 	}
+	var repositories []domain.RepositoryContext
+	if repoID := strings.TrimSpace(conv.RepositoryID); repoID != "" {
+		repoDef, err := conversationProjectRepository(h.repo, s.ProjectID, repoID)
+		if err != nil {
+			return domain.Run{}, err
+		}
+		repositories = []domain.RepositoryContext{repositoryRunContext(repoDef)}
+	}
 	title := "Conversation workspace: " + truncateRunes(sandbox.Name, 80)
 	target := conv.Execution()
 	return h.engine.StartConversationWorkspace(title, domain.TelemetryContext{
 		ProjectID: s.ProjectID, ResponsibleUserID: s.UserID,
 		ExecutionPinned: true, ExecutionMode: target.Pool, ExecutionRunnerID: target.RunnerID,
-	}, sandbox.ID)
+	}, sandbox.ID, repositories)
 }
 
 func truncateJSONForTool(raw string, limit int) string {

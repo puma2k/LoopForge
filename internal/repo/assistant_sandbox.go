@@ -20,6 +20,20 @@ func (r *AssistantRepo) SetAssistantSessionSandbox(userID int64, id, sandboxID s
 	})
 }
 
+// SetAssistantSessionRepository locks the same way as the sandbox setter. A
+// bound workspace freezes the pick: callers must reject a different choice
+// before invoking this.
+func (r *AssistantRepo) SetAssistantSessionRepository(userID int64, id, repositoryID, repositoryPath string) error {
+	return r.updateAssistantWorkspaceSettings(userID, id, func(s *domain.AssistantSession) error {
+		s.RepositoryID = strings.TrimSpace(repositoryID)
+		s.RepositoryPath = strings.TrimSpace(repositoryPath)
+		if s.RepositoryID == "" {
+			s.RepositoryPath = ""
+		}
+		return nil
+	})
+}
+
 func (r *AssistantRepo) SetAssistantSessionProjectCredentials(userID int64, id, projectID string, ids []string) error {
 	return r.updateAssistantWorkspaceSettings(userID, id, func(s *domain.AssistantSession) error {
 		if s.ProjectID != projectID {

@@ -43,6 +43,32 @@ func (h *assistantHandlers) workspaceRepositoryPrompt(s *AgentToolSession, root,
 	if s.ProjectID == "" {
 		return "", "", nil
 	}
+	if scope := resolveConversationRepositoryScope(h.repo, s); scope != nil {
+		var b strings.Builder
+		fmt.Fprintf(&b, "This conversation workspace is scoped to repository %s (id %s", scope.Name, scope.ID)
+		if scope.CloneURL != "" {
+			fmt.Fprintf(&b, ", clone %s", scope.CloneURL)
+		}
+		if scope.DefaultBranch != "" {
+			fmt.Fprintf(&b, ", default branch %s", scope.DefaultBranch)
+		}
+		fmt.Fprintf(&b, ") at ./%s", scope.Dir)
+		if scope.Subfolder != "" {
+			fmt.Fprintf(&b, " (working directory ./%s/%s)", scope.Dir, scope.Subfolder)
+		}
+		b.WriteString(". The current directory is that checkout")
+		if scope.Subfolder != "" {
+			b.WriteString(" subfolder")
+		}
+		b.WriteString(". Work only inside it; do not clone or touch other repositories. Other project repositories are out of scope and are not listed here.\n")
+		text := b.String()
+		sum := sha256.Sum256([]byte(s.ProjectID + "\n" + s.workspaceRun() + "\n" + text))
+		hash := hex.EncodeToString(sum[:])
+		if hash == confirmedHash {
+			return "", "", nil
+		}
+		return text, hash, nil
+	}
 	repositories := workspaceRepositoryHints(h.repo, s.ProjectID)
 	catalog := jsonObject(repositories)
 	sum := sha256.Sum256([]byte(s.ProjectID + "\n" + s.workspaceRun() + "\n" + catalog))
@@ -130,6 +156,33 @@ func agentToolSessionInstructions(s *AgentToolSession) string {
 		return assistantWorkspaceSystemPrompt
 	}
 	return agentToolInstructions(s.Mode) + spaceDeliverableSuffix(s)
+}
+
+// assistantWorkspaceSystemPromptFor keeps the blank-workspace instructions when
+// no repo is picked, and replaces the "cwd is workspace root / clone yourself"
+// guidance with a scoped checkout notice otherwise.
+func (h *assistantHandlers) assistantWorkspaceSystemPromptFor(s *AgentToolSession) string {
+	scope := resolveConversationRepositoryScope(h.repo, s)
+	if scope == nil {
+		return assistantWorkspaceSystemPrompt
+	}
+	var b strings.Builder
+	b.WriteString(assistantWorkspaceSystemPrompt)
+	fmt.Fprintf(&b, "\nThis conversation workspace is scoped to repository %s (id %s", scope.Name, scope.ID)
+	if scope.CloneURL != "" {
+		fmt.Fprintf(&b, ", clone %s", scope.CloneURL)
+	}
+	if scope.DefaultBranch != "" {
+		fmt.Fprintf(&b, ", default branch %s", scope.DefaultBranch)
+	}
+	fmt.Fprintf(&b, ") checked out at ./%s", scope.Dir)
+	if scope.Subfolder != "" {
+		fmt.Fprintf(&b, "; the current directory is ./%s/%s", scope.Dir, scope.Subfolder)
+	} else {
+		fmt.Fprintf(&b, "; the current directory is that checkout")
+	}
+	b.WriteString(". Work only inside it. Do not clone or touch other repositories; they are out of scope for this conversation.\n")
+	return b.String()
 }
 
 func (s *AgentToolSession) requestMode(mode string) { s.mu.Lock(); s.pendingMode = mode; s.mu.Unlock() }

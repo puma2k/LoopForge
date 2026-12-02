@@ -1,0 +1,104 @@
+.repository-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 320px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.repository-context > svg {
+  flex: none;
+}
+.repository-context .repository-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 5px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.repository-picker > svg {
+  flex: none;
+}
+.repository-picker > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repository-picker:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.repository-picker:focus-visible {
+  outline: 2px solid var(--focus, #5273dc);
+  outline-offset: 1px;
+}
+.repository-context .repository-picker:hover,
+.repository-context .repository-picker[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+.repository-fixed > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.repository-path {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 140px;
+}
+.repository-path input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border, #d8dde8);
+  border-radius: 6px;
+  background: var(--surface, transparent);
+  color: var(--text);
+  font: inherit;
+}
+.repository-path input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.repository-path input:focus-visible {
+  outline: 2px solid var(--focus, #5273dc);
+  outline-offset: 1px;
+}
+.header-actions .repository-context {
+  max-width: 240px;
+  font-size: 11px;
+  margin-right: 6px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 640px) {
+  .repository-context {
+    max-width: 200px;
+  }
+  .header-actions .repository-context {
+    max-width: 150px;
+  }
+  .repository-path {
+    display: none;
+  }
+}

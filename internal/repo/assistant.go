@@ -405,6 +405,8 @@ func (r *AssistantRepo) putAssistantSession(userID int64, v domain.AssistantSess
 		v.Shared = old.Shared
 		// Environment preferences are changed only by the dedicated, locked setter.
 		v.SandboxProfileID = old.SandboxProfileID
+		v.RepositoryID = old.RepositoryID
+		v.RepositoryPath = old.RepositoryPath
 		v.ProjectCredentialObservations = mergeAssistantCredentialObservations(old, v)
 		v.ProjectCredentialIDs = old.ProjectCredentialIDs
 		if v.WorkspaceRunID == "" {

@@ -333,6 +333,11 @@ func (h *assistantHandlers) conversationExecutor(s *AgentToolSession, root strin
 		wire := runtime.ConversationCommandFor(command, credentials)
 		wire.ProjectCredentialEnv = projectCredentialEnv
 		wire.RunnerLogin = s.runnerLogin
+		if s.RuntimeMode == domain.AssistantModeWorkspace {
+			if run, ok := h.repo.RunState(s.workspaceRun()); ok {
+				wire.WorkingDirRel = conversationWorkspaceWorkingDirRel(run, s.RepositoryPath)
+			}
+		}
 		if s.ExecutionRunnerID != "" {
 			wire.Argv[0] = assistantEngineBinary(command.Provider)
 		}

@@ -380,6 +380,8 @@ func (h *assistantHandlers) session(c *gin.Context) {
 		conv.WorkspaceRunID = existing.WorkspaceRunID
 		if existing.ID != "" {
 			conv.SandboxProfileID = existing.SandboxProfileID
+			conv.RepositoryID = existing.RepositoryID
+			conv.RepositoryPath = existing.RepositoryPath
 		}
 		if existing.ID == "" && conv.SandboxProfileID != "" {
 			profile, err := h.repo.ConversationSandbox(conv.ProjectID, conv.SandboxProfileID)
@@ -388,6 +390,18 @@ func (h *assistantHandlers) session(c *gin.Context) {
 				return
 			}
 			conv.SandboxProfileID = profile.ID
+		}
+		if existing.ID == "" {
+			repoID, repoPath, err := h.validateConversationRepositoryChoice(conv.ProjectID, conv.RepositoryID, conv.RepositoryPath)
+			if err != nil {
+				c.JSON(400, gin.H{"error": err.Error()})
+				return
+			}
+			if repoID != "" && conv.ProjectID == "" {
+				c.JSON(400, gin.H{"error": "Only ordinary project sessions can choose a repository scope"})
+				return
+			}
+			conv.RepositoryID, conv.RepositoryPath = repoID, repoPath
 		}
 		conv.Effort = existing.Effort
 		if body.Effort != nil {

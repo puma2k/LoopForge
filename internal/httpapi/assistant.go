@@ -387,6 +387,8 @@ func (h *assistantHandlers) chat(c *gin.Context) {
 		sess.mu.Unlock()
 		if saved, ok := h.repo.AssistantSession(ownerID, req.SessionID); ok {
 			sess.SandboxProfileID = saved.SandboxProfileID
+			sess.RepositoryID = saved.RepositoryID
+			sess.RepositoryPath = saved.RepositoryPath
 		}
 		if req.RunID == "" {
 			if conv, ok := h.repo.AssistantSession(ownerID, req.SessionID); ok {
@@ -612,8 +614,8 @@ func (h *assistantHandlers) chat(c *gin.Context) {
 				}
 				var sentRepositoryHash string
 				if req.workspaceMode {
-					system = assistantWorkspaceSystemPrompt
-					prefix := assistantWorkspaceSystemPrompt + "\nApproval mode: " + approvalMode + ".\n"
+					system = h.assistantWorkspaceSystemPromptFor(toolSession)
+					prefix := system + "\nApproval mode: " + approvalMode + ".\n"
 					var repositoryPrompt string
 					repositoryPrompt, sentRepositoryHash, err = h.workspaceRepositoryPrompt(toolSession, cliRoot, workspaceRepositoryHash, len(prefix)+len(phasePrompt))
 					if err != nil {

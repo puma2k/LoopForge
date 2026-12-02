@@ -332,7 +332,7 @@ func TestSOPWorkspaceRestoresConversationCheckpoint(t *testing.T) {
 			en.ConfigureExecution("restore-api", "restore-api", time.Minute, false)
 			a.engine = en
 			ctx := domain.TelemetryContext{ProjectID: project.ID, ResponsibleUserID: owner.ID, ExecutionPinned: true}
-			workspace, err := en.StartConversationWorkspace("Conversation", ctx, repo.TestNativeSandboxID)
+			workspace, err := en.StartConversationWorkspace("Conversation", ctx, repo.TestNativeSandboxID, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -465,7 +465,7 @@ func TestSOPWorkspaceActivityTouchesConversationOwner(t *testing.T) {
 	en.ConfigureExecution("activity-api", "activity-api", time.Minute, false)
 	a.engine = en
 	ctx := domain.TelemetryContext{ProjectID: "workbench", ResponsibleUserID: owner.ID, ExecutionPinned: true}
-	workspace, err := en.StartConversationWorkspace("Conversation", ctx, repo.TestNativeSandboxID)
+	workspace, err := en.StartConversationWorkspace("Conversation", ctx, repo.TestNativeSandboxID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

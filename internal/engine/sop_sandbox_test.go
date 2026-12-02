@@ -119,7 +119,7 @@ func TestAutomaticSOPSandboxFallbackAndFrozenRefresh(t *testing.T) {
 	if err := store.PutSandbox(foreign); err != nil {
 		t.Fatal(err)
 	}
-	owner, err := e.StartConversationWorkspace("Inspect existing work", domain.TelemetryContext{ProjectID: projectID}, profile.ID)
+	owner, err := e.StartConversationWorkspace("Inspect existing work", domain.TelemetryContext{ProjectID: projectID}, profile.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

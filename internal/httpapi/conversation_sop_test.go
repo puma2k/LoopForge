@@ -48,7 +48,7 @@ func TestConversationSOPDispatchUsesBoundWorkspace(t *testing.T) {
 			}
 			owner, err := h.engine.StartConversationWorkspace("Conversation", domain.TelemetryContext{
 				ProjectID: wf.ProjectID, ResponsibleUserID: user.ID, ExecutionPinned: true, ExecutionRunnerID: runner.ID,
-			}, "business")
+			}, "business", nil)
 			if err != nil {
 				t.Fatal(err)
 			}

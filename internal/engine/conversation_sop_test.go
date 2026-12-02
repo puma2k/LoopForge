@@ -80,7 +80,7 @@ exec /usr/bin/git "$@"
 	}
 	owner, err := en.StartConversationWorkspace("Prepare a fix", domain.TelemetryContext{
 		ProjectID: projectID, ExecutionPinned: true,
-	}, repo.TestNativeSandboxID)
+	}, repo.TestNativeSandboxID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

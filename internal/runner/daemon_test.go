@@ -266,7 +266,7 @@ exec /usr/bin/git "$@"
 	}
 	owner, err := en.StartConversationWorkspace("Conversation", domain.TelemetryContext{
 		ProjectID: projectID, ExecutionPinned: true, ExecutionRunnerID: runner.ID,
-	}, repo.TestNativeSandboxID)
+	}, repo.TestNativeSandboxID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
