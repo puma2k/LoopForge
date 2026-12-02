@@ -10,14 +10,16 @@ const (
 	WebhookAuthHMAC        = "hmac"
 	WebhookAuthToken       = "token"
 	WebhookAuthHMACOrToken = "hmac_or_token"
+	WebhookAuthGitLab      = "gitlab"
 )
 
 // WebhookEvent statuses recorded for operators (no secrets).
 const (
-	WebhookEventReceived  = "received"
-	WebhookEventAccepted  = "accepted"
-	WebhookEventRejected  = "rejected"
-	WebhookEventDispatched = "dispatched"
+	WebhookEventReceived       = "received"
+	WebhookEventAccepted       = "accepted"
+	WebhookEventRejected       = "rejected"
+	WebhookEventIgnored        = "ignored"
+	WebhookEventDispatched     = "dispatched"
 	WebhookEventDispatchFailed = "dispatch_failed"
 )
 
@@ -47,7 +49,7 @@ type ProjectWebhookChannel struct {
 	Description          string    `json:"description,omitempty"`
 	Enabled              bool      `json:"enabled"`
 	DeliveryTokenPrefix  string    `json:"deliveryTokenPrefix"`
-	AuthMode             string    `json:"authMode"` // hmac (default), token, hmac_or_token
+	AuthMode             string    `json:"authMode"` // hmac (default), token, hmac_or_token, gitlab
 	DefaultWorkflowID    string    `json:"defaultWorkflowId,omitempty"`
 	AssigneeUserID       int64     `json:"assigneeUserId,omitempty"`
 	TitleTemplate        string    `json:"titleTemplate,omitempty"`
@@ -66,13 +68,15 @@ type ProjectWebhookChannel struct {
 	InboundURL string `json:"inboundURL,omitempty"`
 }
 
-// NormalizeAuthMode returns a supported auth mode (default hmac).
+// NormalizeWebhookAuthMode returns a supported auth mode (default hmac).
 func NormalizeWebhookAuthMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case WebhookAuthToken:
 		return WebhookAuthToken
 	case WebhookAuthHMACOrToken, "either", "any":
 		return WebhookAuthHMACOrToken
+	case WebhookAuthGitLab:
+		return WebhookAuthGitLab
 	default:
 		return WebhookAuthHMAC
 	}

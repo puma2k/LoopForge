@@ -87,7 +87,11 @@ func MapWebhookTitleDescription(channel ProjectWebhookChannel, payload map[strin
 	if payload == nil {
 		payload = map[string]any{}
 	}
+	gitlabMR := isGitLabMergeRequestPayload(payload)
 	title = strings.TrimSpace(RenderWebhookTemplate(channel.TitleTemplate, payload))
+	if title == "" && gitlabMR {
+		title = DefaultGitLabMRTitle(payload)
+	}
 	if title == "" {
 		title = firstStringField(payload, "title", "summary", "subject", "name")
 	}
@@ -103,6 +107,9 @@ func MapWebhookTitleDescription(channel ProjectWebhookChannel, payload map[strin
 	}
 
 	description = strings.TrimSpace(RenderWebhookTemplate(channel.DescriptionTemplate, payload))
+	if description == "" && gitlabMR {
+		description = DefaultGitLabMRDescription(payload)
+	}
 	if description == "" {
 		description = firstStringField(payload, "description", "body", "content", "message", "text")
 	}
@@ -162,7 +169,8 @@ func FilterWebhookHeaders(h map[string][]string) map[string]string {
 			lk == "cookie",
 			lk == "set-cookie",
 			lk == "x-loopforge-signature",
-			lk == "x-loopforge-token":
+			lk == "x-loopforge-token",
+			lk == "x-gitlab-token":
 			continue
 		}
 		if len(vals) == 0 {

@@ -2102,10 +2102,14 @@ paths:
       operationId: inboundWebhook
       security: []
       description: |
-        Public inbound webhook. Authenticates with delivery token + HMAC or static token.
-        Requires X-LoopForge-Timestamp and X-LoopForge-Nonce (both covered by HMAC:
-        `HMAC-SHA256(secret, ts + "." + nonce + "." + rawBody)`). Optional Idempotency-Key.
-        Rate limits apply after successful authentication.
+        Public inbound webhook. Authenticates with delivery token + channel authMode.
+        Modes `hmac`, `token`, and `hmac_or_token` require X-LoopForge-Timestamp and
+        X-LoopForge-Nonce (HMAC covers `ts + "." + nonce + "." + rawBody`).
+        Mode `gitlab` authenticates with `X-Gitlab-Token` only (no LoopForge timestamp/nonce);
+        optional `X-Gitlab-Event-UUID` is used as the replay nonce; only opened MR open/reopen
+        or update-with-oldrev events create issues (others return 200 `{"ignored":"<reason>"}`);
+        when Idempotency-Key is absent, a key is derived from project.id + MR iid + last_commit.id.
+        Optional Idempotency-Key. Rate limits apply after successful authentication.
       requestBody:
         required: true
         content:
@@ -2125,7 +2129,8 @@ paths:
                   channelId: {type: string}
                   taskId: {type: string}
                   runId: {type: string}
-        "200": {description: Idempotent replay of a prior success}
+        "200":
+          description: Idempotent replay of a prior success, or GitLab event ignored (body `{"ignored":"<reason>"}`)
         "401": {description: Auth, timestamp, or nonce failure}
         "403": {description: Channel disabled}
         "413": {description: Payload too large}
@@ -5602,7 +5607,7 @@ components:
         description: {type: string}
         enabled: {type: boolean}
         deliveryTokenPrefix: {type: string}
-        authMode: {type: string, enum: [hmac, token, hmac_or_token]}
+        authMode: {type: string, enum: [hmac, token, hmac_or_token, gitlab]}
         defaultWorkflowId: {type: string}
         assigneeUserId: {type: integer, format: int64}
         titleTemplate: {type: string}
@@ -5623,7 +5628,7 @@ components:
         name: {type: string}
         description: {type: string}
         enabled: {type: boolean}
-        authMode: {type: string, enum: [hmac, token, hmac_or_token]}
+        authMode: {type: string, enum: [hmac, token, hmac_or_token, gitlab]}
         defaultWorkflowId: {type: string}
         assigneeUserId: {type: integer, format: int64}
         titleTemplate: {type: string}

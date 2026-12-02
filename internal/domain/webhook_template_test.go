@@ -46,6 +46,7 @@ func TestFilterWebhookHeadersStripsSecrets(t *testing.T) {
 		"Authorization":         {"Bearer secret"},
 		"X-LoopForge-Signature": {"sha256=abc"},
 		"X-LoopForge-Token":     {"tok"},
+		"X-Gitlab-Token":        {"gl-secret"},
 		"X-Custom":              {"ok"},
 	})
 	if _, ok := h["Authorization"]; ok {
@@ -53,6 +54,9 @@ func TestFilterWebhookHeadersStripsSecrets(t *testing.T) {
 	}
 	if _, ok := h["X-LoopForge-Signature"]; ok {
 		t.Fatal("signature leaked")
+	}
+	if _, ok := h["X-Gitlab-Token"]; ok {
+		t.Fatal("gitlab token leaked")
 	}
 	if h["X-Custom"] != "ok" || h["Content-Type"] != "application/json" {
 		t.Fatalf("got %#v", h)

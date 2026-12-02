@@ -4,6 +4,7 @@
     { id: 'hmac', label: 'HMAC-SHA256（默认）' },
     { id: 'token', label: '静态 Token 头' },
     { id: 'hmac_or_token', label: 'HMAC 或 Token' },
+    { id: 'gitlab', label: 'GitLab（X-Gitlab-Token）' },
   ];
 
   let whRequest = 0;
@@ -105,7 +106,7 @@
     return `<div class="pa-rows" data-wh-form="${escapeHTML(ch.id || 'new')}">
       ${paRow('名称', '', `<input class="pa-input" name="whName" value="${escapeHTML(ch.name || '')}" maxlength="128" required>`)}
       ${paRow('描述', '', `<textarea class="pa-input" name="whDesc" rows="2">${escapeHTML(ch.description || '')}</textarea>`, { stack: true })}
-      ${paRow('鉴权方式', '默认 HMAC-SHA256（请求头 X-LoopForge-Signature）。', `<select class="select" name="whAuth">${authOpts}</select>`)}
+      ${paRow('鉴权方式', 'HMAC / Token 需 X-LoopForge 头；GitLab 模式用 X-Gitlab-Token，过滤 MR 事件。', `<select class="select" name="whAuth">${authOpts}</select>`)}
       ${paRow('默认 SOP', '创建需求时绑定；开启自动运行时会 dispatch 该 SOP。', `<select class="select" name="whWorkflow"><option value="">不绑定</option>${workflows}</select>`)}
       ${paRow('渠道负责人', '', `<select class="select" name="whAssignee"><option value="0">项目 Owner</option>${members}</select>`)}
       ${paRow('标题模板', '支持 {{title}}、{{.issue.title}}；留空则回退字段。', `<input class="pa-input mono" name="whTitleTpl" value="${escapeHTML(ch.titleTemplate || '')}" placeholder="{{title}}">`)}

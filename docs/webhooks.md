@@ -28,17 +28,21 @@ Migration thủ công: `migrations/043_project_inbound_webhooks.sql`.
 | `hmac` (mặc định) | `X-LoopForge-Signature: sha256=<hex(HMAC-SHA256(secret, ts + "." + nonce + "." + rawBody))>` |
 | `token` | `X-LoopForge-Token: <secret>` hoặc `Authorization: Bearer <secret>` |
 | `hmac_or_token` | HMAC hoặc token |
+| `gitlab` | `X-Gitlab-Token: <secret>` (GitLab secret token; không cần timestamp/nonce LoopForge) |
 
 Chuỗi ký HMAC **bắt buộc** gồm timestamp và nonce (không chỉ raw body), để chữ ký đã lộ không tái dùng với nonce/ts mới.
 
-Bắt buộc thêm (chống replay):
+Bắt buộc thêm với `hmac` / `token` / `hmac_or_token` (chống replay):
 
 - `X-LoopForge-Timestamp`: Unix giây, cửa sổ ±5 phút (nằm trong MAC)
 - `X-LoopForge-Nonce`: chuỗi duy nhất theo kênh (nằm trong MAC; nonce đã dùng → 401)
 
+Mode `gitlab` không yêu cầu các header trên. Nếu GitLab gửi `X-Gitlab-Event-UUID`, LoopForge dùng làm nonce chống replay; nếu không có thì dựa vào dedupe bên dưới.
+
 Tuỳ chọn:
 
 - `Idempotency-Key`: trùng key trong 24h → trả cùng issue, không tạo trùng
+- Mode `gitlab` không có header này: server tự derive key từ `project.id` + `object_attributes.iid` + `object_attributes.last_commit.id`
 
 ## 3. Ví dụ `curl` (HMAC)
 
@@ -73,8 +77,24 @@ Không bao giờ trả secret.
 - Nếu template trống hoặc field thiếu:
   - **Title:** `title` → `summary` → `subject` → mặc định `[tên kênh] inbound <RFC3339>`
   - **Description:** `description`/`body`/… hoặc JSON đã tóm tắt (giới hạn kích thước)
+- Payload GitLab MR (`object_kind=merge_request`) khi template trống:
+  - **Title:** `MR !<iid> <title> (<project.path_with_namespace>)`
+  - **Description:** các dòng `MR_URL` / `REPO` / `IID` / `SOURCE` / `TARGET` / `HEAD` / `AUTHOR` rồi phần mô tả MR
 
 Issue `source=webhook`, `externalRef` gắn `channelId/eventId`.
+
+## 4b. GitLab merge request webhook
+
+Self-hosted GitLab (e.g. 13.12) cannot send custom LoopForge headers — only the standard `X-Gitlab-Token` secret. Use channel `authMode=gitlab`:
+
+1. Create a project webhook channel with **Auth mode = GitLab (X-Gitlab-Token)**. Enable auto-run SOP if every accepted MR should start a review run.
+2. In GitLab → Project → Settings → Webhooks:
+   - **URL:** the channel inbound URL (`{PUBLIC_URL}/api/webhooks/inbound/{deliveryToken}`)
+   - **Secret token:** paste the LoopForge channel secret (GitLab sends it as `X-Gitlab-Token`)
+   - **Trigger:** **Merge request events** only
+   - **Enable SSL verification:** On
+3. LoopForge accepts only `object_kind=merge_request` with `state=opened` and `action` in `open` / `reopen`, or `update` with a non-empty `oldrev` (new commits). Title/label edits, close, merge, push, note, pipeline, and similar events return HTTP 200 `{"ignored":"<reason>"}` with no issue and no run. Draft/WIP MRs are not skipped.
+4. When `Idempotency-Key` is omitted, LoopForge derives one from `project.id` + MR `iid` + `last_commit.id` so the same commit never starts two runs.
 
 ## 5. Tự chạy SOP
 
@@ -118,6 +138,7 @@ Placeholder prompt: `{{webhook.payload}}`, `{{webhook.headers}}`, `{{webhook.cha
 - Endpoint public tách biệt; không nới ACL/CSRF của API đã đăng nhập.
 - So khớp chữ ký / token timing-safe; reject 401 khi sai/thiếu.
 - HMAC gắn timestamp+nonce+body; nonce một lần + cửa sổ timestamp chống replay.
+- Mode `gitlab`: so khớp `X-Gitlab-Token` (kèm secret cũ trong cửa sổ ân hạn); không đòi timestamp/nonce LoopForge.
 - Rate limit theo kênh và IP (sau khi auth thành công).
 - Log sự kiện chỉ metadata (channel, issue, status, lý do) — **không** log secret/chữ ký/Authorization.
 - Secret hashed + sealed; rotate không làm gián đoạn request hợp lệ dùng secret cũ trong cửa sổ ân hạn.

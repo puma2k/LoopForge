@@ -131,36 +131,42 @@ func (h *webhooksHandlers) inbound(c *gin.Context) {
 		return
 	}
 
-	tsHeader := strings.TrimSpace(c.GetHeader("X-LoopForge-Timestamp"))
-	nonce := strings.TrimSpace(c.GetHeader("X-LoopForge-Nonce"))
-	if tsHeader == "" || nonce == "" {
-		_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
-			ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
-			Reason: "missing_timestamp_or_nonce", ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
-		}, "")
-		c.JSON(401, gin.H{"error": "X-LoopForge-Timestamp and X-LoopForge-Nonce are required"})
-		return
-	}
-	ts, err := strconv.ParseInt(tsHeader, 10, 64)
-	if err != nil {
-		_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
-			ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
-			Reason: "invalid_timestamp", ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
-		}, "")
-		c.JSON(401, gin.H{"error": "invalid timestamp"})
-		return
-	}
-	skew := now.Sub(time.Unix(ts, 0).UTC())
-	if skew < 0 {
-		skew = -skew
-	}
-	if skew > domain.WebhookTimestampSkew {
-		_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
-			ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
-			Reason: "timestamp_expired", ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
-		}, "")
-		c.JSON(401, gin.H{"error": "timestamp outside allowed window", "reason": "timestamp_expired"})
-		return
+	authMode := domain.NormalizeWebhookAuthMode(ch.AuthMode)
+	gitlabMode := authMode == domain.WebhookAuthGitLab
+
+	var tsHeader, nonce string
+	if !gitlabMode {
+		tsHeader = strings.TrimSpace(c.GetHeader("X-LoopForge-Timestamp"))
+		nonce = strings.TrimSpace(c.GetHeader("X-LoopForge-Nonce"))
+		if tsHeader == "" || nonce == "" {
+			_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
+				ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
+				Reason: "missing_timestamp_or_nonce", ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
+			}, "")
+			c.JSON(401, gin.H{"error": "X-LoopForge-Timestamp and X-LoopForge-Nonce are required"})
+			return
+		}
+		ts, err := strconv.ParseInt(tsHeader, 10, 64)
+		if err != nil {
+			_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
+				ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
+				Reason: "invalid_timestamp", ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
+			}, "")
+			c.JSON(401, gin.H{"error": "invalid timestamp"})
+			return
+		}
+		skew := now.Sub(time.Unix(ts, 0).UTC())
+		if skew < 0 {
+			skew = -skew
+		}
+		if skew > domain.WebhookTimestampSkew {
+			_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
+				ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
+				Reason: "timestamp_expired", ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
+			}, "")
+			c.JSON(401, gin.H{"error": "timestamp outside allowed window", "reason": "timestamp_expired"})
+			return
+		}
 	}
 
 	// Verify auth before rate-limit/nonce so forged signatures cannot burn budgets or nonces.
@@ -184,7 +190,22 @@ func (h *webhooksHandlers) inbound(c *gin.Context) {
 		return
 	}
 
-	if err := h.repo.ClaimWebhookNonceStrict(ch.ID, nonce, now); err != nil {
+	if gitlabMode {
+		if eventUUID := strings.TrimSpace(c.GetHeader("X-Gitlab-Event-UUID")); eventUUID != "" {
+			if err := h.repo.ClaimWebhookNonceStrict(ch.ID, eventUUID, now); err != nil {
+				if errors.Is(err, repo.ErrWebhookReplay) {
+					_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
+						ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
+						Reason: "replay_nonce", ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
+					}, "")
+					c.JSON(401, gin.H{"error": "nonce already used"})
+					return
+				}
+				respond(c, err)
+				return
+			}
+		}
+	} else if err := h.repo.ClaimWebhookNonceStrict(ch.ID, nonce, now); err != nil {
 		if errors.Is(err, repo.ErrWebhookReplay) {
 			_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
 				ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventRejected,
@@ -214,7 +235,22 @@ func (h *webhooksHandlers) inbound(c *gin.Context) {
 		}
 	}
 
+	if gitlabMode {
+		if ok, reason := domain.FilterGitLabMergeRequestEvent(payload); !ok {
+			_ = h.repo.RecordWebhookEvent(domain.ProjectWebhookEvent{
+				ID: eventID, ChannelID: ch.ID, ProjectID: ch.ProjectID, Status: domain.WebhookEventIgnored,
+				Reason: reason, ClientIP: clientIP, PayloadBytes: len(raw), ReceivedAt: now,
+			}, "")
+			logWebhookMeta(domain.WebhookEventIgnored, ch.ID, eventID, "", 0, clientIP)
+			c.JSON(200, gin.H{"ignored": reason})
+			return
+		}
+	}
+
 	idemKey := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+	if idemKey == "" && gitlabMode {
+		idemKey = domain.DeriveGitLabMRIdempotencyKey(payload)
+	}
 	if idemKey != "" {
 		claimed, issueID, issueNumber, taskID, runID, responseJSON, httpStatus, hit, err := h.repo.ClaimWebhookIdempotency(ch.ID, idemKey, now)
 		if err != nil {
@@ -421,6 +457,18 @@ Scripts may also read these from the issue comment and from run input. Secrets a
 
 func (h *webhooksHandlers) verifyWebhookAuth(ch domain.ProjectWebhookChannel, r *http.Request, raw []byte, timestamp, nonce string, now time.Time) (bool, string) {
 	mode := domain.NormalizeWebhookAuthMode(ch.AuthMode)
+	if mode == domain.WebhookAuthGitLab {
+		gitlabToken := strings.TrimSpace(r.Header.Get("X-Gitlab-Token"))
+		if gitlabToken == "" {
+			return false, "missing_gitlab_token"
+		}
+		ok, _, err := h.repo.MatchWebhookSecret(ch.ID, gitlabToken, now)
+		if err == nil && ok {
+			return true, ""
+		}
+		return false, "bad_gitlab_token"
+	}
+
 	sigHeader := strings.TrimSpace(r.Header.Get("X-LoopForge-Signature"))
 	tokenHeader := strings.TrimSpace(r.Header.Get("X-LoopForge-Token"))
 	if tokenHeader == "" {
