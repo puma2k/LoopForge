@@ -41,7 +41,7 @@ type SOPSandboxCandidate struct {
 func (e *Engine) selectSOPSandbox(ctx context.Context, wf domain.WorkflowDefinition, ec *domain.TelemetryContext, repositories []domain.RepositoryContext, input, workspaceSandboxID string) (domain.SandboxProfile, string, error) {
 	runner, _ := e.repo.Runner(ec.ExecutionRunnerID)
 	nativeAvailable := runner.SupportsNativeSandbox
-	dockerAvailable := true
+	dockerAvailable := runner.SupportsDockerSandbox()
 	var poolLabel string
 	if ec.ExecutionPool == domain.ExecutionModeCloud && !ec.ExecutionPinned && ec.ParentRunID == "" {
 		poolLabel = e.cloudPoolLabel()
@@ -55,6 +55,9 @@ func (e *Engine) selectSOPSandbox(ctx context.Context, wf domain.WorkflowDefinit
 				return sopNativeRunnerSupports(runner, driver, wf, repositories)
 			})
 		}
+		dockerAvailable = slices.ContainsFunc(runners, func(runner domain.Runner) bool {
+			return runner.SupportsDockerSandbox()
+		})
 	} else if ec.ExecutionRunnerID == "" && ec.ExecutionPool != domain.ExecutionModeCloud && e.executes() {
 		nativeAvailable = runtime.NativeSandboxAvailable
 		dockerAvailable = runtime.DockerReady()

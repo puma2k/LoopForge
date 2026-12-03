@@ -227,6 +227,10 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 	if err != nil {
 		return domain.Run{}, err
 	}
+	profile, err = e.resolveSandboxForRunner(executionContext.ExecutionRunnerID, profile, executionContext.ProjectID, wf.AutoSelectSandbox)
+	if err != nil {
+		return domain.Run{}, err
+	}
 	sandbox, err := resolveSandbox(profile)
 	if err != nil {
 		return domain.Run{}, err

@@ -238,6 +238,9 @@ func runnerWriteValues(v domain.Runner) (map[string]any, error) {
 		"id": v.ID, "name": v.Name, "status": v.Status, "os": v.OS, "arch": v.Arch,
 		"runner_version": v.RunnerVersion, "labels": jsonBytes(v.Labels), "max_concurrency": v.MaxConcurrency,
 		"native_sandbox_available": v.NativeSandboxAvailable,
+		"docker_available":         v.DockerAvailable,
+		"docker_version":           v.DockerVersion,
+		"docker_reason":            v.DockerReason,
 		"owner_user_id":            nullableInt64(v.OwnerUserID), "session_token_hash": v.SessionTokenHash,
 		"session_expires_at": v.SessionExpiresAt, "runtimes": jsonBytes(v.Runtimes),
 		"last_seen_at": v.LastSeenAt, "created_at": timePtr(v.CreatedAt), "updated_at": timePtr(v.UpdatedAt),
@@ -321,6 +324,9 @@ func runnerFromRow(row runnerRow) domain.Runner {
 		ID: row.ID, Name: row.Name, Status: row.Status, OS: row.OS, Arch: row.Arch,
 		RunnerVersion: row.RunnerVersion, MaxConcurrency: row.MaxConcurrency,
 		NativeSandboxAvailable: row.NativeSandboxAvailable,
+		DockerAvailable:        row.DockerAvailable,
+		DockerVersion:          row.DockerVersion,
+		DockerReason:           row.DockerReason,
 		AllowPrivilegedSandbox: row.AllowPrivilegedSandbox,
 		SessionTokenHash:       row.SessionTokenHash,
 	}
@@ -388,10 +394,20 @@ func (r *RunnersRepo) RunnerSessionByHash(hash string) (domain.Runner, bool) {
 	return runnerFromRow(row), true
 }
 
+// RunnerHeartbeatInventory is the additive capability payload a daemon may
+// include with a heartbeat. Docker fields are optional so older runners that
+// omit them keep their last known value (or unknown).
+type RunnerHeartbeatInventory struct {
+	NativeSandboxAvailable bool
+	DockerAvailable        *bool
+	DockerVersion          string
+	DockerReason           string
+}
+
 // RunnerHeartbeat records liveness and the latest runtime inventory. The
 // server-side disabled flag survives: a CLI disabled from the Executors page
 // stays disabled even though the daemon keeps reporting it online.
-func (r *RunnersRepo) RunnerHeartbeat(id string, runtimes []domain.RunnerRuntime, version string, nativeSandboxAvailable bool, now, sessionExpiresAt time.Time) error {
+func (r *RunnersRepo) RunnerHeartbeat(id string, runtimes []domain.RunnerRuntime, version string, inventory RunnerHeartbeatInventory, now, sessionExpiresAt time.Time) error {
 	current, ok := r.runnerRow(id)
 	disabled := map[string]bool{}
 	authModes := map[string]string{}
@@ -424,9 +440,14 @@ func (r *RunnersRepo) RunnerHeartbeat(id string, runtimes []domain.RunnerRuntime
 		return err
 	}
 	updates := map[string]any{
-		"native_sandbox_available": nativeSandboxAvailable,
+		"native_sandbox_available": inventory.NativeSandboxAvailable,
 		"status":                   domain.RunnerStatusOnline, "last_seen_at": now, "runtimes": string(raw),
 		"session_expires_at": sessionExpiresAt, "updated_at": now,
+	}
+	if inventory.DockerAvailable != nil {
+		updates["docker_available"] = *inventory.DockerAvailable
+		updates["docker_version"] = strings.TrimSpace(inventory.DockerVersion)
+		updates["docker_reason"] = strings.TrimSpace(inventory.DockerReason)
 	}
 	if version = strings.TrimSpace(version); version != "" {
 		updates["runner_version"] = version

@@ -40,6 +40,7 @@ type Daemon struct {
 	mu                   sync.Mutex
 	state                daemonState
 	runtimes             []domain.RunnerRuntime
+	dockerStatus         runtime.DockerStatus
 	running              int32
 	registerMu           sync.Mutex
 	controlMu            sync.RWMutex
@@ -304,6 +305,8 @@ func (d *Daemon) registerLocked(ctx context.Context, runnerID string) error {
 	if name == "" {
 		name = "runner"
 	}
+	docker := d.currentDockerStatus()
+	available := docker.Available
 	resp, err := d.client.Register(ctx, d.cfg.BootstrapToken, RegisterRequest{
 		RunnerID:               runnerID,
 		Name:                   name,
@@ -314,6 +317,9 @@ func (d *Daemon) registerLocked(ctx context.Context, runnerID string) error {
 		MaxConcurrency:         d.cfg.MaxConcurrency,
 		Runtimes:               d.currentRuntimes(),
 		NativeSandboxAvailable: runtime.NativeSandboxAvailable(domain.SandboxDriverNative),
+		DockerAvailable:        &available,
+		DockerVersion:          docker.Version,
+		DockerReason:           docker.Reason,
 	})
 	if err != nil {
 		return fmt.Errorf("register: %w", err)
@@ -351,6 +357,7 @@ func (d *Daemon) reregister(ctx context.Context) error {
 // ---------- runtime discovery ----------
 
 func (d *Daemon) refreshRuntimes(ctx context.Context) {
+	docker := runtime.DetectDocker(ctx)
 	var runtimes []domain.RunnerRuntime
 	if d.cfg.ManagedCLIRoot == "" {
 		runtimes = DetectRuntimes(ctx, d.cfg.ExtraBinaries)
@@ -359,11 +366,15 @@ func (d *Daemon) refreshRuntimes(ctx context.Context) {
 		runtimes, err = d.detectManagedRuntimes(ctx)
 		if err != nil {
 			log.Printf("managed CLI discovery: %v", err)
+			d.mu.Lock()
+			d.dockerStatus = docker
+			d.mu.Unlock()
 			return
 		}
 	}
 	d.mu.Lock()
 	d.runtimes = runtimes
+	d.dockerStatus = docker
 	d.mu.Unlock()
 }
 
@@ -371,6 +382,12 @@ func (d *Daemon) currentRuntimes() []domain.RunnerRuntime {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]domain.RunnerRuntime(nil), d.runtimes...)
+}
+
+func (d *Daemon) currentDockerStatus() runtime.DockerStatus {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.dockerStatus
 }
 
 func (d *Daemon) availableProviders() []string {
@@ -414,12 +431,17 @@ func (d *Daemon) heartbeatLoop(ctx context.Context) {
 	// presence immediately so the machine does not remain offline for a full
 	// heartbeat interval while the worker resumes its runs.
 	for ctx.Err() == nil {
+		docker := d.currentDockerStatus()
+		available := docker.Available
 		req := HeartbeatRequest{
 			Status:                 "idle",
 			RunningTasks:           int(atomic.LoadInt32(&d.running)),
 			Version:                runnerVersion,
 			Runtimes:               d.currentRuntimes(),
 			NativeSandboxAvailable: runtime.NativeSandboxAvailable(domain.SandboxDriverNative),
+			DockerAvailable:        &available,
+			DockerVersion:          docker.Version,
+			DockerReason:           docker.Reason,
 		}
 		if req.RunningTasks > 0 {
 			req.Status = "busy"

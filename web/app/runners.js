@@ -128,6 +128,18 @@ function runnerStatusLabel(status,lastSeen){
   const seen=lastSeen?` title="${escapeHTML(runnerLastSeen(lastSeen))}"`:'';
   return `<span class="runner-status${style}"${seen}><i aria-hidden="true"></i>${escapeHTML(label)}</span>`;
 }
+function runnerDockerLabel(runner){
+  if(typeof runner?.dockerAvailable!=='boolean')return '';
+  if(runner.dockerAvailable){
+    const version=String(runner.dockerVersion||'').trim();
+    return lfT(version?`Docker：${version}`:`Docker：可用`,version?`Docker: ${version}`:'Docker: available');
+  }
+  const reason=String(runner.dockerReason||'').trim();
+  if(/not installed/i.test(reason)||reason==='not installed'){
+    return lfT('Docker：未安装','Docker: not installed');
+  }
+  return lfT('Docker：不可用','Docker: unavailable');
+}
 const runnerCLILabels={'claude-code':'Claude Code','codex':'Codex','codebuddy':'CodeBuddy',opencode:'OpenCode',cursor:'Cursor CLI',agy:'Antigravity',kimi:'Kimi Code',pi:'Pi',dsh:'DeepSeek Harness',zcode:'ZCode'};
 const runnerAuthLabel={local:'账号登录',personal:'API Key'};
 const runnerAuthDescription={local:'Claude Code、Codex 和 Antigravity 可以使用运行 Runner 的系统账号在这台机器上的已有登录，对话与 LOOP 的 native、Docker 沙箱均可复用。共享对话中，只有机器所有者发言时会使用此登录。',personal:'读取「个人配置」中保存的 API Key。对话使用当前发言人的 Key，LOOP 使用运行责任人的 Key。Antigravity 的 Gemini API Key 按 API 单独计费。'};
@@ -323,6 +335,7 @@ function renderRunnersView(){
     const cliRows=discoveredCLIs.map(rt=>runnerRuntimeHTML(r,rt,shared)).join('');
     const cliSection=cliRows||'<div class="runner-runtime-empty">未发现支持的 Agent CLI</div>';
     const osLabel=runnerOSLabels[r.os]||r.os||'?';
+    const dockerLabel=runnerDockerLabel(r);
     const defaultBlocker=runnerDefaultBlocker(r);
     const checking=runnerMaintenancePending.has(r.id);
     return `<article class="runner-card panel ${isDefault?'is-default':''}">
@@ -330,7 +343,7 @@ function renderRunnersView(){
         <span class="runner-machine-icon" aria-hidden="true">${huiIcon('monitor')}</span>
         <div class="runner-card-title">
           <div class="runner-card-name"><b title="${escapeHTML(r.name||r.id)}">${escapeHTML(r.name||r.id)}</b>${isProjectDefault?'<span class="runner-tag default">此项目默认</span>':isPersonalDefault?'<span class="runner-tag default">个人默认</span>':''}${shared?'<span class="runner-tag">项目共享</span>':''}</div>
-          <small>${escapeHTML(osLabel)} · ${escapeHTML(r.arch||'?')} · Runner ${escapeHTML(r.runnerVersion||'未知')}</small>
+          <small>${escapeHTML(osLabel)} · ${escapeHTML(r.arch||'?')} · Runner ${escapeHTML(r.runnerVersion||'未知')}${dockerLabel?` · ${escapeHTML(dockerLabel)}`:''}</small>
           ${runnerLoadHTML(r)}
         </div>
         <div class="runner-head-actions">${runnerStatusLabel(r.status,r.lastSeenAt)}${shared?'':`<button class="button ghost runner-check-update" type="button" data-runner-check-update="${escapeHTML(r.id)}" ${r.status!=='online'?'disabled':checking?'aria-disabled="true"':''}>${huiIcon(checking?'arc-spinner':'refresh')}${checking?'处理中…':'检查更新'}</button>`}</div>

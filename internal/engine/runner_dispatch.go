@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -160,6 +161,47 @@ func (e *Engine) requireRunnerSandboxVersion(runnerID string, profile domain.San
 	return runner.ValidatePrivilegedSandboxVersion(profile)
 }
 
+// requireRunnerDockerSandbox fails immediately when a docker sandbox is bound to
+// a runner that has reported Docker as unavailable. Older runners that omit the
+// field are treated as available (SupportsDockerSandbox).
+func (e *Engine) requireRunnerDockerSandbox(runnerID string, profile domain.SandboxProfile) error {
+	if runnerID == "" || strings.TrimSpace(profile.Driver) != domain.SandboxDriverDocker {
+		return nil
+	}
+	runner, ok := e.repo.Runner(runnerID)
+	if !ok || runner.SupportsDockerSandbox() {
+		return nil
+	}
+	return fmt.Errorf("%s", domain.DockerUnavailableMessage(cmp.Or(runner.Name, runner.ID)))
+}
+
+// resolveSandboxForRunner keeps a docker profile when the machine can run it.
+// When Docker is missing, AutoSelect runs may fall back to a native profile the
+// same runner can host; otherwise the run fails with a clear message and never
+// silently moves to another machine.
+func (e *Engine) resolveSandboxForRunner(runnerID string, profile domain.SandboxProfile, projectID string, allowNativeFallback bool) (domain.SandboxProfile, error) {
+	err := e.requireRunnerDockerSandbox(runnerID, profile)
+	if err == nil {
+		return profile, nil
+	}
+	if !allowNativeFallback || runnerID == "" {
+		return profile, err
+	}
+	runner, ok := e.repo.Runner(runnerID)
+	if !ok || !runner.NativeSandboxAvailable || profile.Privileged || profile.HasResourceLimits() {
+		return profile, err
+	}
+	for _, candidate := range e.repo.ConversationSandboxes(projectID) {
+		if strings.TrimSpace(candidate.Driver) == domain.SandboxDriverDocker || candidate.Privileged {
+			continue
+		}
+		if runner.SupportsNativeSandbox(candidate.Driver) {
+			return candidate, nil
+		}
+	}
+	return profile, err
+}
+
 func (e *Engine) runnerSandboxSpec(run domain.Run) (*domain.RunnerSandboxSpec, error) {
 	runnerID := e.defaultExecutionRunner(run)
 	if runnerID != "" && run.UsesConversationWorkspace() && len(run.RepositoryContexts()) > 0 {
@@ -173,6 +215,9 @@ func (e *Engine) runnerSandboxSpec(run domain.Run) (*domain.RunnerSandboxSpec, e
 	}
 	profile, resources, err := e.workspaceSandboxProfile(run)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.requireRunnerDockerSandbox(runnerID, profile); err != nil {
 		return nil, err
 	}
 	if err := e.requireRunnerSandboxVersion(runnerID, profile); err != nil {

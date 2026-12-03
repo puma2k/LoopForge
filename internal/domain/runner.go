@@ -302,6 +302,14 @@ type Runner struct {
 	// NativeSandboxAvailable is reported by the daemon. Older Runners leave it
 	// false so the platform does not choose native automatically for them.
 	NativeSandboxAvailable bool `json:"nativeSandboxAvailable"`
+	// DockerAvailable is reported by the daemon when it probes the docker CLI
+	// and daemon. Nil means an older runner that never reported the field;
+	// treat unknown as available so legacy machines keep working.
+	DockerAvailable *bool `json:"dockerAvailable,omitempty"`
+	// DockerVersion is the daemon server version when DockerAvailable is true.
+	DockerVersion string `json:"dockerVersion,omitempty"`
+	// DockerReason explains why Docker is unavailable (non-secret).
+	DockerReason string `json:"dockerReason,omitempty"`
 	// RunLimit caps concurrently admitted top-level LOOP runs on a personal
 	// machine, counted like the project limit. 0 means unlimited.
 	RunLimit   int             `json:"runLimit"`
@@ -321,6 +329,23 @@ type Runner struct {
 	UpdatedAt        time.Time             `json:"updatedAt"`
 
 	AllowPrivilegedSandbox bool `json:"allowPrivilegedSandbox"`
+}
+
+// SupportsDockerSandbox reports whether this machine can run a docker sandbox.
+// Older runners that never reported dockerAvailable are treated as available
+// so the platform does not block them.
+func (r Runner) SupportsDockerSandbox() bool {
+	return r.DockerAvailable == nil || *r.DockerAvailable
+}
+
+// DockerUnavailableMessage is the clear failure text when a selected runner
+// cannot start a docker sandbox.
+func DockerUnavailableMessage(runnerName string) string {
+	name := strings.TrimSpace(runnerName)
+	if name == "" {
+		name = "unknown"
+	}
+	return fmt.Sprintf("Docker is not installed (or not reachable) on runner %s; install Docker or choose another runner", name)
 }
 
 // PublicRunner strips credential material before returning runner data to

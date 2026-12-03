@@ -117,30 +117,6 @@ var dockerAvailable = sync.OnceValue(func() bool {
 	return err == nil
 })
 
-var dockerReady struct {
-	sync.Mutex
-	checked time.Time
-	ok      bool
-}
-
-// DockerReady reports whether the Docker daemon answers, cached for a minute
-// because the UI asks on every page load.
-func DockerReady() bool {
-	dockerReady.Lock()
-	defer dockerReady.Unlock()
-	if time.Since(dockerReady.checked) < time.Minute {
-		return dockerReady.ok
-	}
-	ok := false
-	if dockerAvailable() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		ok = exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}").Run() == nil
-		cancel()
-	}
-	dockerReady.checked, dockerReady.ok = time.Now(), ok
-	return ok
-}
-
 func (s *dockerSandbox) Exec(ctx context.Context, command CommandSpec, sink EventSink) (string, error) {
 	if err := s.ensureStarted(ctx); err != nil {
 		return "", fmt.Errorf("%w: %w", errProcessNotStarted, &ConversationWorkspaceSetupError{Cause: err})
@@ -851,6 +827,13 @@ func (s *dockerSandbox) start(ctx context.Context, mode dockerStartMode) error {
 	}
 	if mode == dockerStartReuse && s.started {
 		return nil
+	}
+	if status := DetectDocker(ctx); !status.Available {
+		reason := strings.TrimSpace(status.Reason)
+		if reason == "" {
+			reason = "not installed or not reachable"
+		}
+		return fmt.Errorf("Docker is not installed (or not reachable) on this runner (%s); install Docker or choose another runner", reason)
 	}
 	name, workspace, p := s.name, s.workspace, s.profile
 	if p.Privileged {

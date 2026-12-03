@@ -120,12 +120,23 @@ func conversationSandboxKind(profile domain.SandboxProfile) string {
 func (h *agentToolGateway) conversationSandboxChoices(s *AgentToolSession) ([]domain.SandboxProfile, string) {
 	choices := h.repo.ConversationSandboxes(s.ProjectID)
 	nativeAvailable := runtime.NativeSandboxAvailable
+	dockerAvailable := true
 	if s.ExecutionRunnerID != "" {
 		runner, _ := h.repo.Runner(s.ExecutionRunnerID)
 		nativeAvailable = runner.SupportsNativeSandbox
+		dockerAvailable = runner.SupportsDockerSandbox()
+	} else {
+		dockerAvailable = runtime.DockerReady()
 	}
 	choices = slices.DeleteFunc(choices, func(profile domain.SandboxProfile) bool {
-		return conversationSandboxKind(profile) == domain.SandboxDriverNative && !nativeAvailable(profile.Driver)
+		switch conversationSandboxKind(profile) {
+		case domain.SandboxDriverNative:
+			return !nativeAvailable(profile.Driver)
+		case domain.SandboxDriverDocker:
+			return !dockerAvailable || profile.Privileged
+		default:
+			return true
+		}
 	})
 	prefer := h.repo.AssistantPreferences(s.UserID).WorkspaceDriver
 	if prefer == "" {

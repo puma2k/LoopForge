@@ -130,8 +130,10 @@ func (e *Engine) candidateSupportsSandbox(c autoAssignCandidate, driver string) 
 		}
 		return e.executes() && runtime.NativeSandboxAvailable(driver)
 	}
-	// Repository and credential support were checked before native isolation.
-	return driver == domain.SandboxDriverDocker || c.runner.SupportsNativeSandbox(driver)
+	if driver == domain.SandboxDriverDocker {
+		return c.runner.SupportsDockerSandbox()
+	}
+	return c.runner.SupportsNativeSandbox(driver)
 }
 
 func (e *Engine) prepareAutoAssign(ctx context.Context, wf domain.WorkflowDefinition, ec domain.TelemetryContext, repositories []domain.RepositoryContext, input string) ([]autoAssignCandidate, domain.SandboxProfile, string, error) {
