@@ -350,21 +350,20 @@ func sqlMigrationEffectivelyApplied(ctx context.Context, db sqlDBTX, version str
 
 // hasPreexistingAppData detects a deployment that already had schema/data
 // before schema_migrations existed. A blank GORM shell (fresh Open) has empty
-// catalog/run tables and no 001/042 fingerprints, so it returns false and all
-// SQL migrations still apply.
+// catalog/run tables and no 001 adapter fingerprint, so it returns false and
+// all SQL migrations still apply.
+//
+// Intentionally does NOT treat run_artifacts.content=mediumtext as preexisting:
+// GORM automigrate creates that column type on every fresh Open
+// (runArtifactRow type:mediumtext), so using it would mis-classify blank DBs
+// as legacy and baseline detector-less migrations instead of applying them.
+// The 042 mediumtext migration still has its own schema detector.
 func hasPreexistingAppData(ctx context.Context, db sqlDBTX) (bool, error) {
 	adapter, err := columnExists(ctx, db, "run_telemetry", "adapter")
 	if err != nil {
 		return false, err
 	}
 	if adapter {
-		return true, nil
-	}
-	medium, err := columnDataType(ctx, db, "run_artifacts", "content", "mediumtext")
-	if err != nil {
-		return false, err
-	}
-	if medium {
 		return true, nil
 	}
 	for _, table := range []string{
@@ -432,20 +431,22 @@ WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name = ?
 
 func isBenignAlreadyAppliedSQLError(err error) bool {
 	var me *mysql.MySQLError
-	if !errors.As(err, &me) {
-		msg := strings.ToLower(err.Error())
-		return strings.Contains(msg, "duplicate column") ||
-			strings.Contains(msg, "duplicate key name") ||
-			strings.Contains(msg, "already exists")
+	if errors.As(err, &me) {
+		switch me.Number {
+		case 1050, // table already exists
+			1060, // duplicate column name
+			1061: // duplicate key name
+			// 1062 (duplicate entry) is intentionally NOT benign: 042_skill_bodies_to_files
+			// uses a deliberate duplicate-key INSERT to block when preflight fails.
+			return true
+		default:
+			return false
+		}
 	}
-	switch me.Number {
-	case 1050, // table already exists
-		1060, // duplicate column name
-		1061: // duplicate key name
-		// 1062 (duplicate entry) is intentionally NOT benign: 042_skill_bodies_to_files
-		// uses a deliberate duplicate-key INSERT to block when preflight fails.
-		return true
-	default:
-		return false
-	}
+	// Fallback for drivers that wrap without *mysql.MySQLError: only match the
+	// same 1050/1060/1061 semantics — never a bare "already exists".
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "duplicate column") ||
+		strings.Contains(msg, "duplicate key name") ||
+		(strings.Contains(msg, "table") && strings.Contains(msg, "already exists"))
 }

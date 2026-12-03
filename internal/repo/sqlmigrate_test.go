@@ -223,6 +223,16 @@ func TestIsBenignAlreadyAppliedSQLError(t *testing.T) {
 	if isBenignAlreadyAppliedSQLError(errors.New("other failure")) {
 		t.Fatal("unrelated errors must not be benign")
 	}
+	// String fallback (no *mysql.MySQLError): narrow matches only.
+	if !isBenignAlreadyAppliedSQLError(errors.New("Error 1060: Duplicate column name 'adapter'")) {
+		t.Fatal("duplicate column string should be benign")
+	}
+	if !isBenignAlreadyAppliedSQLError(errors.New("Error 1050: Table 'foo' already exists")) {
+		t.Fatal("table already exists string should be benign")
+	}
+	if isBenignAlreadyAppliedSQLError(errors.New("resource already exists")) {
+		t.Fatal("bare already exists must not be benign")
+	}
 }
 
 func TestSQLMigrationHasSchemaDetector(t *testing.T) {
@@ -257,6 +267,12 @@ func TestResolveSQLMigrationActionLegacyBaseline(t *testing.T) {
 func TestSQLMigrateFreshDatabase(t *testing.T) {
 	dsn := mysqlTestDSN(t, "AGENTFLOW_SQLMIGRATE_FRESH_DSN", "loopforge_fresh")
 	resetMySQLDatabase(t, dsn)
+
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(prev)
+
 	s := openMigratedStore(t, dsn)
 	if !hasGeneratedObsColumns(t, s) {
 		t.Fatal("fresh Open should install run_telemetry.adapter and run_logs.level")
@@ -277,6 +293,14 @@ WHERE table_schema = DATABASE() AND table_name = 'run_artifacts' AND column_name
 	}
 	if !strings.EqualFold(contentType, "mediumtext") {
 		t.Fatalf("run_artifacts.content type = %q want mediumtext", contentType)
+	}
+	out := buf.String()
+	// GORM creates mediumtext on blank DBs; that must NOT trigger legacy baseline.
+	if strings.Contains(out, "baselining historical migrations") {
+		t.Fatalf("fresh DB must APPLY migrations, not legacy-baseline:\n%s", out)
+	}
+	if !strings.Contains(out, "applied 023_role_prompt.sql") {
+		t.Fatalf("fresh DB should APPLY detector-less migrations (e.g. 023), got:\n%s", out)
 	}
 }
 
