@@ -280,14 +280,16 @@ After upgrading, the machine owner can resume a conversation already bound to th
 Platform startup (after gorm incremental DDL, before serving) applies every
 numbered script under `migrations/*.sql` in filename order. Each file is
 recorded in `schema_migrations(version, applied_at, checksum)`. Concurrent
-replicas take a MySQL `GET_LOCK('loopforge_schema_migrations')` so only one
-applies at a time. Existing databases without a tracking table are baselined:
-migrations that are already effectively present (for example `001` when
-`run_telemetry.adapter` exists, `042_run_artifacts_content_mediumtext.sql` when
-`run_artifacts.content` is already `MEDIUMTEXT`, and obsolete scripts such as
-`014`/`015`/`017`/`041_native_sandbox_inline_assets.sql`) are marked applied
-without re-running, so a fully migrated volume never fails boot. Set
-`AGENTFLOW_AUTO_MIGRATE=false` to disable the runner.
+replicas take a MySQL `GET_LOCK('loopforge_schema_migrations')` on one dedicated
+connection for the whole migrate cycle so only one applies at a time. Existing
+databases without a tracking table are baselined: migrations that are already
+effectively present (for example `001` when `run_telemetry.adapter` exists,
+`042_run_artifacts_content_mediumtext.sql` when `run_artifacts.content` is
+already `MEDIUMTEXT`, obsolete scripts such as
+`014`/`015`/`017`/`041_native_sandbox_inline_assets.sql`, and historical
+catalog/data scripts on a DB that already has app data) are marked applied
+without re-running, so a fully migrated volume never fails boot or rewrites an
+upgraded catalog. Set `AGENTFLOW_AUTO_MIGRATE=false` to disable the runner.
 
 After the platform is healthy, `bash scripts/install-schema-extensions.sh`
 replays only `migrations/seed/*.sql` (starter catalog / welcome project). The

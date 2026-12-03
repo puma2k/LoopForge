@@ -2,9 +2,11 @@ package repo
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"log"
 	"os"
 	"strings"
@@ -191,15 +193,65 @@ func hasGeneratedObsColumns(t *testing.T, s *Store) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter, err := columnExists(sqlDB, "run_telemetry", "adapter")
+	ctx := context.Background()
+	adapter, err := columnExists(ctx, sqlDB, "run_telemetry", "adapter")
 	if err != nil {
 		t.Fatal(err)
 	}
-	level, err := columnExists(sqlDB, "run_logs", "level")
+	level, err := columnExists(ctx, sqlDB, "run_logs", "level")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return adapter && level
+}
+
+func TestIsBenignAlreadyAppliedSQLError(t *testing.T) {
+	if !isBenignAlreadyAppliedSQLError(&mysql.MySQLError{Number: 1060, Message: "Duplicate column name 'adapter'"}) {
+		t.Fatal("1060 should be benign")
+	}
+	if !isBenignAlreadyAppliedSQLError(&mysql.MySQLError{Number: 1061, Message: "Duplicate key name"}) {
+		t.Fatal("1061 should be benign")
+	}
+	if !isBenignAlreadyAppliedSQLError(&mysql.MySQLError{Number: 1050, Message: "Table already exists"}) {
+		t.Fatal("1050 should be benign")
+	}
+	// 042_skill_bodies_to_files deliberately raises 1062 to block boot; must not
+	// be treated as "already applied" or schema_migrations would lie.
+	if isBenignAlreadyAppliedSQLError(&mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'Migration 042 blocked by preflight'"}) {
+		t.Fatal("1062 must not be benign")
+	}
+	if isBenignAlreadyAppliedSQLError(errors.New("other failure")) {
+		t.Fatal("unrelated errors must not be benign")
+	}
+}
+
+func TestSQLMigrationHasSchemaDetector(t *testing.T) {
+	if !sqlMigrationHasSchemaDetector("001_run_obs_generated_columns.sql") {
+		t.Fatal("001 should have a schema detector")
+	}
+	if !sqlMigrationHasSchemaDetector("042_run_artifacts_content_mediumtext.sql") {
+		t.Fatal("042 mediumtext should have a schema detector")
+	}
+	if sqlMigrationHasSchemaDetector("023_role_prompt.sql") {
+		t.Fatal("023 is a catalog rewrite without a schema detector")
+	}
+	if sqlMigrationHasSchemaDetector("042_skill_bodies_to_files.sql") {
+		t.Fatal("042 skill bodies has no schema detector")
+	}
+}
+
+func TestResolveSQLMigrationActionLegacyBaseline(t *testing.T) {
+	// Without a live DB, only obsolete + detector-less paths are exercised with
+	// a nil querier via the pure branches that do not touch SQL.
+	if action, err := resolveSQLMigrationAction(context.Background(), nil, sqlMigrationFile{Version: "014_assistant_group_followups.sql"}, true); err != nil || action != sqlMigrationBaseline {
+		t.Fatalf("obsolete under legacy = %v %v", action, err)
+	}
+	if action, err := resolveSQLMigrationAction(context.Background(), nil, sqlMigrationFile{Version: "023_role_prompt.sql"}, true); err != nil || action != sqlMigrationBaseline {
+		t.Fatalf("catalog rewrite under legacy = %v %v want baseline", action, err)
+	}
+	if action, err := resolveSQLMigrationAction(context.Background(), nil, sqlMigrationFile{Version: "023_role_prompt.sql"}, false); err != nil || action != sqlMigrationApply {
+		t.Fatalf("catalog rewrite on fresh = %v %v want apply", action, err)
+	}
 }
 
 func TestSQLMigrateFreshDatabase(t *testing.T) {
@@ -284,6 +336,88 @@ func TestSQLMigrateExistingBaseline(t *testing.T) {
 		// 042 may no-op via its own guard then still be recorded as applied;
 		// accepting either baselined (detector) or applied (script no-op).
 		t.Fatalf("expected 042 recorded, got:\n%s", out)
+	}
+}
+
+func TestSQLMigrateExistingCatalogBaseline(t *testing.T) {
+	dsn := mysqlTestDSN(t, "AGENTFLOW_SQLMIGRATE_CATALOG_DSN", "loopforge_catalog_baseline")
+	resetMySQLDatabase(t, dsn)
+	t.Setenv(envAutoMigrate, "false")
+	t.Setenv("AGENTFLOW_MYSQL_DSN", dsn)
+	s, err := Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := s.DB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Schema fingerprints of a DB that already ran 001 + 042 mediumtext.
+	raw001, err := migrations.SQL.ReadFile("001_run_obs_generated_columns.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(string(raw001)); err != nil {
+		t.Fatal(err)
+	}
+	raw042, err := migrations.SQL.ReadFile("042_run_artifacts_content_mediumtext.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(string(raw042)); err != nil {
+		t.Fatal(err)
+	}
+	// Catalog already past 033/038/043: has an Open MR node and LOOP naming.
+	// A naive re-run of 023 would overwrite this payload with the old SOP graph.
+	const upgradedPayload = `{"Workflow":{"version":1,"id":"generic-backend-delivery","name":"Generic Backend Delivery LOOP","nodes":[{"id":"clarify"},{"id":"design"},{"id":"implement"},{"id":"review"},{"id":"test"},{"id":"accept"},{"id":"mr"},{"id":"deliver"}],"edges":[{"id":"e-5","source":"accept","target":"mr"},{"id":"e-6","source":"mr","target":"deliver"}]},"Agents":[{"id":"generic-backend-delivery-mr","prompt":"post-038/043 host credentials and LOOP stage docs"}]}`
+	if _, err := sqlDB.Exec(`
+INSERT INTO generic_templates (id, name, payload, updated_at)
+VALUES ('generic-backend-delivery', 'Generic Backend Delivery LOOP', ?, UTC_TIMESTAMP())
+ON DUPLICATE KEY UPDATE name = VALUES(name), payload = VALUES(payload), updated_at = VALUES(updated_at)`, upgradedPayload); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(prev)
+
+	s = openMigratedStore(t, dsn)
+	var name, payload string
+	if err := s.DB.Raw(`SELECT name, payload FROM generic_templates WHERE id = ?`, "generic-backend-delivery").Row().Scan(&name, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Generic Backend Delivery LOOP" {
+		t.Fatalf("catalog name rewritten: %q", name)
+	}
+	if !strings.Contains(payload, `"id":"mr"`) && !strings.Contains(payload, `"id": "mr"`) {
+		t.Fatalf("Open MR node missing after boot; catalog was rewritten:\n%s", payload)
+	}
+	if !strings.Contains(payload, "post-038/043 host credentials and LOOP stage docs") {
+		t.Fatalf("upgraded MR prompt rewritten:\n%s", payload)
+	}
+	files, err := loadSQLMigrations(migrations.SQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countSchemaMigrations(t, s); got != len(files) {
+		t.Fatalf("schema_migrations rows = %d want %d", got, len(files))
+	}
+	out := buf.String()
+	if !strings.Contains(out, "baselining historical migrations") {
+		t.Fatalf("expected legacy baseline log, got:\n%s", out)
+	}
+	if strings.Contains(out, "applied 023_role_prompt.sql") {
+		t.Fatalf("023 must not re-apply on upgraded catalog:\n%s", out)
+	}
+	s.Close()
+
+	buf.Reset()
+	log.SetOutput(&buf)
+	s = openMigratedStore(t, dsn)
+	if !strings.Contains(buf.String(), "nothing pending") {
+		t.Fatalf("expected second-boot no-op, got:\n%s", buf.String())
 	}
 }
 
