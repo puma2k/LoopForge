@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -336,8 +337,10 @@ func scheduleLoginRunner(r *repo.Store, userID int64, projectID, engine string) 
 // applyAssistantRunnerLogin marks CLIs that any usable online runner can run
 // with account login as configured (shared ExecutorCLIStatuses helper), and
 // returns that map for model listing. Chat / LOOP designer previously required
-// a personal API Key unless ?schedule=1 applied only the personal default;
-// projectId still gates CanUseRunner the same way schedules do.
+// a personal API Key unless ?schedule=1 applied only the personal default.
+// SOP sharing still uses CanUseRunner via ExecutorCLIStatuses / scheduleLoginRunner;
+// conversation-usable owned runners (CanUseConversationRunner) are also counted
+// so Channels and project chat catalogs match chat runtime when projectId is set.
 func applyAssistantRunnerLogin(r *repo.Store, eng *engine.Engine, userID int64, projectID string, engines []assistantEngineOption) map[string]bool {
 	runnerLogin := make(map[string]bool)
 	if userID <= 0 || len(engines) == 0 {
@@ -353,8 +356,17 @@ func applyAssistantRunnerLogin(r *repo.Store, eng *engine.Engine, userID int64, 
 	for i := range engines {
 		id := engines[i].ID
 		status := statuses[id]
+		names := append([]string(nil), status.RunnerNames...)
 		hasRunner := status.Runners > 0 || status.Source == engine.CLISourceRunner ||
 			scheduleLoginRunner(r, userID, projectID, id).ID != ""
+		if convNames := conversationRunnerLoginNames(r, userID, projectID, id); len(convNames) > 0 {
+			hasRunner = true
+			for _, name := range convNames {
+				if !slices.Contains(names, name) {
+					names = append(names, name)
+				}
+			}
+		}
 		if !hasRunner {
 			continue
 		}
@@ -365,10 +377,47 @@ func applyAssistantRunnerLogin(r *repo.Store, eng *engine.Engine, userID int64, 
 		} else if engines[i].Source == "" {
 			engines[i].Source = engine.CLISourceRunner
 		}
-		engines[i].Runners = status.Runners
-		engines[i].RunnerNames = status.RunnerNames
+		engines[i].Runners = len(names)
+		engines[i].RunnerNames = names
 	}
 	return runnerLogin
+}
+
+// conversationRunnerLoginNames lists online account-login runners the caller
+// may use in a chat/Channels turn for projectID (owned in a writable project,
+// or shared). Empty projectID keeps personal owned machines.
+func conversationRunnerLoginNames(r *repo.Store, userID int64, projectID, engineID string) []string {
+	if r == nil || userID <= 0 || !assistantSupportsRunnerLogin(engineID) {
+		return nil
+	}
+	var names []string
+	seen := map[string]bool{}
+	consider := func(machine domain.Runner) {
+		if machine.ID == "" || seen[machine.ID] || machine.Status != domain.RunnerStatusOnline {
+			return
+		}
+		if !machine.SupportsCLISettings() || !machine.SupportsProvider(engineID) {
+			return
+		}
+		// Match engine.runnerProvidesCLI: foreign-owned runner-login stays personal.
+		if machine.RuntimeAuthModeForUser(engineID, userID) != domain.RuntimeAuthLocal {
+			return
+		}
+		if !r.CanUseConversationRunner(machine, projectID, userID) {
+			return
+		}
+		seen[machine.ID] = true
+		name := strings.TrimSpace(machine.Name)
+		if name == "" {
+			name = machine.ID
+		}
+		names = append(names, name)
+	}
+	consider(r.ResolveConversationRunnerDefaults(userID, projectID).Runner)
+	for _, view := range r.RunnersForUser(userID, projectID) {
+		consider(view.Runner)
+	}
+	return names
 }
 
 func scheduleHasPersonalCredential(r *repo.Store, user domain.User, projectID, engine string) bool {

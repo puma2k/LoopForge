@@ -444,8 +444,13 @@ function bindBotEditor(host){
  host.querySelector('#botTenantRefresh')?.addEventListener('click',()=>{if(botUI.selected?.id)loadBotTenant(botUI.selected.id)});
  const form=host.querySelector('#botForm');
  if(form){
+  const projectId=botUI.projectId||botUI.selected?.projectId||'';
   const ready=window.AgentFlowAssistantModels?.bindFeaturePicker(form.querySelector('#botModelPicker'),{
-    model:botUI.selected?.model,keepSaved:true,readOnly:form.querySelector('fieldset').disabled
+    model:botUI.selected?.model,keepSaved:true,readOnly:form.querySelector('fieldset').disabled,
+    // Scope the catalog to the bot's project so runner-login CLIs match chat runtime.
+    loadCatalog:()=>window.AgentFlowAssistantModels.fetchCatalog(
+      projectId?`/api/assistant/models?projectId=${encodeURIComponent(projectId)}`:'/api/assistant/models'
+    ),
   });
   form.oninput=event=>{event.target.removeAttribute?.('aria-invalid');captureBotDraft(host)};form.onchange=()=>captureBotDraft(host);
   form.onsubmit=async event=>{

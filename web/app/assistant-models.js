@@ -168,7 +168,9 @@
     return id.startsWith(engine + ':') ? id : engine + ':' + id;
   }
   function featureExecutors(source) {
-    const engines = (source.engines || []).filter(engine => engine.personal ?? engine.configured)
+    // personal is always a boolean from /api/assistant/models, so ?? would
+    // hide runner-login CLIs (configured=true, personal=false, source=runner).
+    const engines = (source.engines || []).filter(engine => engine.personal || engine.configured)
       .map(engine => ({...engine, models: []}));
     for (const model of source.models || []) {
       if (!concreteModelId(model.id)) continue;

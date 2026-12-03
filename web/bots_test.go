@@ -24,7 +24,8 @@ assert.equal(ctx.botTypeLabel('group'),'群聊');
 assert.equal(ctx.botTypeLabel('single'),'单聊');
 assert.equal(ctx.filteredBotSessions(sessions,'').length,2);
 assert.match(ctx.botModelPickerHTML(), /<select[^>]*data-feature-executor/);
-assert.match(ctx.botModelPickerHTML(), /<select[^>]*data-feature-model[^>]*name="model"/);`
+assert.match(ctx.botModelPickerHTML(), /<select[^>]*data-feature-model[^>]*name="model"/);
+assert.match(fs.readFileSync('app/bots.js','utf8'), /assistant\/models\?projectId=/);`
 	out, err := exec.Command(node, "-e", script).CombinedOutput()
 	if err != nil {
 		t.Fatalf("search: %v %s", err, out)

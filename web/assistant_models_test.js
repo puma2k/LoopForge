@@ -143,26 +143,54 @@ vm.runInContext(moduleSource, ctx);
   assert.equal(pair.model.value, 'codebuddy:model-a');
   assert.deepEqual(changes, ['codebuddy:model-a', 'codex:gpt-5.5', 'codebuddy:model-a']);
 
-  const codexOnly = pickerFixture();
-  await api.bindFeaturePicker(codexOnly.host, {
-    model: 'model-b',
-    loadCatalog: async () => ({
-      ...api.catalog(),
+  // Runner-login CLIs are configured without a personal key; personal || configured
+  // must still list them (Channels / role / schedule pickers share featureExecutors).
+  const runnerLogin = {
+    default: 'codex:gpt-5.5',
+    preferences: {executor: 'codex', model: 'codex:gpt-5.5'},
+    engines: [
+      {id: 'codebuddy', name: 'CodeBuddy', configured: false, personal: false},
+      {
+        id: 'codex', name: 'Codex', configured: true, personal: false,
+        source: 'runner', runnerNames: ['cuong-System-Product-Name'],
+      },
+    ],
+    models: [
+      {id: 'codex:gpt-5.5', name: 'GPT-5.5', family: 'gpt', engine: 'codex'},
+    ],
+  };
+  assert.deepEqual(
+    api.featureExecutors(runnerLogin).map(item => item.id),
+    ['codex'],
+    'personal=false + configured=true (source=runner) must appear in featureExecutors',
+  );
+  assert.deepEqual(
+    api.featureExecutors({
       engines: [
-        {id: 'codebuddy', name: 'CodeBuddy', configured: true, personal: false},
-        {id: 'codex', name: 'Codex', configured: true, personal: true},
+        {id: 'codebuddy', name: 'CodeBuddy', configured: false, personal: false},
+        {id: 'claude-code', name: 'Claude Code', configured: false, personal: false},
       ],
+      models: [],
     }),
+    [],
+    'engines with personal=false and configured=false stay hidden',
+  );
+
+  const runnerPicker = pickerFixture();
+  await api.bindFeaturePicker(runnerPicker.host, {
+    model: 'codex:gpt-5.5',
+    loadCatalog: async () => runnerLogin,
   });
-  assert.equal(codexOnly.executor.value, 'codex');
-  assert.deepEqual(codexOnly.executor.options.map(item => item.value), ['codex']);
-  assert.equal(codexOnly.model.value, 'codex:gpt-5.5');
+  assert.equal(runnerPicker.executor.value, 'codex');
+  assert.deepEqual(runnerPicker.executor.options.map(item => item.value), ['codex']);
+  assert.equal(runnerPicker.model.value, 'codex:gpt-5.5');
 
   const saved = pickerFixture();
   await api.bindFeaturePicker(saved.host, {model: 'claude-code:old-model', keepSaved: true, loadCatalog: async () => ({
-    engines: [{id: 'claude-code', name: 'Claude Code', configured: false}], models: [],
+    engines: [{id: 'claude-code', name: 'Claude Code', configured: false, personal: false}], models: [],
   })});
   assert.equal(saved.executor.value, 'claude-code');
+  assert.match(saved.executor.options[0].text, /未配置/);
   assert.equal(saved.model.value, 'claude-code:old-model');
   console.log('assistant models ok');
 })().catch(err => { console.error(err); process.exit(1); });

@@ -42,10 +42,17 @@ func TestAssistantModelsModuleShipped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"window.AgentFlowAssistantModels", "renderList", "renderOptions", "paintItem", "/api/assistant/models"} {
+	for _, want := range []string{
+		"window.AgentFlowAssistantModels", "renderList", "renderOptions", "paintItem", "/api/assistant/models",
+		// Runner-login CLIs set personal=false with configured=true; ?? would hide them.
+		"engine.personal || engine.configured",
+	} {
 		if !strings.Contains(string(source), want) {
 			t.Fatalf("app/assistant-models.js is missing %q", want)
 		}
+	}
+	if strings.Contains(string(source), "engine.personal ?? engine.configured") {
+		t.Fatal("featureExecutors must not use personal ?? configured (hides runner-login CLIs)")
 	}
 	for _, name := range []string{"flows.js", "agents.js", "bots.js", "sync-schedule.js", "composer.js", "runs.js"} {
 		data, err := os.ReadFile("app/" + name)
