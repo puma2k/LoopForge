@@ -261,6 +261,10 @@ func Open(dsn string) (*Store, error) {
 	if !strings.Contains(dsn, "parseTime=") {
 		dsn += "&parseTime=true&loc=UTC"
 	}
+	// Numbered SQL migrations are multi-statement scripts.
+	if !strings.Contains(strings.ToLower(dsn), "multistatements=") {
+		dsn += "&multiStatements=true"
+	}
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		return nil, fmt.Errorf("mysql open: %w", err)
@@ -275,12 +279,17 @@ func Open(dsn string) (*Store, error) {
 	}
 	s := newStore(db)
 	// Incremental DDL only (missing columns/tables/indexes) via gorm's
-	// migrator. Schema baselines, data migrations and seed data are NOT run
-	// from code: they are plain SQL scripts under migrations/, applied
-	// manually by the operator.
+	// migrator, then numbered SQL under migrations/ (schema_migrations +
+	// GET_LOCK). Seed data stays in migrations/seed/ for the installer.
 	if err := autoMigrateIncremental(s.DB); err != nil {
 		s.Close()
 		return nil, fmt.Errorf("auto migrate: %w", err)
+	}
+	if autoMigrateSQLEnabled() {
+		if err := applySQLMigrations(s.DB); err != nil {
+			s.Close()
+			return nil, fmt.Errorf("sql migrate: %w", err)
+		}
 	}
 	return s, nil
 }

@@ -47,17 +47,20 @@ Preserve the platform architecture; keep deployment-specific adapters isolated. 
 
 ## 迁移与 seed（migrations/）
 
-1. **代码不做迁移、不做 seed。** `repo.Open()` 只负责连接和 gorm
-   AutoMigrate 的增量 DDL（补缺失的表/列/索引）。基线 schema、数据迁移
-   （改数据、删行、删列）和 seed 数据一律写成 `migrations/` 下的 SQL
-   脚本。官方 Compose 安装与升级按部署文档执行指定的 SQL。迁移 041 由
-   `./start.sh pull` 在确认目标镜像兼容且数据库仍有旧资产表后、启动新版前执行。
-   其余需要运维处理的迁移按发布说明手动执行。
+1. **`repo.Open()` 先做 gorm 增量 DDL，再自动执行 `migrations/*.sql`。**
+   编号 SQL 按完整文件名排序，写入 `schema_migrations(version, applied_at,
+   checksum)`，并用 MySQL `GET_LOCK` 避免多副本竞态。已有库在表为空的
+   `schema_migrations` 上会检测/基线化已生效的迁移（如 001 的生成列、
+   042 的 mediumtext，以及已废弃的 014/015/017/041），避免重复执行导致
+   启动失败。`AGENTFLOW_AUTO_MIGRATE=false` 可关闭。`migrations/seed/`
+   仍由安装脚本在平台健康后执行，不属于 boot 路径。
 2. 每个分支自带自己的迁移脚本，不做任何自动化生成（没有 seedgen 之类的
-   工具）。脚本命名 `NNN_描述.sql`，按序号递增。
+   工具）。脚本命名 `NNN_描述.sql`，按序号递增；同号多文件按完整文件名排序。
 3. 禁止新增 `ensureXxx`/`migrateXxx`/`seedXxx` 之类的启动自愈逻辑写入
-   生产路径。测试专用的默认数据只存在于 `internal/repo/opentest.go`
-   （`OpenTest`，仅测试调用，生产代码不得引用）。
+   生产路径（编号 SQL runner 是唯一允许的 boot 迁移入口）。测试专用的
+   默认数据只存在于 `internal/repo/opentest.go`（`OpenTest`，仅测试调用，
+   生产代码不得引用）。沙箱目录迁移 041 仍可由 `./start.sh pull` 在启动前
+   单独处理遗留 `dockerfiles`/`environments` 表。
 
 ## handler 层（internal/httpapi）
 

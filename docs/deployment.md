@@ -31,7 +31,7 @@ A conversation workspace on a custom Dockerfile without Node.js, npm or Python 3
 
 Stop the foreground service with Ctrl-C. Start it again with the same command. MySQL data stays in its Compose volume. `docker compose stop mysql` stops the database without deleting it.
 
-Use `AGENTFLOW_MYSQL_DSN` for your own MySQL deployment. A fresh account command or server connection creates missing schema objects. Apply existing-installation data migrations individually after reviewing their prerequisites; do not blindly replay all historical migrations against a new database.
+Use `AGENTFLOW_MYSQL_DSN` for your own MySQL deployment. A fresh account command or server connection creates missing schema objects, then applies numbered SQL under `migrations/*.sql` automatically (`schema_migrations` + MySQL `GET_LOCK`). Set `AGENTFLOW_AUTO_MIGRATE=false` to disable that boot step. Starter catalog rows still come from `migrations/seed/` via the installer.
 
 ## Choosing an executor
 
@@ -59,7 +59,7 @@ MIRROR=ghcr.nju.edu.cn ./start.sh # force that host instead of the speed test
 ./start.sh release                # switch a source build back to the published image
 ```
 
-The installer checks Docker, Compose, Python 3 and curl. It offers to install missing Python/curl packages using apt, dnf or yum on Linux (Homebrew on macOS), Docker using its official installer, and the missing Linux x86_64/arm64 Compose plugin using the pinned official release with SHA-256 verification. A plugin is installed for the active Docker user, or system-wide when Docker requires sudo. macOS Compose comes from Docker Desktop. Set `LOOPFORGE_YES=1` to accept installation prompts; internet access and package-manager/administrator permissions are still required. The installer generates `.env` with unique secrets, pulls and starts the containers, installs the observability columns and applies `migrations/seed/*.sql`. It is safe to re-run. Set `AGENTFLOW_HTTP_PORT` or `LOOPFORGE_MYSQL_PORT` in the environment before the first run (or edit `.env` later) when the default ports are taken.
+The installer checks Docker, Compose, Python 3 and curl. It offers to install missing Python/curl packages using apt, dnf or yum on Linux (Homebrew on macOS), Docker using its official installer, and the missing Linux x86_64/arm64 Compose plugin using the pinned official release with SHA-256 verification. A plugin is installed for the active Docker user, or system-wide when Docker requires sudo. macOS Compose comes from Docker Desktop. Set `LOOPFORGE_YES=1` to accept installation prompts; internet access and package-manager/administrator permissions are still required. The installer generates `.env` with unique secrets, pulls and starts the containers (platform boot applies numbered SQL migrations), then applies `migrations/seed/*.sql`. It is safe to re-run. Set `AGENTFLOW_HTTP_PORT` or `LOOPFORGE_MYSQL_PORT` in the environment before the first run (or edit `.env` later) when the default ports are taken.
 
 Run it as the installation owner, including an ordinary Linux user. If that user cannot access Docker directly, the installer validates sudo and uses `sudo -n docker` consistently for Compose, schema installation and seeds. Before each operation it checks whether sudo credentials expired during a long build, prompting again in a terminal or failing with instructions in unattended mode. It does not require adding the user to the Docker group or logging out. For unattended installations run `sudo -v` first; `LOOPFORGE_YES=1` accepts installation prompts but does not bypass operating-system permissions. Without sudo or Docker access it fails immediately with instructions. Rootless Docker uses its active context's Unix socket; remote Docker contexts need a separately configured deployment because sandbox workspaces are local bind mounts.
 
@@ -275,33 +275,37 @@ Configure provider credentials in the platform UI, not the host's global CLI con
 
 After upgrading, the machine owner can resume a conversation already bound to their machine in a project where they have write access. To let other writable members continue that conversation on the same machine, the owner can grant access to the project under **Shared projects** (共享项目). Those members run with their own credentials or an applicable platform credential.
 
-## Observability schema
+## Schema migrations at boot
 
-After the base tables have been created, run `bash scripts/install-schema-extensions.sh` for the Compose database. It installs absent `run_telemetry.adapter` and `run_logs.level` columns and their indexes from upstream migration `001_run_obs_generated_columns.sql`, then replays the `INSERT IGNORE` starter catalog and the built-in catalog updates in `033_generic_sop_mr_node.sql`, `038_generic_sop_host_credentials.sql` and `043_loop_terminology.sql`, in that order. The rewrites are repeatable and apply only to matching defaults. The installer runs it before printing the address, and `./start.sh pull` runs it again after recreating containers, so an older data volume upgraded to a newer image picks up the columns the new code reads and the built-in LOOP graphs the new code ships. Application startup does not run data migrations.
+Platform startup (after gorm incremental DDL, before serving) applies every
+numbered script under `migrations/*.sql` in filename order. Each file is
+recorded in `schema_migrations(version, applied_at, checksum)`. Concurrent
+replicas take a MySQL `GET_LOCK('loopforge_schema_migrations')` so only one
+applies at a time. Existing databases without a tracking table are baselined:
+migrations that are already effectively present (for example `001` when
+`run_telemetry.adapter` exists, `042_run_artifacts_content_mediumtext.sql` when
+`run_artifacts.content` is already `MEDIUMTEXT`, and obsolete scripts such as
+`014`/`015`/`017`/`041_native_sandbox_inline_assets.sql`) are marked applied
+without re-running, so a fully migrated volume never fails boot. Set
+`AGENTFLOW_AUTO_MIGRATE=false` to disable the runner.
 
-For an external MySQL deployment, review that migration and check column existence before applying its corresponding statements. Stored generated columns can rebuild large existing tables; schedule the operation accordingly.
+After the platform is healthy, `bash scripts/install-schema-extensions.sh`
+replays only `migrations/seed/*.sql` (starter catalog / welcome project). The
+installer and `./start.sh pull` still call it so seeds stay up to date.
+Optional `bash scripts/install-observability-schema.sh` only verifies that the
+generated columns from migration `001` exist.
 
 ### Which migrations an upgrade needs
 
-`migrations/` holds three kinds of script. Check the release notes for the files a given version adds, then read the script's own header before running it.
+`migrations/` holds three kinds of script. Numbered SQL is automatic at boot;
+check the release notes when a version needs an operator step beyond that.
 
 | Kind | Example | What an operator does |
 | --- | --- | --- |
-| Already applied by the installer and `./start.sh pull` | `001_run_obs_generated_columns.sql`, `migrations/seed/*.sql`, `033_generic_sop_mr_node.sql`, `038_generic_sop_host_credentials.sql` | Nothing; the script above covers it |
-| Applied before startup by `./start.sh pull` for an existing Compose database | `041_native_sandbox_inline_assets.sql` | See [Migrating existing sandboxes to inline assets](#migrating-existing-sandboxes-to-inline-assets) |
-| Required manual upgrade migrations | `009_bot_interactions_utf8mb4.sql`, `036_git_http_credentials.sql` | Follow each migration's timing and prerequisites. [Migrating existing GitHub credentials](#migrating-existing-github-credentials) |
-| Optional backfills and rewrites of existing rows | `016_public_optional_repositories.sql`, `021_assistant_session_sources.sql` | Run them if the installation needs the converted rows |
-
-Compose runs `migrations/042_run_artifacts_content_mediumtext.sql` before the
-platform starts, including during `./start.sh pull`. The native development
-script runs the same migration against its Compose database. It widens an existing
-`run_artifacts.content` column from `TEXT` to `MEDIUMTEXT` for inline artifacts
-and preserves existing data, character set, collation and nullability. Larger
-files use separate chunk tables added at platform startup.
-For a deployment using an external MySQL server and no Compose startup, run this
-SQL file in the deployment's database upgrade step before starting the new binary.
-If the Compose migration fails, review `docker compose --profile platform logs
-artifact-migration`, resolve the database error and rerun the upgrade.
+| Applied automatically at platform boot | `001_run_obs_generated_columns.sql`, `033_generic_sop_mr_node.sql`, `038_generic_sop_host_credentials.sql`, `042_run_artifacts_content_mediumtext.sql`, … | Nothing; boot records them in `schema_migrations` |
+| Applied by the installer / `./start.sh pull` after the platform is healthy | `migrations/seed/*.sql` | Nothing; `install-schema-extensions.sh` covers it |
+| Applied before startup by `./start.sh pull` for an existing Compose database that still has legacy sandbox tables | `041_native_sandbox_inline_assets.sql` | See [Migrating existing sandboxes to inline assets](#migrating-existing-sandboxes-to-inline-assets) |
+| Optional backfills already covered by boot when pending | `016_public_optional_repositories.sql`, `021_assistant_session_sources.sql`, `036_git_http_credentials.sql` | Usually nothing; review the script header if you disabled `AGENTFLOW_AUTO_MIGRATE` |
 
 ### Migrating existing sandboxes to inline assets
 
@@ -330,7 +334,7 @@ docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u loopfor
 
 This repeatable SQL changes only instruction fields that still match the original public seed. It preserves operator edits and project copies. New installations already receive these instructions from the public catalog seed; application startup does not migrate data.
 
-On Compose installs, the installer and `./start.sh pull` add the 「发起 MR」 node to the built-in backend, frontend, and defect-fix LOOPs. They apply `033_generic_sop_mr_node.sql` to add the step, then `038_generic_sop_host_credentials.sql` to update the original MR role instructions. To apply the SQL manually, run both migrations in the same order.
+On Compose installs, platform boot applies `033_generic_sop_mr_node.sql` then `038_generic_sop_host_credentials.sql` (filename order) so the built-in backend, frontend, and defect-fix LOOPs gain the Open MR node and updated role instructions. With `AGENTFLOW_AUTO_MIGRATE=false`, run both migrations in that order by hand.
 
 ```bash
 cat migrations/033_generic_sop_mr_node.sql migrations/038_generic_sop_host_credentials.sql \
@@ -357,7 +361,7 @@ Git commits created by the platform use the responsible local account name and a
 
 ### Migrating existing GitHub credentials
 
-When upgrading from v0.4.0 to a version that reads HTTPS credentials by host, stop the old API and workers and keep MySQL running. Apply the target release's `036_git_http_credentials.sql` manually before starting the upgraded platform or running `./start.sh pull`. For Compose, use:
+When upgrading from v0.4.0 to a version that reads HTTPS credentials by host, stop the old API and workers and keep MySQL running. Platform boot applies `036_git_http_credentials.sql` automatically; with `AGENTFLOW_AUTO_MIGRATE=false`, apply it before starting the upgraded platform or running `./start.sh pull`. For Compose, use:
 
 ```bash
 docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u loopforge loopforge' < migrations/036_git_http_credentials.sql
@@ -365,7 +369,7 @@ docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u loopfor
 
 The backfill copies existing GitHub personal access tokens and device-flow grants into `github.com` entries. If an installation already upgraded and a user's token is still in the legacy column, applying the backfill restores the missing entry. An existing `github.com` entry takes precedence.
 
-Verify the credentials after upgrading. After the rollback window, run `037_retire_plain_git_token.sql` manually using the same command with the cleanup filename. It clears a legacy token only when the corresponding `github.com` entry holds the same value. If the values differ, both are kept.
+Verify the credentials after upgrading. After the rollback window, boot also applies `037_retire_plain_git_token.sql` (or run it by hand when auto-migrate is off) using the same command with the cleanup filename. It clears a legacy token only when the corresponding `github.com` entry holds the same value. If the values differ, both are kept.
 
 ## CodeBuddy authentication environment
 

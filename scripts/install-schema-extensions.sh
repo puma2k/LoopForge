@@ -1,22 +1,13 @@
 #!/usr/bin/env bash
-# Bring the Compose database up to what this release reads but gorm
-# AutoMigrate cannot create: the generated columns from migration 001, the
-# INSERT IGNORE starter catalog, the Open MR node of the built-in code delivery
-# LOOPs from migration 033, the MR roles' Git credential instructions from
-# migration 038, and the built-in LOOP terminology from migration 043.
-# The installer and `./start.sh pull` replay these steps
-# after the platform is healthy.
+# Apply starter catalog seed data after the platform is healthy.
+# Numbered SQL under migrations/*.sql (including observability generated
+# columns from 001, catalog graph updates from 033/038/043, and
+# run_artifacts.content MEDIUMTEXT from 042) is applied automatically at
+# platform boot via schema_migrations. This script only replays
+# migrations/seed/*.sql (INSERT IGNORE starter catalog / welcome project).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/docker-access.sh
 
-if ! bash scripts/install-observability-schema.sh; then
-  printf '\n✗ Could not add the generated columns run details need.\n' >&2
-  printf '  Run migrations/001_run_obs_generated_columns.sql against the LoopForge database, then retry.\n' >&2
-  exit 1
-fi
 cat migrations/seed/*.sql \
-  migrations/033_generic_sop_mr_node.sql \
-  migrations/038_generic_sop_host_credentials.sql \
-  migrations/043_loop_terminology.sql \
   | docker_access compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u loopforge loopforge'

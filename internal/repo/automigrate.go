@@ -16,8 +16,9 @@ import (
 //
 // The runs.repositories / run_artifacts.repository_dir / runs.pause_requested
 // / runs.human_context / runs.cancel_requested / runs.sandbox_id additions
-// from the master migrations are all covered here, which removes any
-// dependency on schema_migrations marker IDs.
+// from the master migrations are all covered here. Numbered SQL that gorm
+// cannot express (generated columns, data rewrites) is applied afterwards by
+// applySQLMigrations into schema_migrations.
 func autoMigrateIncremental(db *gorm.DB) error {
 	m := db.Migrator()
 	for _, model := range allModels() {

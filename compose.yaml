@@ -17,25 +17,6 @@ services:
       interval: 2s
       timeout: 3s
       retries: 60
-  artifact-migration:
-    profiles: [platform]
-    # Upgrade existing volumes before the platform starts. Fresh schemas are created by the platform.
-    image: mysql:8.4
-    entrypoint: ["sh", "-ec"]
-    command:
-      - exec mysql -h mysql -u loopforge loopforge < /migrations/042_run_artifacts_content_mediumtext.sql
-    environment:
-      MYSQL_PWD: ${LOOPFORGE_DB_PASSWORD:?Run scripts/configure.sh first}
-    volumes:
-      - type: bind
-        source: ./migrations/042_run_artifacts_content_mediumtext.sql
-        target: /migrations/042_run_artifacts_content_mediumtext.sql
-        read_only: true
-        bind:
-          create_host_path: false
-    depends_on:
-      mysql:
-        condition: service_healthy
   platform:
     profiles: [platform]
     # Published release stack: never builds. Bump the pinned tag (here and in
@@ -46,6 +27,7 @@ services:
     environment:
       AGENTFLOW_HTTP_PORT: 8080
       AGENTFLOW_MYSQL_DSN: loopforge:${LOOPFORGE_DB_PASSWORD}@tcp(mysql:3306)/loopforge
+      AGENTFLOW_AUTO_MIGRATE: ${AGENTFLOW_AUTO_MIGRATE:-true}
       AGENTFLOW_SESSION_SECRET: ${AGENTFLOW_SESSION_SECRET:?Run scripts/configure.sh first}
       AGENTFLOW_PROJECT_CREDENTIAL_KEY: ${AGENTFLOW_PROJECT_CREDENTIAL_KEY:-}
       AGENTFLOW_AUTH_REQUIRED: "true"
@@ -95,8 +77,6 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-      artifact-migration:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=2).close()"]
       interval: 3s

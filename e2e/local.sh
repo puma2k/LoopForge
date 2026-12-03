@@ -95,12 +95,7 @@ fi
 for _ in $(seq 60); do echo 'SELECT 1 FROM api_tokens LIMIT 1' | mysql_exec >/dev/null 2>&1 && break; sleep 1; done
 for _ in $(seq 60); do echo 'SELECT 1 FROM run_telemetry, run_logs LIMIT 1' | mysql_exec >/dev/null 2>&1 && break; sleep 1; done
 
-# Deployments apply migrations/ by hand. AutoMigrate creates every table and
-# column except the MySQL generated columns of 001, which the run detail's
-# telemetry filter (adapter=live) and the analytics coverage query need.
-echo "== migrations/001"
-mysql_exec <"$ROOT/migrations/001_run_obs_generated_columns.sql" || exit 1
-
+# Platform Open() already applied numbered SQL (including 001 generated columns).
 echo "== seed"
 new_token() { echo "afp_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"; }
 TOKEN=$(new_token)
