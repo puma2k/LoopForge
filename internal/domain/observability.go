@@ -41,6 +41,13 @@ type TelemetryContext struct {
 	// user's later default-runner changes.
 	ExecutionMode     string `json:"executionMode,omitempty"` // cloud, runner
 	ExecutionRunnerID string `json:"executionRunnerId,omitempty"`
+	// ExecutionTargetReason records why the run did not use the machine the user
+	// would expect (auto-routed to a logged-in runner, or a saved preference was
+	// ignored). Shown in run views next to the execution target.
+	ExecutionTargetReason string `json:"executionTargetReason,omitempty"`
+	// ExecutionIgnoredPreference lists saved machine preferences that admission
+	// skipped; start writes one run event for each.
+	ExecutionIgnoredPreference []string `json:"executionIgnoredPreference,omitempty"`
 	// ExecutionPool records cloud-pool or automatic project assignment.
 	// A project-auto run without an ExecutionMode still awaits assignment.
 	ExecutionPool string `json:"executionPool,omitempty"`

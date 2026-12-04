@@ -174,6 +174,9 @@ func (e *Engine) Approve(runID, nodeID, humanContext string, expected ...NodeExp
 		return fmt.Errorf("Node execution failed; resume execution first")
 	}
 	wf := workflowForRun(e.repo, r)
+	if err := hardFailureApprovalBlocker(r, wf, e, nodeID); err != nil {
+		return err
+	}
 	var routeDecision *domain.RouteDecision
 	if n.GateResult != nil {
 		if n.RouteDecision != nil {

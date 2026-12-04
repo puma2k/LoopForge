@@ -159,7 +159,7 @@ func TestKnowledgeConnectorCRUDAndUserIsolation(t *testing.T) {
 	t.Setenv("AGENTFLOW_AUTH_REQUIRED", "true")
 	s, h, _, mcpURL := newKnowledgeTestServer(t)
 
-	alice := domain.User{ID: 101, LoginName: "alice"}
+	alice := domain.User{ID: 101, LoginName: "alice", CodeBuddyAPIKey: "alice-test-key"}
 	bob := domain.User{ID: 202, LoginName: "bob"}
 	_ = s.PutUser(alice)
 	_ = s.PutUser(bob)

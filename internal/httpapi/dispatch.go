@@ -278,6 +278,13 @@ func dispatchIssue(d *deps, req dispatchRequest) (domain.Task, error) {
 	if extra != "" && !strings.Contains(input, "webhook.payload") {
 		input += "\n\n" + extra
 	}
+	if req.WorkspaceRunID == "" {
+		// Fail fast: never reserve a task or block the issue for a run that can
+		// only die on a missing personal key.
+		if err := d.engine.CheckSOPExecutorAvailability(workflowID, plan.execution); err != nil {
+			return domain.Task{}, err
+		}
+	}
 	taskID, dispatchMode := primaryTaskID(issue.ID, workflowID), "primary"
 	if scheduled {
 		dispatchMode = "scheduled"

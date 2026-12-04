@@ -167,7 +167,7 @@ func (h *runsHandlers) runs(c *gin.Context) {
 			visible = append(visible, run)
 		}
 		visible = h.filterRunsByReadAccess(c, visible)
-		c.JSON(200, runSummaries(visible))
+		c.JSON(200, withExecutionTargets(h.repo, runSummaries(visible)))
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -280,7 +280,7 @@ func (h *runsHandlers) runs(c *gin.Context) {
 			respond(c, err)
 			return
 		}
-		c.JSON(201, publicRun(v, false))
+		c.JSON(201, withExecutionTarget(h.repo, publicRun(v, false)))
 		return
 	}
 }
@@ -339,7 +339,7 @@ func (h *runsHandlers) run(c *gin.Context) {
 				c.JSON(404, map[string]string{"error": "run not found"})
 				return
 			}
-			c.JSON(200, publicRun(v, false))
+			c.JSON(200, withExecutionTarget(h.repo, publicRun(v, false)))
 			return
 		}
 		if err := h.engine.DeleteRun(id); err != nil {
@@ -772,4 +772,39 @@ func decisionExpectation(nodeID string, expected *domain.NodeDecisionExpectation
 		return nil
 	}
 	return []engine.NodeExpectation{{NodeID: nodeID, Status: expected.Status, Attempt: expected.Attempt, ReworkCount: expected.ReworkCount}}
+}
+
+// withExecutionTargets adds the derived executionTarget to public run views.
+func withExecutionTargets(st *repo.Store, runs []domain.Run) []domain.Run {
+	for i := range runs {
+		runs[i] = withExecutionTarget(st, runs[i])
+	}
+	return runs
+}
+
+// executionTargetFor says where a run executes. A run not yet bound to a
+// machine (queued automatic assignment) has no target.
+func executionTargetFor(st *repo.Store, run domain.Run) *domain.ExecutionTarget {
+	ec := run.ExecutionContext
+	if run.IsWorkspace() {
+		return nil
+	}
+	if ec.ExecutionRunnerID != "" {
+		target := &domain.ExecutionTarget{Mode: domain.ExecutionModeRunner, RunnerID: ec.ExecutionRunnerID, Reason: ec.ExecutionTargetReason}
+		if st != nil {
+			if runner, ok := st.Runner(ec.ExecutionRunnerID); ok {
+				target.RunnerName, target.RunnerOS, target.RunnerVersion = runner.Name, runner.OS, runner.RunnerVersion
+			}
+		}
+		return target
+	}
+	if ec.ExecutionMode == domain.ExecutionModeCloud {
+		return &domain.ExecutionTarget{Mode: domain.ExecutionModeCloud, Reason: ec.ExecutionTargetReason}
+	}
+	return nil
+}
+
+func withExecutionTarget(st *repo.Store, run domain.Run) domain.Run {
+	run.ExecutionTarget = executionTargetFor(st, run)
+	return run
 }

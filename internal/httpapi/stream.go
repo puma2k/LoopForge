@@ -85,7 +85,7 @@ func (h *streamHandlers) streamRun(c *gin.Context) {
 			if len(logDelta) > 80 {
 				logDelta = logDelta[len(logDelta)-80:]
 			}
-			run = publicLiveRun(run)
+			run = withExecutionTarget(h.repo, publicLiveRun(run))
 			raw, _ := json.Marshal(map[string]any{"run": run, "telemetryDelta": delta, "logDelta": logDelta})
 			_, _ = fmt.Fprintf(w, "id: %d\nevent: run\ndata: %s\n\n", run.Revision, raw)
 			c.Writer.Flush()

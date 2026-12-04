@@ -36,8 +36,10 @@ type Run struct {
 	// mirrors the first entry so old readers (UI cards, tasks) keep working;
 	// execution logic must iterate Repositories and treats all entries as
 	// equals. Legacy runs only carry Repository.
-	Repositories      []RepositoryContext `json:"repositories,omitempty"`
-	ExecutionContext  TelemetryContext    `json:"executionContext,omitempty"`
+	Repositories     []RepositoryContext `json:"repositories,omitempty"`
+	ExecutionContext TelemetryContext    `json:"executionContext,omitempty"`
+	// ExecutionTarget is derived for public run views; it is never persisted.
+	ExecutionTarget   *ExecutionTarget    `json:"executionTarget,omitempty"`
 	Nodes             map[string]*NodeRun `json:"nodes"`
 	Events            []RunEvent          `json:"events"`
 	Telemetry         []TelemetryEvent    `json:"telemetry,omitempty"`
@@ -302,6 +304,10 @@ type TelemetryEvent struct {
 const (
 	RunEventSandboxSelected = "sandbox.selected"
 	RunEventFailed          = "run.failed"
+	// RunEventPreferenceIgnored logs a saved machine preference admission skipped.
+	RunEventPreferenceIgnored = "runner.preference_ignored"
+	// RunEventAutoRouted logs a run moved to a logged-in machine instead of the platform.
+	RunEventAutoRouted = "runner.auto_routed"
 )
 
 type RunEvent struct {
@@ -352,4 +358,14 @@ func (r *Run) MarkStaleArtifacts() {
 	for i := range r.Artifacts {
 		r.Artifacts[i].Stale = r.ArtifactIsStale(r.Artifacts[i])
 	}
+}
+
+// ExecutionTarget tells readers where a run executes.
+type ExecutionTarget struct {
+	Mode          string `json:"mode"` // cloud, runner
+	RunnerID      string `json:"runnerId,omitempty"`
+	RunnerName    string `json:"runnerName,omitempty"`
+	RunnerOS      string `json:"runnerOs,omitempty"`
+	RunnerVersion string `json:"runnerVersion,omitempty"`
+	Reason        string `json:"reason,omitempty"`
 }

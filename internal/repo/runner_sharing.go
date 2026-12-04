@@ -267,3 +267,66 @@ func (r *RunnersRepo) SetProjectRunnerPreference(userID int64, projectID, runner
 		return upsert(tx, "user_project_runner_prefs", values)
 	})
 }
+
+// IgnoredRunnerPreference describes a saved machine preference that run
+// admission skipped, with the reason shown in the run log.
+type IgnoredRunnerPreference struct {
+	Scope      string `json:"scope"` // project or personal
+	RunnerID   string `json:"runnerId"`
+	RunnerName string `json:"runnerName,omitempty"`
+	Reason     string `json:"reason"`
+}
+
+// IgnoredRunnerPreferences lists saved project / personal default machines that
+// ResolveRunnerDefaults does not honor for userID in projectID, so a silent
+// fallback to the platform can be explained.
+func (r *RunnersRepo) IgnoredRunnerPreferences(userID int64, projectID string) []IgnoredRunnerPreference {
+	if userID <= 0 || projectID == "" {
+		return nil
+	}
+	var out []IgnoredRunnerPreference
+	project, writable := r.writableRunnerProject(projectID, userID)
+	reasonFor := func(runner domain.Runner, found bool) string {
+		switch {
+		case !writable:
+			return "you are not a member of the project with write access"
+		case !found:
+			return "the machine no longer exists"
+		case !runner.SharedWithProject(project.ID):
+			return "the machine is not shared with the project"
+		case !project.HasWritableMember(runner.OwnerUserID):
+			return "the machine owner is not a member of the project with write access"
+		}
+		return ""
+	}
+	honored := false
+	var pref userProjectRunnerPrefRow
+	if err := r.DB.Where("user_id = ? AND project_id = ?", userID, projectID).Take(&pref).Error; err == nil {
+		switch pref.SelectionMode {
+		case domain.RunnerSelectionModeAuto, domain.RunnerSelectionModePlatform:
+			return nil
+		}
+		if pref.DefaultRunnerID != "" {
+			runner, found := r.Runner(pref.DefaultRunnerID)
+			if reason := reasonFor(runner, found); reason != "" {
+				out = append(out, IgnoredRunnerPreference{Scope: "project", RunnerID: pref.DefaultRunnerID, RunnerName: runner.Name, Reason: reason})
+			} else {
+				honored = true
+			}
+		}
+	}
+	if honored {
+		return out
+	}
+	if id := r.DefaultRunner(userID); id != "" {
+		runner, found := r.Runner(id)
+		reason := reasonFor(runner, found)
+		if reason == "" && !r.CanUseRunner(runner, projectID, userID) {
+			reason = "the machine cannot be used in this project"
+		}
+		if reason != "" {
+			out = append(out, IgnoredRunnerPreference{Scope: "personal", RunnerID: id, RunnerName: runner.Name, Reason: reason})
+		}
+	}
+	return out
+}

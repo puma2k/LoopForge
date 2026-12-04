@@ -316,7 +316,7 @@ function runRecordDeletable(r){return r.status!=='queued'&&(!['running','waiting
 function runRowHTML(r,workflows){
   const p=runProgress(r),ctx=runContext(r),group=runIsGroupMode(r),sop=r.workflowSnapshot?.name||workflows.find(w=>w.id===r.workflowId)?.name||r.workflowId,title=ctx.issue?.title||sop||'自由协作';
   const sep='<span class="run-sep">·</span>';
-  const meta=group?`<span>${relativeTime(r.createdAt)}</span>${runTriggerChip(ctx.task)}`:`${ctx.issue?`<span class="run-ref">${escapeHTML(issueKeyFor(ctx.issue,ctx.project))}</span>${sep}`:''}<span class="run-meta-sop">${escapeHTML(sop)}</span>${sep}<span>${relativeTime(r.createdAt)}</span>${runTriggerChip(ctx.task)}`;
+  const meta=group?`<span>${relativeTime(r.createdAt)}</span>${runTriggerChip(ctx.task)}`:`${ctx.issue?`<span class="run-ref">${escapeHTML(issueKeyFor(ctx.issue,ctx.project))}</span>${sep}`:''}<span class="run-meta-sop">${escapeHTML(sop)}</span>${sep}<span>${relativeTime(r.createdAt)}</span>${runTriggerChip(ctx.task)}${r.executionTarget?`${sep}<span class="run-meta-target" data-run-target title="${escapeHTML(runExecutionReasonText(r.executionTarget.reason))}" data-i18n-data>${escapeHTML(runExecutionTargetLabel(r))}</span>`:''}`;
   const progress=group?'<div class="run-row-progress is-empty">—</div>':`<div class="run-row-progress"><span class="run-progress-text">${p.done}/${p.total}</span><div class="run-progress tone-${runStatusTone(r)}"><i style="width:${p.pct}%"></i></div></div>`;
   const time=group?'<span class="run-row-time"></span>':`<span class="run-row-time" title="${escapeHTML(runTimingTitle(r))}">${runElapsed(r)}</span>`;
   const actions=`<button type="button" class="run-row-action run-view-btn" data-view-run="${escapeHTML(r.id)}" aria-label="查看详情" title="查看详情">${runIconSlot('eye',15)}</button>`;
@@ -4021,6 +4021,37 @@ async function loadRunMachineMetadata(r){
     if(state.selectedRun===r.id)state.runMachineMetadata={runId:r.id,runners:runners||[]};
   }catch{} // Machine metadata must not prevent displaying the run.
 }
+function runExecutionTargetLabel(r){
+  const t=r&&r.executionTarget;
+  if(!t)return '';
+  if(t.mode==='cloud')return lfT('云端（平台）','Cloud (platform)','Đám mây (nền tảng)');
+  const name=t.runnerName||t.runnerId||lfT('机器未记录','Machine unrecorded');
+  const extra=[t.runnerOs,t.runnerVersion?`v${t.runnerVersion}`:''].filter(Boolean).join(' ');
+  return extra?`${name} (${extra})`:name;
+}
+function runExecutionReasonText(reason){
+  const text=String(reason||'').trim();
+  if(!text)return '';
+  const fragments={
+    'you are not a member of the project with write access':lfT('你不是该项目的可写成员','you are not a member of the project with write access','bạn không phải thành viên có quyền ghi của dự án'),
+    'the machine no longer exists':lfT('该机器已不存在','the machine no longer exists','máy này không còn tồn tại'),
+    'the machine is not shared with the project':lfT('该机器未共享给此项目','the machine is not shared with the project','máy này chưa được chia sẻ cho dự án'),
+    'the machine owner is not a member of the project with write access':lfT('机器所有者不是该项目的可写成员','the machine owner is not a member of the project with write access','chủ máy không phải thành viên có quyền ghi của dự án'),
+    'the machine cannot be used in this project':lfT('该机器不能在此项目使用','the machine cannot be used in this project','không thể dùng máy này trong dự án')
+  };
+  return text.split('; ').map(part=>{
+    let m=part.match(/^Auto-routed to machine (.+): (.+) has no personal key on the platform but is logged in there$/);
+    if(m)return lfT(`已自动路由到机器 ${m[1]}：${m[2]} 在平台上没有个人密钥，但已在该机器登录`,`Auto-routed to machine ${m[1]}: ${m[2]} has no personal key on the platform but is logged in there`,`Đã tự động chuyển sang máy ${m[1]}: ${m[2]} chưa có khóa cá nhân trên nền tảng nhưng đã đăng nhập trên máy đó`);
+    m=part.match(/^Ignored (project|personal) default machine (.+): (.+)$/);
+    if(m){
+      const why=fragments[m[3]]||m[3];
+      return m[1]==='project'
+        ?lfT(`已忽略项目默认机器 ${m[2]}：${why}`,`Ignored project default machine ${m[2]}: ${why}`,`Bỏ qua máy mặc định của dự án ${m[2]}: ${why}`)
+        :lfT(`已忽略个人默认机器 ${m[2]}：${why}`,`Ignored personal default machine ${m[2]}: ${why}`,`Bỏ qua máy mặc định cá nhân ${m[2]}: ${why}`);
+    }
+    return part;
+  }).join('; ');
+}
 function runExecutionChipHTML(r){
   const ec=r.executionContext||{};
   const auto=ec.executionPool==='project-auto',cloudPool=ec.executionPool==='cloud';
@@ -4045,6 +4076,10 @@ function runExecutionChipHTML(r){
   }else{
     if(r.status==='queued')return '';
     label=lfT('执行位置未记录','Execution location unrecorded');
+  }
+  if(r.executionTarget&&!(auto&&!ec.executionMode&&!id)&&!(cloudPool&&!id)){
+    const reason=runExecutionReasonText(r.executionTarget.reason);
+    label=[auto?lfT('自动分配','Automatic'):'',runExecutionTargetLabel(r),reason].filter(Boolean).join(' · ');
   }
   const sandbox=runSandboxDetails(r);
   const sandboxLabel=sandbox.id==='—'?lfT('沙箱未记录','Sandbox unrecorded'):lfT(`沙箱 ${sandbox.id}`,`Sandbox ${sandbox.id}`);

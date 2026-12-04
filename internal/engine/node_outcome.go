@@ -54,7 +54,9 @@ func shouldCommitNodeOutcome(r domain.Run, nr *domain.NodeRun, generation, attem
 
 func (e *Engine) nodeFailedAt(runID string, node domain.WorkflowNode, attempt, generation int, err error, allowReject bool) {
 	var rejectFrom NodeExpectation
-	configurationFailure := errors.Is(err, ErrWorkspaceControlConfiguration)
+	// A skipped executor (missing credential) can never succeed or be waved
+	// through by a human: end the node failed.
+	configurationFailure := errors.Is(err, ErrWorkspaceControlConfiguration) || isCredentialFailure(err)
 	storeFailure := func(r *domain.Run) {
 		nr := r.Nodes[node.ID]
 		if !shouldCommitNodeOutcome(*r, nr, generation, attempt, false) {
@@ -89,7 +91,7 @@ func (e *Engine) nodeFailedAt(runID string, node domain.WorkflowNode, attempt, g
 			// maxAttempts then open the same waiting gate as other human paths.
 			nr.Status = "waiting_approval"
 			nr.RecoveryState = domain.RunRecoveryNone
-			nr.Activity = "Execution failed; awaiting human decision"
+			nr.Activity = hardFailureActivity
 			nr.Error = err.Error()
 			e.event(r, node.ID, "gate.waiting", "Hard failure routed to human: "+err.Error())
 		} else {
@@ -146,7 +148,7 @@ var errNodeArtifactCommit = errors.New("failed to save node terminal state and a
 
 func shouldRetryFailedAttempt(node domain.WorkflowNode, attempt int, err error) bool {
 	// A failed artifact write follows a completed execution, which may have side effects.
-	if errors.Is(err, ErrWorkspaceControlConfiguration) || errors.Is(err, errSOPArtifactWrite) || errors.Is(err, errNodeArtifactCommit) || isArtifactHandoffFailure(err) {
+	if errors.Is(err, ErrWorkspaceControlConfiguration) || isCredentialFailure(err) || errors.Is(err, errSOPArtifactWrite) || errors.Is(err, errNodeArtifactCommit) || isArtifactHandoffFailure(err) {
 		return false
 	}
 	if err != nil && (isMaxTurnsErr(err) || strings.Contains(err.Error(), "verification ") || runtime.IsCwdMountFailure(err)) {

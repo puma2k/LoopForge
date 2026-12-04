@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -170,10 +171,27 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 		}
 	}
 	autoAssign := e.selectSOPExecutionTarget(&executionContext, !workspace)
+	routed := false
+	if !workspace && !autoAssign {
+		if executionContext.ParentRunID == "" && executionContext.WorkspaceRunID == "" && !executionContext.ExecutionPinned {
+			for _, ignored := range e.repo.IgnoredRunnerPreferences(executionContext.ResponsibleUserID, executionContext.ProjectID) {
+				executionContext.ExecutionIgnoredPreference = append(executionContext.ExecutionIgnoredPreference,
+					fmt.Sprintf("Ignored %s default machine %s: %s", ignored.Scope, cmp.Or(ignored.RunnerName, ignored.RunnerID), ignored.Reason))
+			}
+			if len(executionContext.ExecutionIgnoredPreference) > 0 && executionContext.ExecutionTargetReason == "" {
+				executionContext.ExecutionTargetReason = strings.Join(executionContext.ExecutionIgnoredPreference, "; ")
+			}
+		}
+		before := executionContext.ExecutionRunnerID
+		if err := e.preflightSOPExecution(&executionContext, wf); err != nil {
+			return domain.Run{}, err
+		}
+		routed = executionContext.ExecutionRunnerID != before
+	}
 	// When the resolved default machine cannot run a required CLI but another
 	// usable online runner can, fall through to project auto-assign ranking.
 	// Pinned conversation workspaces and explicit auto mode are unchanged.
-	if !workspace && !autoAssign && !executionContext.ExecutionPinned &&
+	if !workspace && !autoAssign && !routed && !executionContext.ExecutionPinned &&
 		executionContext.ParentRunID == "" && executionContext.WorkspaceRunID == "" &&
 		e.rerouteSOPToExecutorCapableRunner(&executionContext, wf) {
 		autoAssign = true
@@ -283,6 +301,12 @@ func (e *Engine) startWorkflowDefinitionSeeded(ctx context.Context, wf domain.Wo
 		e.event(&r, "", "workspace.created", "Conversation workspace created")
 	} else {
 		e.event(&r, "", "run.started", "Pipeline started")
+		for _, note := range executionContext.ExecutionIgnoredPreference {
+			e.event(&r, "", domain.RunEventPreferenceIgnored, note)
+		}
+		if routed {
+			e.event(&r, "", domain.RunEventAutoRouted, executionContext.ExecutionTargetReason)
+		}
 		if sandboxSelection != "" {
 			e.event(&r, "", domain.RunEventSandboxSelected, sandboxSelection)
 		}

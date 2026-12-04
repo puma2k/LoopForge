@@ -305,6 +305,11 @@ func (h *assistantHandlers) handleBotCardAction(ctx context.Context, bot domain.
 		return "This button was already handled; check the latest message.", nil
 	}
 	if err != nil {
+		var blocked *engine.HardFailureApprovalError
+		if errors.As(err, &blocked) {
+			// Tell the approver why approving did nothing, instead of a generic reply.
+			return fmt.Sprintf("\"%s\" was not approved: %s", delivery.SourceName, blocked.Error()), nil
+		}
 		return "The operation did not complete; check the current run status on the platform.", nil
 	}
 	done := fmt.Sprintf("\"%s\" action completed: %s.", delivery.SourceName, map[string]string{"approve": "approved; continue the flow", "retry": "retry the current node", "pass": "pass the node manually", "decline": "do not retry", "resume": "resume the run", "reject": "rework upstream", "cancel": "cancel the whole run"}[item.Action])
