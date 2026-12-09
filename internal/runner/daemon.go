@@ -89,12 +89,6 @@ type Config struct {
 	// ManagedCLIRoot explicitly opts platform runners into managed CLI coordination.
 	// Empty leaves ordinary user runners unchanged; it is never inferred from PATH.
 	ManagedCLIRoot string
-	// AgentDoneGracePeriod is the idle grace period after an agent submits its
-	// final result before the runner considers the step done. Zero means "use
-	// default" (60s). Values below the 10s minimum are clamped with a warning.
-	// This will be plumbed to the agentDoneDetector constructor once it exists
-	// (see Item 3).
-	AgentDoneGracePeriod time.Duration
 }
 
 type daemonState struct {
@@ -144,13 +138,6 @@ func New(cfg Config) (*Daemon, error) {
 	if cfg.DefaultWorkspaceRoot == "" {
 		home, _ := os.UserHomeDir()
 		cfg.DefaultWorkspaceRoot = filepath.Join(home, ".agentflow-runner", "workspace")
-	}
-	if cfg.AgentDoneGracePeriod == 0 {
-		cfg.AgentDoneGracePeriod = 60 * time.Second
-	}
-	if cfg.AgentDoneGracePeriod < 10*time.Second {
-		log.Printf("warning: agent-done-grace %v is below minimum 10s, clamping to 10s", cfg.AgentDoneGracePeriod)
-		cfg.AgentDoneGracePeriod = 10 * time.Second
 	}
 	if cfg.Name == "" {
 		host, _ := os.Hostname()
@@ -1671,15 +1658,6 @@ func (d *Daemon) executeMock(ctx context.Context, task domain.RunnerTask) execRe
 
 func (d *Daemon) defaultWorkspace(taskID string) string {
 	return filepath.Join(d.cfg.DefaultWorkspaceRoot, taskID)
-}
-
-// AgentDoneGracePeriod returns the resolved idle grace period that the
-// agentDoneDetector should use. The value is always ≥ 10s after New()
-// applies defaults and clamping. This accessor is the integration point
-// for Item 3 (agentDoneDetector), which will read it in both
-// executeHostCommand and executeSandboxProcess.
-func (d *Daemon) AgentDoneGracePeriod() time.Duration {
-	return d.cfg.AgentDoneGracePeriod
 }
 
 // runnerVersion is reported at registration; it matches the module build.

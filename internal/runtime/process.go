@@ -40,6 +40,12 @@ func waitForProcessTerminalDrain(ctx context.Context, terminal, finished <-chan 
 // runCommand streams process telemetry, coordinating the Claude login callback
 // and redacting bound credential environment values from process.started.
 func runCommand(cmd *exec.Cmd, sink EventSink, commands ...CommandSpec) (string, error) {
+	return runCommandWith(cmd, sink, nil, commands...)
+}
+
+// runCommandWith is runCommand with an optional descendant reaper, used by
+// drivers without a PID namespace (local) to clean up setsid'd children.
+func runCommandWith(cmd *exec.Cmd, sink EventSink, reaper *descendantReaper, commands ...CommandSpec) (string, error) {
 	var command CommandSpec
 	if len(commands) > 0 {
 		command = commands[0]
@@ -89,6 +95,9 @@ func runCommand(cmd *exec.Cmd, sink EventSink, commands ...CommandSpec) (string,
 		sink(domain.TelemetryEvent{Category: "process", Name: "process.started", Timestamp: time.Now().UTC(), Phase: "start", Message: compactCommand(cmd.Args, command.credentialEnvKeys...), Attributes: map[string]any{"pid": cmd.Process.Pid}})
 	}
 	mu.Unlock()
+	if err == nil && reaper != nil {
+		reaper.started(cmd.Process.Pid)
+	}
 	if err == nil {
 		if bridge != nil {
 			bridge.start()
@@ -105,7 +114,11 @@ func runCommand(cmd *exec.Cmd, sink EventSink, commands ...CommandSpec) (string,
 		}
 		err = fmt.Errorf("%w: %w", errProcessNotStarted, err)
 	}
-	if cmd.Process != nil && cmd.SysProcAttr != nil && cmd.SysProcAttr.Setpgid {
+	ownsGroup := cmd.SysProcAttr != nil && cmd.SysProcAttr.Setpgid
+	if reaper != nil {
+		reaper.finish(ownsGroup)
+	}
+	if cmd.Process != nil && ownsGroup {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 	outputIncomplete := errors.Is(err, exec.ErrWaitDelay)

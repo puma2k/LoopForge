@@ -38,7 +38,9 @@ func main() {
 	autoUpdate := flag.Bool("auto-update", true, "check for platform updates before claiming queued work")
 	labels := flag.String("labels", "", "comma-separated runner labels")
 	reuseSandbox := flag.Bool("reuse-run-sandbox", true, "run all nodes of a run in one sandbox per definition instead of one per task")
-	agentDoneGrace := flag.Duration("agent-done-grace", 0, "idle grace period after agent submits final result (default 60s, minimum 10s; 0 means use default)")
+	// Deprecated no-op kept so existing launch scripts keep working: the runner
+	// already stops a CLI shortly after its terminal result (SOPDrainDeadline).
+	agentDoneGrace := flag.Duration("agent-done-grace", 0, "deprecated, ignored: the runner stops a CLI shortly after its terminal result")
 	flag.Parse()
 	loadDotEnv()
 
@@ -58,7 +60,9 @@ func main() {
 		DisableAutoUpdate:      !*autoUpdate,
 		ManagedCLIRoot:         strings.TrimSpace(os.Getenv("AGENTFLOW_MANAGED_CLI_ROOT")),
 		DisableRunSandboxReuse: !*reuseSandbox,
-		AgentDoneGracePeriod:   agentDoneGraceFromEnv(*agentDoneGrace),
+	}
+	if agentDoneGraceFromEnv(*agentDoneGrace) != 0 {
+		log.Printf("warning: -agent-done-grace / AGENTFLOW_RUNNER_AGENT_DONE_GRACE is deprecated and ignored; the runner stops a CLI shortly after its terminal result")
 	}
 	cfg.MaxConcurrency = concurrencyFromEnv(cfg.MaxConcurrency)
 	cfg.Labels = parseLabels(*labels)
@@ -109,9 +113,8 @@ func parseLabels(raw string) []string {
 	return labels
 }
 
-// agentDoneGraceFromEnv returns the flag value when non-zero, otherwise checks
-// AGENTFLOW_RUNNER_AGENT_DONE_GRACE. Zero means "use default" (applied by
-// runner.New).
+// agentDoneGraceFromEnv returns the deprecated grace setting from the flag or
+// AGENTFLOW_RUNNER_AGENT_DONE_GRACE, only so main can warn that it is ignored.
 func agentDoneGraceFromEnv(flagValue time.Duration) time.Duration {
 	if flagValue != 0 {
 		return flagValue

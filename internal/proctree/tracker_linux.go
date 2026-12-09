@@ -1,6 +1,6 @@
 //go:build linux
 
-package runner
+package proctree
 
 import (
 	"fmt"
@@ -23,7 +23,7 @@ type descendantProc struct {
 
 const defaultProcRoot = "/proc"
 
-// descendantPollInterval is how often descendantTracker re-walks /proc while
+// descendantPollInterval is how often Tracker re-walks /proc while
 // the root process is alive. It is deliberately short: a child that calls
 // setsid() escapes the process group and, the instant the root exits, the
 // kernel reparents it to init (PPID 1) — erasing the PPID link a post-mortem
@@ -31,7 +31,7 @@ const defaultProcRoot = "/proc"
 // child before it is hidden.
 const descendantPollInterval = 250 * time.Millisecond
 
-// descendantTracker accumulates every descendant of a root PID observed over
+// Tracker accumulates every descendant of a root PID observed over
 // the lifetime of that root. It exists to defeat the exit-time reparent race:
 // a one-shot snapshot taken after the root has started exiting (for example,
 // when its stdout/stderr pipes reach EOF) can miss setsid'd children that have
@@ -39,7 +39,7 @@ const descendantPollInterval = 250 * time.Millisecond
 // root is still alive* — and once more immediately before the root is
 // terminated — we record those children so they can be SIGKILLed during
 // teardown even after they escape the process group.
-type descendantTracker struct {
+type Tracker struct {
 	rootPID  int
 	procRoot string
 	interval time.Duration
@@ -48,9 +48,9 @@ type descendantTracker struct {
 	seen map[int]descendantProc
 }
 
-// newDescendantTracker creates a tracker for rootPID backed by the real /proc.
-func newDescendantTracker(rootPID int) *descendantTracker {
-	return &descendantTracker{
+// NewTracker creates a tracker for rootPID backed by the real /proc.
+func NewTracker(rootPID int) *Tracker {
+	return &Tracker{
 		rootPID:  rootPID,
 		procRoot: defaultProcRoot,
 		interval: descendantPollInterval,
@@ -58,13 +58,13 @@ func newDescendantTracker(rootPID int) *descendantTracker {
 	}
 }
 
-// start launches the background poller. It samples the descendant tree once
+// Start launches the background poller. It samples the descendant tree once
 // immediately and then every interval until stop is closed. The caller must
 // close stop exactly once (typically from the teardown path) to end the
-// goroutine. start must be called at most once per tracker.
-func (t *descendantTracker) start(stop <-chan struct{}) {
+// goroutine. Start must be called at most once per tracker.
+func (t *Tracker) Start(stop <-chan struct{}) {
 	go func() {
-		t.snapshotNow()
+		t.SnapshotNow()
 		ticker := time.NewTicker(t.interval)
 		defer ticker.Stop()
 		for {
@@ -72,18 +72,18 @@ func (t *descendantTracker) start(stop <-chan struct{}) {
 			case <-stop:
 				return
 			case <-ticker.C:
-				t.snapshotNow()
+				t.SnapshotNow()
 			}
 		}
 	}()
 }
 
-// snapshotNow walks /proc once right now and merges any newly observed
+// SnapshotNow walks /proc once right now and merges any newly observed
 // descendants into the accumulated set. Call it directly — in addition to the
 // background poller — immediately before terminating the root, so that a
 // descendant spawned inside the final poll gap is still captured while the
 // root is provably alive. Safe for concurrent use with the poller goroutine.
-func (t *descendantTracker) snapshotNow() {
+func (t *Tracker) SnapshotNow() {
 	ds := snapshotDescendantsFrom(t.procRoot, t.rootPID)
 	if len(ds) == 0 {
 		return
@@ -98,13 +98,13 @@ func (t *descendantTracker) snapshotNow() {
 	t.mu.Unlock()
 }
 
-// killAll SIGKILLs every accumulated descendant. Before signalling each PID it
+// KillAll SIGKILLs every accumulated descendant. Before signalling each PID it
 // re-reads the start time from /proc so that a PID the kernel has since
 // recycled for an unrelated process is left alone (PID-reuse protection).
 // Errors are silently ignored (best-effort). Call it once, after the root's
 // process group has been terminated, to reap setsid escapees that the group
 // signal could not reach.
-func (t *descendantTracker) killAll() {
+func (t *Tracker) KillAll() {
 	t.mu.Lock()
 	ds := make([]descendantProc, 0, len(t.seen))
 	for _, d := range t.seen {

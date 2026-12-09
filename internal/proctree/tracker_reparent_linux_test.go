@@ -1,6 +1,6 @@
 //go:build linux
 
-package runner
+package proctree
 
 import (
 	"bufio"
@@ -51,7 +51,7 @@ func TestDescendantTracker_SnapshotWhileAliveBeatsReparentRace(t *testing.T) {
 	// process group), print its PID, then stay alive briefly. `exec sleep`
 	// keeps the child a single, identifiable PID.
 	parent := exec.Command("sh", "-c", `setsid sh -c 'exec sleep 300' & echo $!; sleep 30`)
-	setProcessGroup(parent)
+	parent.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdout, err := parent.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -89,9 +89,9 @@ func TestDescendantTracker_SnapshotWhileAliveBeatsReparentRace(t *testing.T) {
 	}
 
 	// The tracker samples the tree while the CLI is alive. One explicit
-	// snapshotNow() stands in for a poller tick; it must capture the child.
-	tracker := newDescendantTracker(parentPID)
-	tracker.snapshotNow()
+	// SnapshotNow() stands in for a poller tick; it must capture the child.
+	tracker := NewTracker(parentPID)
+	tracker.SnapshotNow()
 	tracker.mu.Lock()
 	_, captured := tracker.seen[childPID]
 	tracker.mu.Unlock()
@@ -120,21 +120,21 @@ func TestDescendantTracker_SnapshotWhileAliveBeatsReparentRace(t *testing.T) {
 		}
 	}
 
-	// The fix: killAll uses the snapshot captured while the parent was alive,
+	// The fix: KillAll uses the snapshot captured while the parent was alive,
 	// so the orphaned setsid child is still reaped.
-	tracker.killAll()
+	tracker.KillAll()
 	if !waitForProcGone(childPID, 5*time.Second) {
-		t.Fatalf("tracker.killAll did not reap reparented setsid child %d", childPID)
+		t.Fatalf("tracker.KillAll did not reap reparented setsid child %d", childPID)
 	}
 }
 
-// TestDescendantTracker_AccumulatesAcrossSamples verifies that snapshotNow
+// TestDescendantTracker_AccumulatesAcrossSamples verifies that SnapshotNow
 // unions descendants across samples, so a child observed in an early sample is
 // retained even once a later sample (after reparenting) no longer sees it via
 // the root. Uses a mock /proc; no real signals are sent.
 func TestDescendantTracker_AccumulatesAcrossSamples(t *testing.T) {
 	root := t.TempDir()
-	tracker := &descendantTracker{
+	tracker := &Tracker{
 		rootPID:  10,
 		procRoot: root,
 		interval: time.Hour,
@@ -144,7 +144,7 @@ func TestDescendantTracker_AccumulatesAcrossSamples(t *testing.T) {
 	// Sample 1: CLI 10 has a setsid child 11.
 	writeMockProcStat(t, root, 10, mockProcStatLine(10, 1, 1000))
 	writeMockProcStat(t, root, 11, mockProcStatLine(11, 10, 1100))
-	tracker.snapshotNow()
+	tracker.SnapshotNow()
 
 	// Sample 2: the CLI has "exited" (its /proc entry is gone) and child 11
 	// was reparented to init — a walk from PID 10 now finds nothing.
@@ -152,7 +152,7 @@ func TestDescendantTracker_AccumulatesAcrossSamples(t *testing.T) {
 	if got := snapshotDescendantsFrom(root, 10); len(got) != 0 {
 		t.Fatalf("expected post-reparent walk to find nothing, got %v", descendantPIDs(got))
 	}
-	tracker.snapshotNow()
+	tracker.SnapshotNow()
 
 	tracker.mu.Lock()
 	d, ok := tracker.seen[11]
@@ -166,13 +166,13 @@ func TestDescendantTracker_AccumulatesAcrossSamples(t *testing.T) {
 	}
 }
 
-// TestDescendantTracker_KillAllPIDReuseProtection confirms killAll honours the
+// TestDescendantTracker_KillAllPIDReuseProtection confirms KillAll honours the
 // PID-reuse guard: a recorded PID whose start time no longer matches /proc is
 // left untouched. The mock start time is deliberately different, so
 // killDescendantsFrom skips it and no real signal is sent.
 func TestDescendantTracker_KillAllPIDReuseProtection(t *testing.T) {
 	root := t.TempDir()
-	tracker := &descendantTracker{
+	tracker := &Tracker{
 		rootPID:  10,
 		procRoot: root,
 		interval: time.Hour,
@@ -181,12 +181,12 @@ func TestDescendantTracker_KillAllPIDReuseProtection(t *testing.T) {
 			424242: {pid: 424242, startTime: 5000},
 		},
 	}
-	// ...but /proc now shows a different start time (PID recycled). killAll
+	// ...but /proc now shows a different start time (PID recycled). KillAll
 	// must NOT signal it. If the guard were broken this would attempt to
 	// SIGKILL PID 424242, which almost certainly does not exist (skipped),
 	// but the start-time mismatch is the real assertion here.
 	writeMockProcStat(t, root, 424242, mockProcStatLine(424242, 1, 9999))
 
 	// Should not panic and should take the mismatch path (no kill).
-	tracker.killAll()
+	tracker.KillAll()
 }

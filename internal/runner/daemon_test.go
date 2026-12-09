@@ -123,62 +123,6 @@ func TestWriteRunnerHumanContext(t *testing.T) {
 	}
 }
 
-func TestAgentDoneGracePeriodDefaults(t *testing.T) {
-	base := Config{
-		ServerURL:      "https://example.com",
-		BootstrapToken: "tok",
-		StatePath:      filepath.Join(t.TempDir(), "state.json"),
-	}
-
-	t.Run("zero value gets 60s default", func(t *testing.T) {
-		cfg := base
-		cfg.AgentDoneGracePeriod = 0
-		d, err := New(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d.AgentDoneGracePeriod() != 60*time.Second {
-			t.Fatalf("expected 60s, got %v", d.AgentDoneGracePeriod())
-		}
-	})
-
-	t.Run("explicit value above minimum is kept", func(t *testing.T) {
-		cfg := base
-		cfg.AgentDoneGracePeriod = 90 * time.Second
-		d, err := New(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d.AgentDoneGracePeriod() != 90*time.Second {
-			t.Fatalf("expected 90s, got %v", d.AgentDoneGracePeriod())
-		}
-	})
-
-	t.Run("value below 10s is clamped to 10s", func(t *testing.T) {
-		cfg := base
-		cfg.AgentDoneGracePeriod = 5 * time.Second
-		d, err := New(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d.AgentDoneGracePeriod() != 10*time.Second {
-			t.Fatalf("expected 10s, got %v", d.AgentDoneGracePeriod())
-		}
-	})
-
-	t.Run("exactly 10s is kept", func(t *testing.T) {
-		cfg := base
-		cfg.AgentDoneGracePeriod = 10 * time.Second
-		d, err := New(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d.AgentDoneGracePeriod() != 10*time.Second {
-			t.Fatalf("expected 10s, got %v", d.AgentDoneGracePeriod())
-		}
-	})
-}
-
 // newDaemonTestServer starts a real control-plane handler backed by the
 // in-memory store, with runner registration enabled.
 func newDaemonTestServer(t *testing.T) (*httptest.Server, *repo.Store, *engine.Engine) {
