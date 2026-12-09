@@ -10,6 +10,8 @@ supersedes:
 
 > Plan cũ (run `run-1796316046764320689`) không lưu được `fix-plan.md` ra ngoài workspace. Bản này viết lại toàn bộ dựa trên code `origin/main@a2a5620` (2026-12-08). D1, D2, D6, D7 đã merge; không tạo lại issue cho chúng.
 
+> **Cập nhật 2026-12-09 (sau khi đồng bộ upstream v0.4.5+, PR #35):** upstream đã mở rộng `SOPDrainDeadline` (`internal/runtime/codebuddy_background_stream.go`) từ chỉ CodeBuddy sang **mọi** CLI. 2,5s (`ConversationTerminalResultDrain`) sau sự kiện `result` cuối, nếu CLI vẫn sống thì runner tự dừng nó và báo task theo kết quả protocol (`Success`, exit 0). Tín hiệu này dùng cùng kênh `Completed()` với detector của plan. Grace của detector tối thiểu 10s, nên detector không bao giờ phát trước, và gắn vào là code chết. Đã kiểm chứng: CLI cursor giả in `result` rồi giữ `setsid sleep 3600` → task `Success` sau 2,5s, `sleep` bị dọn. **Quyết định (2026-12-09, owner uỷ quyền cho session điều phối): chọn phương án A.** Giữ drain của upstream làm cơ chế dừng. Bỏ việc gắn detector (D4/D5) và xoá detector cùng các phần chỉ phục vụ nó (`agent_done.go`, `LastActivityTime` của D2, `Config.AgentDoneGracePeriod` của D7; cờ `-agent-done-grace` giữ lại dạng no-op, có cảnh báo deprecated). Giữ `domain.ParseGateResult` (D3), vì engine dùng. Vẫn làm: dọn con cháu trước khi gửi tín hiệu pgid và chờ có giới hạn, D10, D8 (viết lại theo drain), D9. Tài liệu vận hành: `docs/runner-agent-done.md`.
+
 ## Bối cảnh & phân tích
 
 ### Hiện tượng (Website Bitgert, runner native `dev-chicken`, `-concurrency 1`)
@@ -144,7 +146,8 @@ Thứ tự triển khai (tuần tự, không có đợt song song): **D3 → D4 
 ### D7 — `AgentDoneGracePeriod` ✅ đã xong
 - Đã merge (#6, vào `main` cùng PR #4). Files: `internal/runner/daemon.go`, `cmd/agentflow-runner/main.go`. Không tạo lại issue.
 
-### D3 — Hàm kiểm tra gate dùng chung + `agentDoneDetector`
+### D3 — Hàm kiểm tra gate dùng chung + `agentDoneDetector` ✅ đã xong (detector đã xoá sau quyết định A)
+- `domain.ParseGateResult` đã merge và engine đang dùng. `agentDoneDetector` (`internal/runner/agent_done.go`) bị xoá ở PR D10/D8/D9, vì drain của upstream đã thay vai trò của nó.
 - **Goal:** Có một nơi duy nhất kiểm tra gate hợp lệ, và một detector độc lập, test được, trả tín hiệu khi đủ 3 điều kiện "agent đã xong".
 - **Acceptance Criteria:**
   - `domain.ParseGateResult(raw []byte) (*GateResult, error)` có đúng các quy tắc hiện có trong `readGateResultFrom`: chuẩn hoá decision, reason bắt buộc, `human` phải có actionRequired, giới hạn kích thước và findings. `engine.readGateResultFrom` gọi hàm này. Mọi test engine hiện có về gate vẫn pass, không phải sửa kỳ vọng.
@@ -165,7 +168,8 @@ Thứ tự triển khai (tuần tự, không có đợt song song): **D3 → D4 
 - **Architecture fit:** Gom việc kiểm tra gate về domain, nguồn duy nhất. Detector là seam thuần, không động tới vòng `select`. Đây là nền cho D4 và D5.
 - **Ngoài phạm vi:** Gắn detector vào `exec.go`, dừng process.
 
-### D4 — Gắn detector vào đường host (`executeHostCommand`) + dọn con cháu đúng thứ tự
+### D4 — Gắn detector vào đường host (`executeHostCommand`) + dọn con cháu đúng thứ tự ⛔ superseded bởi drain của upstream
+- **Lý do:** `SOPDrainDeadline` của upstream đã dừng CLI 2,5s sau `result` trên đường host, nên detector không bao giờ phát trước. Phần còn giá trị đã làm: mọi đường dừng (Pause/Cancel, stall, drain) giờ chạy `SnapshotNow` → `KillAll` (con cháu đã setsid) → `terminateProcessGroup`, và `defer` chờ `processDone` có giới hạn (`processStopWait = cancelGrace + 5s`). Mã thoát do bị dừng không thành `Failed`, vì `protocolProcessError(…, stoppedAfterDrain)` lấy kết quả protocol.
 - **Goal:** Khi chạy host mà agent đã xong nhưng CLI chưa thoát (vì shell hoặc dev server nền), runner dọn hết cây process, báo task `Success` theo gate và trả slot.
 - **Acceptance Criteria:**
   - Thay `TODO(Item-3)` trong `executeHostCommand` bằng detector (D3), dùng `batcher.observer.Completed()`, `batcher.LastActivityTime`, `task.Invocation.GateResultPath`, `d.cfg.AgentDoneGracePeriod`. Detector chỉ bật khi `task.Invocation != nil` và `GateResultPath != ""`.
@@ -186,7 +190,8 @@ Thứ tự triển khai (tuần tự, không có đợt song song): **D3 → D4 
 - **Architecture fit:** Chỉ thêm một case trong `select`. Dùng lại tracker của D6. `agentDoneResult` dùng chung với D5. Contract với control plane không đổi.
 - **Ngoài phạm vi:** Đường sandbox (D5), sửa engine.
 
-### D10 — Chuyển `proctree` thành package dùng chung, dọn con cháu cho `localSandbox`
+### D10 — Chuyển `proctree` thành package dùng chung, dọn con cháu cho `localSandbox` ✅ đã xong
+- `internal/proctree` (`Tracker`, `NewTracker`, `Start`, `SnapshotNow`, `KillAll`). Test D6 đã chuyển theo. `runtime.localSandbox.Exec` dùng `descendantReaper` (`internal/runtime/process_descendants.go`). Khi huỷ ctx thì **luôn** dọn cả cây. Khi thoát bình thường thì chỉ dọn nếu lệnh có process group riêng. Điểm lệch so với AC ban đầu: AC chỉ yêu cầu khi `Setpgid`, nhưng lệnh Agent của runner chạy qua driver local không đặt `OwnProcessGroup`, nên chỉ bật theo `Setpgid` sẽ không dọn được cursor-agent. bwrap và docker không đổi. Test: `internal/runtime/sandbox_local_descendants_linux_test.go`.
 - **Goal:** `runtime.localSandbox` (driver `local`, không có PID namespace) cũng dọn được process con cháu đã setsid khi bị huỷ, nhờ dùng lại tracker của D6 thay vì chép code.
 - **Acceptance Criteria:**
   - Chuyển `descendantTracker` và các hàm `/proc` sang `internal/proctree` (export `Tracker`, `NewTracker`, `Start`, `SnapshotNow`, `KillAll`), giữ build tag linux/other. `internal/runner` dùng package mới. Toàn bộ test D6 chuyển theo và vẫn pass.
@@ -201,7 +206,8 @@ Thứ tự triển khai (tuần tự, không có đợt song song): **D3 → D4 
 - **Ngoài phạm vi:** Gắn detector (D5).
 - **Thứ tự:** D10 **luôn chạy sau D4** (không song song). D4 chỉ gọi API tracker hiện có (`snapshotNow`, `killAll`), không sửa `proctree_*`. D10 sau đó đổi các chỗ gọi đó trong `exec.go` sang `internal/proctree`.
 
-### D5 — Gắn detector vào đường sandbox (`executeSandboxProcess`)
+### D5 — Gắn detector vào đường sandbox (`executeSandboxProcess`) ⛔ superseded bởi drain của upstream
+- **Lý do:** đường sandbox đã có `drainDeadline` → `cancel()` execCtx. Đã kiểm chứng: local dọn con cháu nhờ D10 (`TestDrainStopsLocalSandboxProcessAndReapsDevServer`). Có test bwrap (`TestDrainStopsBwrapSandboxProcessAndReapsDevServer`), nhưng test tự skip trên máy không tạo được sandbox bwrap. **Docker:** chưa kiểm chứng trên máy này. Theo code, lệnh Agent thường không có supervisor trong container, nên huỷ ctx chỉ dừng client `docker exec`. Ghi là nợ, cần mở issue riêng. Slot vẫn được trả.
 - **Goal:** Khi chạy trong sandbox (bwrap, docker, local) mà agent đã xong, runner dừng sandbox process, dọn luôn shell nền và dev server, rồi báo `Success` theo gate.
 - **Acceptance Criteria:**
   - Thay `TODO(Item-3)` trong `executeSandboxProcess` bằng detector (D3), cùng điều kiện bật như D4. Khi detector phát và chưa `canceled` thì gọi `cancel()` execCtx (bwrap bị dừng thì cả PID namespace bị dừng; local thì D10 dọn con cháu). Khi nhận `done`, trả `agentDoneResult(...)` (dùng lại helper của D4) **thay vì** `protocolProcessError`/`exitCode`.
@@ -216,7 +222,10 @@ Thứ tự triển khai (tuần tự, không có đợt song song): **D3 → D4 
 - **Architecture fit:** Dùng lại detector và helper. Không thêm khái niệm mới vào interface `Sandbox`.
 - **Ngoài phạm vi:** Sửa `ExecutorRunner.Run` của control plane.
 
-### D8 — Test tích hợp theo tiêu chí nghiệm thu (daemon + engine)
+### D8 — Test tích hợp theo tiêu chí nghiệm thu (daemon + engine) ✅ đã xong (viết lại theo drain)
+- Runner: `internal/runner/terminal_drain_integration_linux_test.go`. Engine: `internal/engine/runner_terminal_drain_test.go`; AC3 dùng thêm `TestSubmitGateResumesSessionWhenResultIsMissing` có sẵn.
+- **AC3 đã sửa:** "Có `result` nhưng không có gate → không bị cắt" mâu thuẫn với hành vi của upstream (drain dừng CLI sau 2,5s bất kể gate). AC mới: runner vẫn dừng và báo `Success` nhưng không báo gate. Engine coi là thiếu gate rồi resume cùng CLI session để yêu cầu nộp. Lý do: giữ đúng ngữ nghĩa upstream, và khi đó `-p` đã hết lượt nên CLI không còn làm gì thêm.
+- **AC4** (gate của attempt hay node khác) không còn áp dụng với runner, vì runner không đọc gate để quyết định dừng. Engine vẫn chỉ đọc `GateResultPath` của đúng node/attempt.
 - **Goal:** Chứng minh từ đầu đến cuối rằng bước treo vì dev server nền được kết thúc theo gate, LOOP sau chạy được, và các hành vi cũ không đổi.
 - **Acceptance Criteria (mỗi dòng là một test tự động):**
   1. Runner `concurrency 1`. Task A: CLI giả ghi `result` + gate pass, còn shell setsid giữ sống. Task B xếp hàng. A kết thúc `Success` sau grace. B được claim. Engine đọc gate của A và node chuyển `pass`.
@@ -234,7 +243,8 @@ Thứ tự triển khai (tuần tự, không có đợt song song): **D3 → D4 
 - **Architecture fit:** Khoá hành vi ở ranh giới runner↔engine. Không sửa code sản phẩm. Nếu phát hiện lỗi thì quay lại sửa trong item tương ứng.
 - **Ngoài phạm vi:** Test e2e trên runner thật của Bitgert.
 
-### D9 — Lớp phụ A (luật trong prompt) + tài liệu vận hành
+### D9 — Lớp phụ A (luật trong prompt) + tài liệu vận hành ✅ đã xong
+- Prompt (tiếng Anh và tiếng Trung) trong `appendSubmitGateInstruction`, có test `TestSubmitGateInstructionAsksToStopBackgroundProcesses`. Tài liệu: `docs/runner-agent-done.md`.
 - **Goal:** Giảm số lần runner phải dọn, và ghi rõ hành vi mới cùng rủi ro cho người vận hành.
 - **Acceptance Criteria:**
   - Phần "Node terminal state is required" (`internal/engine/gate_submit.go`) thêm một câu: trước khi gọi `submit_gate_result`, tắt mọi dev server và process nền mình đã bật. Sau khi nộp, runner sẽ tự dừng chúng sau một khoảng ngắn. Cập nhật test snapshot của prompt nếu có.

@@ -72,6 +72,19 @@ func TestSubmitGateRetryInstructionCoversCursor(t *testing.T) {
 	}
 }
 
+func TestSubmitGateInstructionAsksToStopBackgroundProcesses(t *testing.T) {
+	t.Parallel()
+	cases := map[locale.Language]string{
+		locale.English: "stop every dev server and background process you started",
+		locale.Chinese: "先关闭自己启动的开发服务器和所有后台进程",
+	}
+	for lang, want := range cases {
+		if prompt := appendSubmitGateInstruction(lang, "task", "", false); !strings.Contains(prompt, want) {
+			t.Fatalf("%v instruction missing the background-process rule:\n%s", lang, prompt)
+		}
+	}
+}
+
 func TestEnglishGateInstructionSupportsRetryAndRework(t *testing.T) {
 	t.Parallel()
 	for _, retry := range []bool{false, true} {
